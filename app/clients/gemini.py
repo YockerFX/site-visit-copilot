@@ -35,7 +35,10 @@ def _get_client():
 
 def _fernet() -> Fernet:
     # ponytail: key derived from the API key, rotating the key invalidates the cache (it is only a cache)
-    digest = hashlib.sha256(b"svc-cache:" + os.environ["GEMINI_API_KEY"].encode()).digest()
+    key = os.environ.get("GEMINI_API_KEY", "")
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY is not set (needed to decrypt the cache)")
+    digest = hashlib.sha256(b"svc-cache:" + key.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
 
 
@@ -51,8 +54,10 @@ def _cache_read(path: Path) -> dict | None:
 
 def _cache_write(path: Path, data: dict) -> None:
     CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path.write_bytes(_fernet().encrypt(json.dumps(data, ensure_ascii=False).encode()))
-    path.chmod(0o600)
+    CACHE.chmod(0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(_fernet().encrypt(json.dumps(data, ensure_ascii=False).encode()))
 
 
 def generate_json(model: str, prompt: str, images: list[bytes] = (), schema=None) -> dict:
