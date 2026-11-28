@@ -499,11 +499,12 @@ def analyze_photo(
     slot_id: str | None = None,
     *,
     call: Callable[..., dict] = generate_json,
+    model: str = MODEL_VISION,
 ) -> tuple[list[FactCandidate], VisionObservationPayload]:
     """Run cloud photo validation + local Laplacian sharpness check and return both
     canonical FactCandidates and a VisionObservationPayload with Reonic ImagePart routing."""
     resolved_slot = resolve_ai_slot_id(slot_id)
-    result = validate_photo(photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call)
+    result = validate_photo(photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call, model=model)
     issues = list(dict.fromkeys(result.photo.quality.issues))
     flags = [_PHOTO_QUALITY_FLAGS[i] for i in issues if i in _PHOTO_QUALITY_FLAGS]
     flags = list(dict.fromkeys(flags))
@@ -548,6 +549,19 @@ def analyze_photo(
             detected_part_ids.append(raw_part)
 
     extracted_facts = {cand.canonical_key: cand.value for cand in out}
+    # Suspect asbestos roofs must not be routed to "roof surfaces to cover" unless explicitly hinted.
+    if (
+        extracted_facts.get("roof.asbestos_suspect") is True
+        and (slot_id or "").strip() != "842e9534-7f80-452a-b4af-4f8159b44e9a"
+        and "842e9534-7f80-452a-b4af-4f8159b44e9a" in detected_part_ids
+    ):
+        detected_part_ids = [
+            "c917b002-098d-4a22-bc66-b1846b33a641"
+            if p == "842e9534-7f80-452a-b4af-4f8159b44e9a"
+            else p
+            for p in detected_part_ids
+        ]
+        detected_part_ids = list(dict.fromkeys(detected_part_ids))
     if extracted_facts.get("hp.has_solar_thermal") == "Yes" and SOLAR_THERMAL_PART_ID not in detected_part_ids:
         detected_part_ids.append(SOLAR_THERMAL_PART_ID)
 
@@ -560,7 +574,7 @@ def analyze_photo(
 
     observation = VisionObservationPayload(
         photo_id=photo_id,
-        model_used=MODEL_VISION,
+        model_used=model,
         detected_slot_part_ids=detected_part_ids,
         extracted_facts=extracted_facts,
         quality_scores=quality_scores,
@@ -593,7 +607,7 @@ def _segment_role(seg: dict, roles: dict[str, str]) -> SpeakerRole:
 
 
 def _segment_time(seg: dict) -> float | None:
-    for name in ("time_seconds", "timeSeconds", "start"):
+    for name in ("time_seconds", "timeSeconds", "start", "start_s"):
         v = seg.get(name)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
             return float(v)

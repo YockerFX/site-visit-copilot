@@ -8,6 +8,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -250,3 +251,66 @@ def extract_transcript(
 
     roles = {s: c.most_common(1)[0][0] for s, c in votes.items()}
     return TranscriptResult(facts=facts, speaker_roles=roles, dropped=dropped, chunks=len(windows))
+
+
+SpeakerRole = Literal["consultant", "homeowner", "unknown"]
+
+_CONSULTANT_LABELS = frozenset(
+    {
+        "consultant",
+        "berater",
+        "technician",
+        "techniker",
+        "installer",
+        "installateur",
+        "monteur",
+        "uwe",
+        "field",
+        "rep",
+    }
+)
+_HOMEOWNER_LABELS = frozenset(
+    {
+        "homeowner",
+        "customer",
+        "kunde",
+        "kundin",
+        "hausbesitzer",
+        "hausbesitzerin",
+        "eigentuemer",
+        "eigentümer",
+        "eigentuemerin",
+        "eigentümerin",
+        "owner",
+        "client",
+    }
+)
+
+
+def normalize_speaker(raw: object) -> SpeakerRole:
+    """Map German/English speaker labels to `consultant`, `homeowner`, or `unknown`."""
+    if not isinstance(raw, str):
+        return "unknown"
+    cleaned = raw.strip().lower()
+    if not cleaned:
+        return "unknown"
+    if cleaned in _CONSULTANT_LABELS or any(cleaned.startswith(tok) for tok in ("berater", "tech", "consult")):
+        return "consultant"
+    if cleaned in _HOMEOWNER_LABELS or any(cleaned.startswith(tok) for tok in ("kund", "homeown", "custom")):
+        return "homeowner"
+    return "unknown"
+
+
+def is_quote_grounded(quote: str, segment_text: str, *, min_overlap: float = 0.75) -> bool:
+    """Verify the cited quote actually appears in the transcript segment."""
+    nq = re.sub(r"\s+", " ", re.sub(r"[^\w\säöüß]", " ", quote.lower())).strip()
+    ns = re.sub(r"\s+", " ", re.sub(r"[^\w\säöüß]", " ", segment_text.lower())).strip()
+    if not nq or not ns:
+        return False
+    if nq in ns:
+        return True
+    q_tokens = [t for t in nq.split() if len(t) >= 3]
+    if not q_tokens:
+        return False
+    s_tokens = set(ns.split())
+    return sum(1 for t in q_tokens if t in s_tokens) / len(q_tokens) >= min_overlap

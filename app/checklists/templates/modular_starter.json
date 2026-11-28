@@ -1,0 +1,108 @@
+{
+  "type": "h360Offer",
+  "blocks": [
+    {
+      "name": "PV",
+      "textColor": "#ffffff",
+      "backgroundColor": "#92d050",
+      "segments": [
+        {
+          "name": "PV: Basic customer information",
+          "textColor": "#ffffff",
+          "backgroundColor": "#92d050",
+          "items": [
+            {
+              "id": "6c27d96c-a094-4a04-a792-66b929c22029",
+              "type": "Radio",
+              "title": "Desired system size in kWp",
+              "description": "How large does the customer imagine the PV system?",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                { "id": "71481414-335a-49f3-998f-733251db7ab7", "text": "< 5 kWp" },
+                { "id": "868861be-1ddf-42f9-94f6-cdf56288e0ba", "text": "5-7 kWp" },
+                { "id": "20008972-5d23-4df1-8f6b-8f0933b4e24c", "text": "7-10 kWp" },
+                { "id": "9004bed8-4ef4-4be8-923c-41f18601075c", "text": "10-15 kWp" },
+                { "id": "7c0e8c64-0a1e-4bd0-8cd9-d630a13a38e8", "text": "As much as possible" }
+              ]
+            },
+            {
+              "id": "9e6950c6-70b7-4121-acb7-f4a348826585",
+              "type": "Radio",
+              "title": "When should the project be carried out?",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                { "id": "01f71abe-0b92-4e40-ba72-73718b31accf", "text": "As soon as possible" },
+                { "id": "eae19f44-81c0-46d8-8bcd-831f99cff499", "text": "In 2-3 months" },
+                { "id": "74500378-6d1d-4d7c-bfe3-ca2e3b15da79", "text": "In 4-6 months" },
+                { "id": "703659f7-a411-414d-aa77-d3861a39a194", "text": "In 6-12 months" }
+              ]
+            },
+            {
+              "id": "e38f2040-5ad2-462f-8bc6-6a44b1dc9762",
+              "type": "Radio",
+              "title": "Is the building listed (heritage protection)?",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                { "id": "b6059c47-9dd4-471a-9147-57167d690e28", "text": "Yes" },
+                { "id": "5f14b66f-ab89-4d37-acaa-bddc0666d4fd", "text": "No" }
+              ]
+            },
+            {
+              "id": "e0d8bd3b-0d3e-4a17-b804-9d4e11145ecd",
+              "type": "Signature",
+              "required": true,
+              "locksSegment": true,
+              "title": "Consultant's signature",
+              "description": "Human sign-off only.",
+              "signingPersonType": "User"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Heat pump",
+      "textColor": "#ffffff",
+      "backgroundColor": "#425889",
+      "segments": [
+        {
+          "name": "HP: Basic planning information",
+          "textColor": "#ffffff",
+          "backgroundColor": "#425889",
+          "items": [
+            {
+              "id": "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a",
+              "type": "Checkbox",
+              "title": "How is hot water supplied?",
+              "description": "",
+              "parts": [
+                { "id": "9bf40ee2-5231-49c2-af35-8b44eccbd5eb", "text": "Hot water storage tank", "required": false },
+                { "id": "827fc899-04bc-45eb-856c-1256b88c168c", "text": "Instantaneous water heater", "required": false }
+              ]
+            },
+            {
+              "id": "a2aa5384-bca5-49f5-8528-3055955fa440",
+              "type": "Radio",
+              "title": "How far is the heat pump's location from neighbouring buildings?",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                { "id": "379a3c84-5d7d-4abf-a19c-02dd003c7669", "text": "Detached (> 50 m)" },
+                { "id": "2e520f79-7946-4b9f-84f2-a71b61f57381", "text": "20-50 m" },
+                { "id": "0fd29168-7a9e-402f-ad51-bdda3d772d14", "text": "10-20 m" },
+                { "id": "47566c1b-17c6-4817-9bdc-70113588cc01", "text": "5-10 m" },
+                { "id": "4039a434-bbc9-4785-9ec3-6a8913f91df2", "text": "< 5 m" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

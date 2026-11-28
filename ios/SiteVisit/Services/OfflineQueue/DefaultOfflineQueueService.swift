@@ -1,0 +1,244 @@
+import Foundation
+import Network
+
+typealias UploadJobTransport = @Sendable (PendingUploadJob) async throws -> Bool
+
+actor DefaultOfflineQueueService: OfflineQueueService {
+    private let store: LocalStorageStore
+    private let transport: UploadJobTransport
+    private let pathMonitor: NWPathMonitor?
+    private let monitorQueue = DispatchQueue(label: "com.reonic.sitevisit.network-monitor")
+
+    private var jobs: [PendingUploadJob] = []
+    private var isPathOnline = true
+    private var simulatedOffline = false
+    private var lastSyncedAt: Date?
+    private var isFlushing = false
+
+    init(
+        store: LocalStorageStore = LocalStorageStore(),
+        startNetworkMonitor: Bool = true,
+        transport: @escaping UploadJobTransport = { _ in true }
+    ) {
+        self.store = store
+        self.transport = transport
+
+        if startNetworkMonitor {
+            let monitor = NWPathMonitor()
+            self.pathMonitor = monitor
+            monitor.pathUpdateHandler = { [weak self] path in
+                let online = path.status == .satisfied
+                Task {
+                    await self?.handleConnectivityChange(isOnline: online)
+                }
+            }
+            monitor.start(queue: monitorQueue)
+        } else {
+            self.pathMonitor = nil
+        }
+
+        Task {
+            await self.loadInitialManifest()
+        }
+    }
+
+    deinit {
+        pathMonitor?.cancel()
+    }
+
+    private func loadInitialManifest() async {
+        jobs = await store.loadManifest()
+    }
+
+    private func ensureLoaded() async {
+        if jobs.isEmpty {
+            jobs = await store.loadManifest()
+        }
+    }
+
+    private func handleConnectivityChange(isOnline: Bool) async {
+        isPathOnline = isOnline
+        if isOnline && !simulatedOffline {
+            await flushPendingJobs()
+        }
+    }
+
+    func enqueuePhoto(
+        visitId: String,
+        slotId: String?,
+        jpegData: Data,
+        filename: String,
+        category: EquipmentCategory?,
+        source: CaptureSource,
+        sharpnessScore: Double?
+    ) async throws -> CapturedPhoto {
+        await ensureLoaded()
+        try ImageHygiene.validateFilename(filename)
+
+        let sanitizedData: Data
+        if let cleaned = try? ImageHygiene.sanitizeJPEG(data: jpegData) {
+            sanitizedData = cleaned
+        } else {
+            sanitizedData = jpegData
+        }
+
+        let clientId = UUID().uuidString
+        let fileURL = try await store.writeMedia(data: sanitizedData, clientId: clientId, fileExtension: "jpg")
+
+        let job = PendingUploadJob(
+            id: clientId,
+            visitId: visitId,
+            kind: .photo,
+            slotId: slotId,
+            zoneId: nil,
+            localFilePath: fileURL.path,
+            filename: "\(clientId).jpg",
+            createdAt: Date(),
+            state: .capturedOffline,
+            attemptCount: 0,
+            nextRetryAt: nil
+        )
+        jobs.append(job)
+        try await store.saveManifest(jobs)
+
+        return CapturedPhoto(
+            id: clientId,
+            visitId: visitId,
+            slotId: slotId,
+            detectedCategory: category,
+            localFilePath: fileURL.path,
+            capturedAt: job.createdAt,
+            source: source,
+            sharpnessScore: sharpnessScore,
+            syncState: .capturedOffline
+        )
+    }
+
+    func enqueueAudio(
+        visitId: String,
+        zoneId: String?,
+        slotId: String?,
+        sourceURL: URL,
+        durationSeconds: TimeInterval,
+        transcriptPreview: String?
+    ) async throws -> AudioNote {
+        await ensureLoaded()
+        try ImageHygiene.validateFilename(sourceURL.lastPathComponent)
+
+        let clientId = UUID().uuidString
+        let rawExtension = sourceURL.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let fileExtension = rawExtension.isEmpty ? "wav" : rawExtension
+        let destinationURL: URL
+        if FileManager.default.fileExists(atPath: sourceURL.path) {
+            destinationURL = try await store.copyMedia(from: sourceURL, clientId: clientId, fileExtension: fileExtension)
+        } else {
+            destinationURL = try await store.writeMedia(data: Data(), clientId: clientId, fileExtension: fileExtension)
+        }
+
+        let job = PendingUploadJob(
+            id: clientId,
+            visitId: visitId,
+            kind: .audio,
+            slotId: slotId,
+            zoneId: zoneId,
+            localFilePath: destinationURL.path,
+            filename: "\(clientId).\(fileExtension)",
+            createdAt: Date(),
+            state: .capturedOffline,
+            attemptCount: 0,
+            nextRetryAt: nil
+        )
+        jobs.append(job)
+        try await store.saveManifest(jobs)
+
+        return AudioNote(
+            id: clientId,
+            visitId: visitId,
+            zoneId: zoneId,
+            slotId: slotId,
+            localFilePath: destinationURL.path,
+            durationSeconds: durationSeconds,
+            capturedAt: job.createdAt,
+            transcriptPreview: transcriptPreview,
+            syncState: .capturedOffline
+        )
+    }
+
+    func flushPendingJobs() async {
+        await ensureLoaded()
+        guard isPathOnline, !simulatedOffline, !isFlushing else { return }
+        isFlushing = true
+        defer { isFlushing = false }
+
+        let now = Date()
+        for index in jobs.indices {
+            let job = jobs[index]
+            guard job.state == .capturedOffline || job.state == .failed else { continue }
+            if let retryAt = job.nextRetryAt, retryAt > now { continue }
+
+            jobs[index].state = .syncing
+            try? await store.saveManifest(jobs)
+
+            do {
+                let acknowledged = try await transport(jobs[index])
+                if acknowledged {
+                    jobs[index].state = .synced
+                    jobs[index].nextRetryAt = nil
+                    lastSyncedAt = Date()
+                } else {
+                    markRetry(&jobs[index])
+                }
+            } catch {
+                markRetry(&jobs[index])
+            }
+            try? await store.saveManifest(jobs)
+        }
+    }
+
+    func loadSessionSnapshot(visitId: String) async -> AuditSessionSnapshot? {
+        await store.loadSession(visitId: visitId)
+    }
+
+    func saveSessionSnapshot(_ snapshot: AuditSessionSnapshot) async throws {
+        try await store.saveSession(snapshot)
+    }
+
+    func currentSnapshot() async -> SyncQueueSnapshot {
+        await ensureLoaded()
+        let pending = jobs.filter { $0.state == .capturedOffline }.count
+        let syncing = jobs.filter { $0.state == .syncing }.count
+        let failed = jobs.filter { $0.state == .failed }.count
+        return SyncQueueSnapshot(
+            isOnline: isPathOnline && !simulatedOffline,
+            pendingCount: pending,
+            syncingCount: syncing,
+            failedCount: failed,
+            lastSyncedAt: lastSyncedAt
+        )
+    }
+
+    func setSimulatedOffline(_ offline: Bool) async {
+        simulatedOffline = offline
+        if !offline && isPathOnline {
+            await flushPendingJobs()
+        }
+    }
+
+    func clearAllLocalData() async throws {
+        jobs.removeAll()
+        lastSyncedAt = nil
+        try await store.clearAll()
+    }
+
+    func allJobs() async -> [PendingUploadJob] {
+        await ensureLoaded()
+        return jobs
+    }
+
+    private func markRetry(_ job: inout PendingUploadJob) {
+        job.attemptCount += 1
+        job.state = .failed
+        let delay = min(60.0, pow(2.0, Double(job.attemptCount)))
+        job.nextRetryAt = Date().addingTimeInterval(delay)
+    }
+}

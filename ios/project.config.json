@@ -1,0 +1,34 @@
+{
+  "project_name": "SiteVisit",
+  "scheme_name": "SiteVisit",
+  "app_target": "SiteVisit",
+  "test_target": "SiteVisitTests",
+  "bundle_id": "com.reonic.sitevisit",
+  "dev_bundle_id": "com.reonic.sitevisit.dev",
+  "test_bundle_id": "com.reonic.sitevisit.tests",
+  "display_name": "Site Visit",
+  "dev_display_name": "Site Visit Dev",
+  "deployment_target": "18.0",
+  "marketing_version": "0.1.0",
+  "current_project_version": "1",
+  "swift_version": "5.0",
+  "info_plist_keys": {
+    "NSCameraUsageDescription": "Site Visit needs camera access to capture roof, meter cabinet, and heating photos during your visit.",
+    "NSMicrophoneUsageDescription": "Site Visit needs microphone access to record voice notes and walkthrough observations.",
+    "NSLocalNetworkUsageDescription": "Site Visit connects to your local Reonic backend server on the same network.",
+    "UIFileSharingEnabled": true,
+    "LSSupportsOpeningDocumentsInPlace": true
+  },
+  "swift_packages": [
+    {
+      "url": "https://github.com/google-ai-edge/LiteRT-LM.git",
+      "requirement": {
+        "kind": "upToNextMinorVersion",
+        "minimumVersion": "0.20.0"
+      },
+      "products": [
+        "LiteRTLM"
+      ]
+    }
+  ]
+}
