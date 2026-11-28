@@ -21,7 +21,7 @@ Big Berlin Hack 2026 · Reonic track · €2,500 prize
 | 01 Challenge | [[Challenge Brief]] · [[Judging Criteria]] · [[Timeline & Submission]] · [[Checklist Format]] · [[CONTEXT]] (raw) |
 | 02 Domain | [[Glossary]] · [[Meter Cabinet]] · [[House Connection & Main Fuse]] · [[Roof Coverings]] · [[Asbestos Roofs]] · [[Roof Obstacles & Existing Systems]] · [[Heating & Hot Water]] · [[Heat Pump Location & Noise]] · [[Scaffolding & Access]] · [[Red Flag Catalogue]] |
 | 03 Reonic | [[Reonic Company]] · [[Reonic Checklists]] · [[Reonic AI Features]] |
-| 04 Architecture | [[Pipeline Overview]] · [[Fact Layer]] · [[Source Priority Rules]] · [[Status Logic]] · [[Any-Checklist Support]] · [[Refinement Loop]] · [[Failure Modes]] · [[Tech Stack & Partners]] · [[Output Format]] |
+| 04 Architecture | [[Pipeline Overview]] · [[Fact Layer]] · [[Source Priority Rules]] · [[Status Logic]] · [[Any-Checklist Support]] · [[Refinement Loop]] · [[Failure Modes]] · [[Overlooked Angles]] · [[Tech Stack & Partners]] · [[Output Format]] |
 | 05 Testing | [[Test Strategy]] · [[Synthetic Visits]] · [[Metrics]] |
 | 06 Pitch | [[Business Impact]] · [[UX Concept]] · [[Demo Script]] |
 | 07 Open Questions | [[Questions for Reonic Experts]] |
@@ -35,5 +35,5 @@ Don't map photos and quotes straight to checklist items. Extract **facts about t
 - Old meter cabinet → [[Meter Cabinet]]
 
 ## Links
-- Research brief: see the shared research doc
+- Research brief (Claude Doc): https://claude.ai/artifact/Sxq1GdEmu5rZHBhjVWmJg4
 - [[Sources]]
