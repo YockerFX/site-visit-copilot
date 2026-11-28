@@ -119,7 +119,7 @@ def test_triage_picks_slot_and_unknown_is_other():
 def test_model_picks_different_slot_than_given():
     res, _ = run({"slot_id": "hak_photo", "quality_issues": [], "observations": [
         obs("roof.material", value="slate"), obs("house_connection.box_present", value="true")]})
-    assert res.photo.category == "hak_photo"
+    assert res.photo.category == "roof_overview_1"  # client slot is final
     assert res.facts == [] or all(f.key.startswith("roof.") for f in res.facts)
     assert [f.key for f in res.facts] == ["roof.material"]  # only keys asked for the given slot
 
@@ -161,3 +161,21 @@ def test_unknown_slot_id_falls_back_to_triage():
     res, seen = run({"slot_id": "hak_photo", "quality_issues": [],
                      "observations": [obs("house_connection.box_present", value="false")]}, slot="bogus")
     assert "First pick the slot" in seen["prompt"] and len(res.facts) == 1
+
+
+def test_client_slot_is_final_even_when_blurry_and_model_says_other():
+    res, _ = run({"slot_id": "other", "quality_issues": ["blur"], "observations": []}, slot="heater_nameplate")
+    assert res.photo.category == "heater_nameplate" and res.photo.slots == ["heater_nameplate"]
+    assert res.photo.quality.ok is False and res.photo.quality.issues == ["blur"]
+
+
+def test_garage_roof_asbestos_suspect_observed_on_roof_slots():
+    res, _ = run({"slot_id": "roof_overview_2", "quality_issues": [],
+                  "observations": [obs("roof.asbestos_suspect", value="true")]}, slot="roof_overview_2")
+    assert [(f.key, f.value) for f in res.facts] == [("roof.asbestos_suspect", True)]
+
+
+def test_heater_photo_asks_for_tank():
+    res, _ = run({"slot_id": "heater_photo", "quality_issues": [],
+                  "observations": [obs("hot_water.tank_present", value="true")]}, slot="heater_photo")
+    assert [f.key for f in res.facts] == ["hot_water.tank_present"]

@@ -92,6 +92,24 @@ def test_numeric_cloud_and_transcript_agree_filled():
     assert it.status == "filled" and it.value == 35
 
 
+def test_stated_numbers_fill_from_one_source():
+    items, _ = run([fact("t1", "building.year", 1968, source="transcript"),
+                    fact("t2", "customer.consumption_kwh", 4800, source="transcript")])
+    assert items["building.year"].status == "filled" and items["building.year"].value == 1968
+    assert items["customer.consumption_kwh"].status == "filled"
+
+
+def test_single_cross_source_number_disagreement_still_conflict():
+    items, _ = run([fact("c1", "building.year", 1968), fact("t1", "building.year", 1975, source="transcript")])
+    assert items["building.year"].status == "conflict"
+
+
+def test_two_source_keys_all_need_confirmation():
+    for key, val in [("heating.power_kw", 20), ("hot_water.tank_volume_l", 150), ("access.stairs_width", 90)]:
+        assert load_fact_keys()["keys"][key]["confirm"] == "two_sources"
+        assert run([fact("c1", key, val)])[0][key].status == "needs_human"
+
+
 def test_numeric_consultant_answer_alone_filled():
     it = run([fact("a1", "building.year", 1975, source="user", conf=1.0)])[0]["building.year"]
     assert it.status == "filled" and it.value == 1975
@@ -208,3 +226,20 @@ def test_numeric_self_correction_later_segment_wins():
 def test_numeric_cross_source_still_conflict():
     it = run([tfact("t1", PITCH, 30.0, 10), fact("c1", PITCH, 38.0)])[0][PITCH]
     assert it.status == "conflict" and it.value is None
+
+
+ASB = "roof.asbestos_suspect"
+
+
+def test_asbestos_any_true_wins_over_clean_roof():
+    items, _ = run([fact("c1", ASB, False), fact("c2", ASB, True), fact("c3", ASB, False)])
+    it = items[ASB]
+    assert it.status == "filled" and it.value is True
+    assert [e.fact_id for e in it.evidence] == ["c2"]
+
+
+def test_asbestos_all_false_is_false_and_never_conflict():
+    it = run([fact("c1", ASB, False), fact("c2", ASB, False)])[0][ASB]
+    assert it.status == "filled" and it.value is False
+    it = run([fact("c1", ASB, True), fact("t1", ASB, False, source="transcript")])[0][ASB]
+    assert it.status == "filled" and it.value is True

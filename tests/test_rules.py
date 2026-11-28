@@ -120,3 +120,21 @@ def test_added_photo_clears_missing_flag():
     photos["hak.jpg"] = PhotoInfo(category="hak_photo", quality=PhotoQuality(ok=True), slots=["hak_photo"])
     items, _ = fill(facts, photos)
     assert not any(f.item_id == "photo.hak_photo" for f in crosscheck(items))
+
+
+def test_asbestos_flag_from_garage_roof_suspect_single_flag():
+    flags = crosscheck(_items(building__year=1968, roof__material="concrete_tile", roof__asbestos_suspect=True))
+    asb = [f for f in flags if "asbestos" in f.text.lower()]
+    assert len(asb) == 1 and asb[0].level == "high"
+
+
+def test_asbestos_material_rule_kept_and_not_doubled():
+    flags = crosscheck(_items(building__year=1968, roof__material="corrugated_cement", roof__asbestos_suspect=True))
+    assert len([f for f in flags if "asbestos" in f.text.lower()]) == 1
+    flags = crosscheck(_items(building__year=1968, roof__material="fibre_cement"))
+    assert len([f for f in flags if "asbestos" in f.text.lower()]) == 1
+
+
+def test_no_asbestos_flag_for_new_building_or_clean_roofs():
+    assert not [f for f in crosscheck(_items(building__year=2005, roof__asbestos_suspect=True)) if "asbestos" in f.text.lower()]
+    assert not [f for f in crosscheck(_items(building__year=1968, roof__asbestos_suspect=False)) if "asbestos" in f.text.lower()]

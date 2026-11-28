@@ -50,7 +50,8 @@
    "unit": "cm",
    "min": 40,
    "max": 250,
-   "desc": "Clear width of the basement stairs"
+   "desc": "Clear width of the basement stairs",
+   "confirm": "two_sources"
   },
   "roof.material": {
    "type": "enum",
@@ -113,7 +114,8 @@
    "unit": "A",
    "min": 10,
    "max": 250,
-   "desc": "Rated current printed on the main fuse (NH fuse)"
+   "desc": "Rated current printed on the main fuse (NH fuse)",
+   "confirm": "two_sources"
   },
   "house_connection.main_fuse_label_captured": {
    "type": "bool",
@@ -198,7 +200,8 @@
    "unit": "kW",
    "min": 2,
    "max": 100,
-   "desc": "Rated heat output from the nameplate"
+   "desc": "Rated heat output from the nameplate",
+   "confirm": "two_sources"
   },
   "hot_water.tank_present": {
    "type": "bool",
@@ -213,7 +216,8 @@
    "unit": "l",
    "min": 5,
    "max": 2000,
-   "desc": "Tank volume from the label"
+   "desc": "Tank volume from the label",
+   "confirm": "two_sources"
   },
   "heat_pump.location_candidate": {
    "type": "enum",
@@ -352,6 +356,11 @@
    "type": "text",
    "desc": "Other facts about the outdoor area for the heat pump, short",
    "capture": "transcript"
+  },
+  "roof.asbestos_suspect": {
+   "type": "bool",
+   "desc": "Corrugated or flat fibre-cement sheets (e.g. Eternit) visible on ANY roof of the property incl. garage, carport, shed",
+   "merge": "any_true"
   }
  },
  "choice_map": {
