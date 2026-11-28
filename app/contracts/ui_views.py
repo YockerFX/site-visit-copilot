@@ -431,6 +431,12 @@ class FlagView(BaseModel):
     resolved_by: str | None = None
     resolved_at: datetime | None = None
     resolution_note: str | None = None
+    # set when the consultant left the site with this flag still open (exception submission);
+    # the flag itself stays open and visible to the planner
+    consultant_override: bool = False
+    override_reason: str | None = None
+    override_note: str | None = None
+    override_at: datetime | None = None
     provenance: list[ProvenanceBadge] = Field(default_factory=list)
     flywheel_provenance: FlywheelProvenance | None = None
 

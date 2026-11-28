@@ -367,19 +367,25 @@ def test_plain_text_voice_note_runs_ai_transcript_extraction(tmp_path, monkeypat
     assert pitch.fact_id.startswith("ai:vn-1:")
 
 
-def test_defer_recompute_skips_blocking_ai_photo_call(tmp_path, monkeypatch):
+def test_defer_recompute_postpones_recompute_but_still_analyses_photo(tmp_path, monkeypatch):
     pipeline = make_pipeline(tmp_path, monkeypatch)
     monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+    calls: list[int] = []
 
-    def boom(*a, **k):
-        raise AssertionError("defer_recompute=True must not block on synchronous AI vision")
+    def counting(model, prompt, images, schema):
+        calls.append(1)
+        return ASBESTOS_CALL(model, prompt, images, schema)
 
-    pipeline.ai_call = boom
+    pipeline.ai_call = counting
     v = new_visit(pipeline)
+    revision = pipeline._visits[v.visit_id].visit_revision
     payload, deduped = pipeline.store_photo(
-        v.visit_id, sharp_jpeg(), "burst.jpg", defer_recompute=True
+        v.visit_id, sharp_jpeg(), "burst.jpg", hint_part_id="roof_covering_closeup", defer_recompute=True
     )
-    assert payload.photo_id and not deduped
+    assert payload.photo_id and not deduped and calls == [1]
+    state = pipeline._visits[v.visit_id]
+    assert state.visit_revision == revision  # recompute is still deferred
+    assert state.fact_store.get_record("roof.asbestos_suspect").resolved_value is True
 
 
 def test_facts_from_transcript_passes_visit_date():

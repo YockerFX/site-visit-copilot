@@ -264,6 +264,14 @@ def _provenance_source_type(
     return source_type
 
 
+ON_DEVICE_SOURCE_PREFIX = "ondevice:"
+
+
+def is_on_device_draft(candidate: FactCandidate) -> bool:
+    """Unvalidated on-device guess from the phone: it may fill a gap but never wins or conflicts."""
+    return candidate.source_id.startswith(ON_DEVICE_SOURCE_PREFIX)
+
+
 class FactCandidate(BaseModel):
     """Single grounded piece of evidence for a canonical house/visit fact."""
 
@@ -750,7 +758,10 @@ class CanonicalFactStore:
             return record
 
         category = classify_fact_category(canonical_key)
-        competing = self._collapse_same_source_updates(active, category)
+        # drafts only count while nothing else is known; they never outrank, conflict with or
+        # corroborate cloud photo, transcript or consultant evidence
+        grounded = [c for c in active if not is_on_device_draft(c)]
+        competing = self._collapse_same_source_updates(grounded or active, category)
 
         # Rank competing candidates according to Source Priority Rules.
         ranked = sorted(

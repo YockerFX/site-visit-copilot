@@ -457,6 +457,9 @@ def _fold_lists(candidates: list[FactCandidate], prefix: str) -> list[FactCandid
     return keep
 
 
+fold_lists = _fold_lists
+
+
 def _log_counts(kind: str, facts: Iterable[Fact], produced: int, dropped: int, unmapped: int) -> None:
     log.info(
         "ai_bridge %s facts=%d candidates=%d dropped=%d unmapped=%d",

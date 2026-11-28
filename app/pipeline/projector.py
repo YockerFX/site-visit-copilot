@@ -111,6 +111,8 @@ class VisitState:
     item_revisions: dict[str, int] = field(default_factory=dict)
     manual_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     flag_dispositions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # last visit submission from the phone: completeness, reason, note, overridden_flag_ids, at
+    submission: dict[str, Any] | None = None
     rules_result: Any = None  # RuleEvaluationResult | None
     adjudication_result: Any = None  # AdjudicationResult | None
     pipeline_traces: list[PipelineStageTrace] = field(default_factory=list)
@@ -1213,6 +1215,17 @@ class ChecklistProjector:
                 card = cards_by_id[flag.d3_fact_id]
                 if card.flywheel_provenance is not None and flag.flywheel_provenance is None:
                     flag.flywheel_provenance = card.flywheel_provenance
+
+        sub = visit_state.submission
+        if sub and sub.get("completeness") == "exception":
+            overridden = set(sub.get("overridden_flag_ids") or [])
+            for flag in merged:
+                if flag.flag_id in overridden and flag.status == "open":
+                    flag.consultant_override = True
+                    flag.override_reason = sub.get("reason")
+                    flag.override_note = sub.get("note")
+                    at = sub.get("at")
+                    flag.override_at = datetime.fromisoformat(at) if isinstance(at, str) else at
 
         return merged
 
