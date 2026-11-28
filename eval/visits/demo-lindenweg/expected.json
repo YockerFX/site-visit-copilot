@@ -1,0 +1,182 @@
+{
+  "visit_id": "demo-lindenweg",
+  "description": "1968 house, PV + battery + heat pump; asbestos garage roof, old meter cabinet, hot-water conflict, missing HAK photo, blurry basement photo",
+  "photos": {
+    "01_roof_overview_main.jpg": "roof_overview_1",
+    "02_roof_tile_closeup.jpg": "roof_covering_closeup",
+    "03_garage_roof_asbestos.jpg": "roof_overview_2",
+    "04_garage_roof_asbestos_closeup.jpg": "roof_edge_closeup",
+    "05_meter_cabinet_old.jpg": "meter_cabinet_open",
+    "06_heating_gas_boiler_with_tank.jpg": "heater_photo",
+    "07_basement_blurry_dark.jpg": "heater_nameplate",
+    "09_hp_outdoor_location_narrow.jpg": "hp_spot_photo"
+  },
+  "later_photos": {
+    "08_hak_service_connection_box.jpg": "hak_photo"
+  },
+  "items": {
+    "building.year": {
+      "status": "filled",
+      "value": 1968
+    },
+    "building.listed": {
+      "status": "filled",
+      "value": "no"
+    },
+    "customer.owner": {
+      "status": "filled",
+      "value": "owner_resident"
+    },
+    "customer.timeline": {
+      "status": "filled",
+      "value": "4_6_months"
+    },
+    "customer.desired_kwp": {
+      "status": "filled",
+      "value": "10_15"
+    },
+    "customer.consumption_kwh": {
+      "status": "filled",
+      "value": 4800
+    },
+    "customer.competing_offer": {
+      "status": "filled",
+      "value": false
+    },
+    "customer.wants": {
+      "status": "missing"
+    },
+    "customer.smart_energy": {
+      "status": "missing"
+    },
+    "roof.existing_systems": {
+      "status": "filled",
+      "value": [
+        "none"
+      ]
+    },
+    "roof.obstacles": {
+      "status": "filled",
+      "value": [
+        "chimney",
+        "skylight"
+      ]
+    },
+    "roof.material": {
+      "status": "filled"
+    },
+    "roof.asbestos_suspect": {
+      "status": "filled",
+      "value": true
+    },
+    "roof.edge_closeup": {
+      "status": "filled",
+      "value": true
+    },
+    "meter_cabinet.board_material": {
+      "status": "filled",
+      "value": "wood"
+    },
+    "meter_cabinet.fuse_type": {
+      "status": "filled",
+      "value": "screw_fuse"
+    },
+    "meter_cabinet.age_class": {
+      "status": "filled",
+      "value": "pre_1990"
+    },
+    "meter_cabinet.meter_type": {
+      "status": "filled",
+      "value": "ferraris"
+    },
+    "heating.type": {
+      "status": "filled",
+      "value": "gas_boiler"
+    },
+    "heating.age": {
+      "status": "needs_human"
+    },
+    "hot_water.tank_present": {
+      "status": "conflict"
+    },
+    "heat_pump.location_candidate": {
+      "status": "filled",
+      "value": "side_wall"
+    },
+    "heat_pump.distance_to_neighbour_bucket": {
+      "status": "filled",
+      "value": "under_5m"
+    },
+    "photo.roof_overview_1": {
+      "status": "filled"
+    },
+    "photo.roof_overview_2": {
+      "status": "filled"
+    },
+    "photo.roof_covering_closeup": {
+      "status": "filled"
+    },
+    "photo.roof_edge_closeup": {
+      "status": "filled"
+    },
+    "photo.meter_cabinet_open": {
+      "status": "filled"
+    },
+    "photo.heater_photo": {
+      "status": "filled"
+    },
+    "photo.heater_nameplate": {
+      "status": "needs_human"
+    },
+    "photo.hp_spot_photo": {
+      "status": "filled"
+    },
+    "photo.hak_photo": {
+      "status": "missing"
+    },
+    "photo.house_front": {
+      "status": "missing"
+    }
+  },
+  "flags": [
+    {
+      "level": "high",
+      "contains": "asbestos"
+    },
+    {
+      "level": "high",
+      "contains": "Meter cabinet on wooden"
+    },
+    {
+      "level": "high",
+      "contains": "hot_water.tank_present"
+    },
+    {
+      "level": "medium",
+      "contains": "Screw-in fuses"
+    },
+    {
+      "level": "medium",
+      "contains": "Missing required photo: hak_photo"
+    },
+    {
+      "level": "medium",
+      "contains": "Photo unusable"
+    }
+  ],
+  "followups_include": [
+    "hak_photo",
+    "heater_nameplate"
+  ],
+  "known_failures": [
+    "roof.material: two photos show different materials (house concrete tile, garage corrugated cement), so a conflict is the correct outcome; the asbestos flag no longer depends on it (roof.asbestos_suspect, any_true)",
+    "roof.obstacles: skylight may be reported as 'vent' or missed; the chimney is clear",
+    "meter_cabinet.age_class: the form expects it from the meter_closeup slot, which has no photo here, so it may stay missing",
+    "meter_cabinet.meter_type: same as age_class, the meter_closeup slot has no photo so it may stay missing",
+    "heat_pump.distance_to_neighbour_bucket: a photo cannot measure metres, the bucket rests on the spoken estimate of three to four metres",
+    "customer.timeline: 'before summer' is a vague phrase, the bucket (4_6_months) is a judgement call",
+    "customer.wants: the E-car hypothetical must not become a fact; models often extract it anyway",
+    "customer.smart_energy: the consultant's recommendation is not a customer fact; models may extract it anyway",
+    "heating.age: the nameplate slot only has a blurry photo, so the value must stay empty; a vision model may guess from the boiler look"
+  ]
+}

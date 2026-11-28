@@ -29,3 +29,4 @@ One line per decision. HACKs with file.
 - 2026-11-28 app/pipeline/run.py catches Exception per step (noqa BLE001): one failing step is recorded in progress and logged by type, the visit still returns a Result.
 - 2026-11-28 gemini-decision-1 is callable with our key via the v1beta Decisions API (live decide() call: 1.8 s, calibrated noul answer) although models.list() does not list it.
 - 2026-11-28 Photo evidence bbox ([ymin, xmin, ymax, xmax], 0-1000) is carried from validate_photo through ai_layer_bridge into FactCandidate.bbox and ProvenanceBadge.bbox (optional, default None); backoffice still has to draw it.
+- 2026-11-28 A/B through VisitPipeline with real Gemini + decision-1 (eval/ab_fact_source.py, our 2 visits, 25 scored facts): FACT_SOURCE=ai_layer 23/25 correct vs native 9/25, 0 hallucinations each, Lindenweg flags 4/6 vs 1/6; ai_layer is ~3x slower per visit (99 s vs 32 s for 9 photos). Keep ai_layer as default.
