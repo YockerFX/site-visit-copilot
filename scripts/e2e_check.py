@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -24,12 +25,23 @@ from typing import Any
 TIMEOUT_S = 180
 
 
-def _request(method: str, url: str, body: bytes | None = None, ctype: str | None = None) -> Any:
+def _request(
+    method: str,
+    url: str,
+    body: bytes | None = None,
+    ctype: str | None = None,
+    *,
+    auth: bool = True,
+) -> Any:
     if not url.startswith(("http://127.0.0.1", "http://localhost")):
         raise ValueError("e2e_check only talks to a local backend")
     req = urllib.request.Request(url, data=body, method=method)  # noqa: S310 - scheme/host checked above
     if ctype:
         req.add_header("Content-Type", ctype)
+    if auth:
+        token = os.environ.get("API_TOKEN", "").strip()
+        if token:
+            req.add_header("Authorization", f"Bearer {token}")
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - local backend only
             raw = resp.read()
@@ -39,8 +51,8 @@ def _request(method: str, url: str, body: bytes | None = None, ctype: str | None
     return json.loads(raw) if raw else None
 
 
-def get(base: str, path: str) -> Any:
-    return _request("GET", base + path)
+def get(base: str, path: str, *, auth: bool = True) -> Any:
+    return _request("GET", base + path, auth=auth)
 
 
 def post_json(base: str, path: str, payload: dict) -> Any:
@@ -91,10 +103,9 @@ def main() -> int:
         results.append((name, ok, note))
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}{'  - ' + note if note else ''}")
 
-    health = get(base, "/api/health")
-    print(f"backend: engine={health.get('engine_mode')} mock={health.get('mock_gemini')} "
-          f"decision={health.get('model_decision')} fast={health.get('model_fast')}")
-    check("real Gemini (not mock)", args.allow_mock or not health.get("mock_gemini"))
+    health = get(base, "/api/health", auth=False)
+    print(f"backend: ok={health.get('ok')}")
+    check("health endpoint reachable", bool(health.get("ok")))
 
     t0 = time.perf_counter()
     year = expected["items"].get("building.year", {}).get("value")

@@ -137,13 +137,21 @@ def sanitize_image_upload(
     if media_type not in IMAGE_MEDIA_TYPES:
         raise UploadValidationError(f"Unsupported or unrecognized image type: {media_type!r}")
 
+    max_pixels = Image.MAX_IMAGE_PIXELS or 40_000_000
     try:
         with Image.open(BytesIO(data)) as raw_img:
+            width, height = raw_img.size
+            if width * height > max_pixels:
+                raise UploadTooLargeError(
+                    f"Image dimensions {width}x{height} exceed pixel limit ({max_pixels})."
+                )
             raw_img.load()
             # Preserve visual orientation from EXIF before stripping all metadata tags.
             oriented = ImageOps.exif_transpose(raw_img)
             rgb = _to_rgb(oriented)
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+    except Image.DecompressionBombError as exc:
+        raise UploadTooLargeError("Image exceeds maximum allowed pixel count.") from exc
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
         raise UploadValidationError("Invalid or corrupted image file.") from exc
 
     rgb.info.clear()

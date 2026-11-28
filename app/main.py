@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import anyio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from app.api.routes import register_exception_handlers, router
+from app.auth import configure_api_auth
 from app.contracts.common import CONTRACT_VERSION
 from app.pipeline.orchestrator import VisitPipeline
 from app.security import configure_security, maybe_enable_aikido_zen
@@ -38,14 +40,38 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
             log.warning("ClickHouse warmup degraded to fallback (%s).", type(exc).__name__)
         yield
 
+    enable_docs = os.environ.get("ENABLE_DOCS", "").strip() == "1"
     application = FastAPI(
         title="Reonic Site Visit Copilot API",
         version=CONTRACT_VERSION,
         lifespan=lifespan,
+        docs_url="/docs" if enable_docs else None,
+        redoc_url="/redoc" if enable_docs else None,
+        openapi_url="/openapi.json" if enable_docs else None,
     )
     application.state.pipeline = pipeline
+
+    @application.middleware("http")
+    async def pdf_attachment_disposition(request: Request, call_next):
+        response = await call_next(request)
+        content_type = response.headers.get("content-type", "")
+        if content_type.lower().startswith("application/pdf"):
+            disp = response.headers.get("content-disposition", "")
+            if disp.lower().startswith("inline"):
+                response.headers["content-disposition"] = "attachment" + disp[6:]
+            elif not disp:
+                response.headers["content-disposition"] = "attachment"
+        return response
+
+    configure_api_auth(application)
     configure_security(application)
     register_exception_handlers(application)
+
+    @application.get("/api/health", tags=["site-visit-copilot"])
+    def get_public_health() -> dict[str, bool]:
+        """Minimal unauthenticated liveness check without internal runtime details."""
+        return {"ok": True}
+
     application.include_router(router)
     return application
 

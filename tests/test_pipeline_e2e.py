@@ -74,10 +74,16 @@ B3_PHOTO_QUALITY_ITEM_ID = "025b3032-678d-4113-828c-ac733e37f1cf"
 class SyncASGIClient:
     """Synchronous wrapper around httpx.AsyncClient + ASGITransport (no socketpair portal)."""
 
-    def __init__(self, app: FastAPI) -> None:
+    def __init__(self, app: FastAPI, default_headers: dict[str, str] | None = None) -> None:
         self.app = app
+        self.default_headers = dict(default_headers or {})
 
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        headers = dict(self.default_headers)
+        if kwargs.get("headers"):
+            headers.update(kwargs["headers"])
+        kwargs["headers"] = headers
+
         async def _send() -> httpx.Response:
             transport = httpx.ASGITransport(app=self.app)
             async with httpx.AsyncClient(
@@ -275,22 +281,24 @@ def e2e_env(
     """Provide an isolated offline FastAPI client and VisitPipeline backed by tmp_path."""
     monkeypatch.setenv("CLICKHOUSE_MODE", "fallback")
     monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("API_TOKEN", "test-e2e-bearer-token")
     store = ClickHouseStore(force_mode="fallback_json")
     pipeline = VisitPipeline(ch_store=store, storage_dir=tmp_path / "visits")
     application = create_app(pipeline=pipeline)
-    return SyncASGIClient(application), pipeline
+    return SyncASGIClient(
+        application,
+        default_headers={"Authorization": "Bearer test-e2e-bearer-token"},
+    ), pipeline
 
 
 def test_1_health_endpoint(e2e_env: tuple[SyncASGIClient, VisitPipeline]) -> None:
-    """GET /api/health returns 200 with ok=True, engine_mode='fallback_json', and security headers."""
+    """GET /api/health returns 200 with minimal ok=True (no internals) and security headers."""
     client, _ = e2e_env
-    resp = client.get("/api/health")
+    unauth_client = SyncASGIClient(client.app)
+    resp = unauth_client.get("/api/health")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["ok"] is True
-    assert body["engine_mode"] == "fallback_json"
-    assert body["mock_gemini"] is True
-    assert body["active_visits"] == 0
+    assert body == {"ok": True}
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("x-frame-options") == "DENY"
 

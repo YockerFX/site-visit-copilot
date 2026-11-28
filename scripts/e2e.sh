@@ -34,7 +34,7 @@ for _ in $(seq 1 60); do
 done
 
 echo "== e2e"
-uv run python scripts/e2e_check.py --base "$BASE" --visit eval/visits/demo-lindenweg
+uv run --env-file .env python scripts/e2e_check.py --base "$BASE" --visit eval/visits/demo-lindenweg
 RC=$?
 echo "backend log: $LOG (warnings about skipped steps show up there)"
 
