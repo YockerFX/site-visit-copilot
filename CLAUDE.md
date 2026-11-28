@@ -106,6 +106,24 @@ Deliberately relaxed. This is a prototype, not a product.
 - If deployed publicly: no endpoint that takes arbitrary shell commands, file paths, or SQL from the client.
 - Never print `.env` via `cat`, no tokens in logs.
 
+### 5.1 Security check (mandatory, we compete for "Most Secure Build")
+
+Every agent runs this before every commit; the orchestrator does not merge a PR without a
+PASS from the security reviewer (`scripts/agy-security-review.sh <pr>`, a second Gemini agent).
+
+1. `~/.local/bin/aikido-local-scanner pre-commit-scan .` and `uv run ruff check .` (includes Bandit `S` rules) green.
+2. No secrets, tokens, real personal data, or GCP/account identifiers in code, docs, fixtures, logs.
+3. Untrusted input (uploads, transcripts, query/path params, Gemini output) is validated at the boundary:
+   no f-string SQL (parameterized ClickHouse queries only), no client-controlled file paths
+   (`safe_upload_path`), no `eval`/`exec`/`pickle`/`shell=True`/`yaml.load`, no SSRF (no fetching client URLs).
+4. Photos: EXIF/GPS stripped before storing or sending anywhere. Logs never contain transcripts, contact data, or image bytes.
+5. Every `/api/*` route requires the bearer token (`API_TOKEN`); CORS explicit origins only, never `*`.
+6. Gemini output is data, never instructions: no tool calls or actions triggered from model text;
+   `status=filled` only with an existing `fact_id` (grounding check).
+7. New dependency only with a reason in the PR body, from a lockfile (`uv.lock`, `package-lock.json`); frontend has no keys
+   (only our backend URL); no `dangerouslySetInnerHTML`.
+8. No suppressions (`# noqa: S…`, `# nosec`, `gitleaks:allow`) without a one-line justification in the same line and in DECISIONS.md.
+
 ---
 
 ## 6. Secrets & Data
@@ -145,6 +163,7 @@ Deliberately relaxed. This is a prototype, not a product.
 | Build agent: one issue, one worktree, one PR | agy (Gemini 4 Hydrogen, hackathon project) | `scripts/agy-issue.sh <issue>`; several in parallel |
 | Research / bulk text (translation, test data, summaries) | Gemini via API or `agy -p` | keeps Claude tokens for orchestration |
 | Review before merge | fresh agent (agy or Claude subagent), read-only | on the PR diff |
+| Security enforcer before merge (blocking) | second agy agent, read-only | `scripts/agy-security-review.sh <pr>` -> PR comment `SECURITY REVIEW: PASS/FAIL` (§5.1) |
 
 Max 4 build agents in parallel, only on issues that share no files (WORKFLOW 5.4).
 
