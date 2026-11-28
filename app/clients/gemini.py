@@ -14,10 +14,11 @@ from cryptography.fernet import Fernet, InvalidToken
 from google import genai
 from google.genai import types
 
-from app.config import MOCK_GEMINI
+from app.config import MOCK_GEMINI, THINKING_LEVEL
 
 log = logging.getLogger("gemini")
 CACHE = Path("cache/gemini")
+_THINKING_LEVELS = frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"})
 _client = None
 
 
@@ -60,11 +61,24 @@ def _cache_write(path: Path, data: dict) -> None:
         f.write(_fernet().encrypt(json.dumps(data, ensure_ascii=False).encode()))
 
 
+def _thinking_level() -> str | None:
+    if not THINKING_LEVEL:
+        return None
+    level = THINKING_LEVEL.strip().upper()
+    if level not in _THINKING_LEVELS:
+        allowed = ", ".join(sorted(_THINKING_LEVELS))
+        raise ValueError(f"Unsupported THINKING_LEVEL (expected: {allowed})")
+    return level
+
+
 def generate_json(model: str, prompt: str, images: list[bytes] = (), schema=None) -> dict:
     """Prompt + optional images -> JSON (according to Pydantic schema, if provided)."""
+    level = _thinking_level()
     h = hashlib.sha256()
     for part in (model, prompt, json.dumps(schema.model_json_schema() if schema else None)):
         h.update(part.encode())
+    if level is not None:
+        h.update(f"thinking_level={level}".encode())
     for img in images:
         h.update(img)
     path = CACHE / f"{h.hexdigest()}.bin"
@@ -76,12 +90,19 @@ def generate_json(model: str, prompt: str, images: list[bytes] = (), schema=None
 
     # ponytail: all images declared as JPEG; only handle PNG/HEIC if they show up
     contents = [types.Part.from_bytes(data=img, mime_type="image/jpeg") for img in images] + [prompt]
+    thinking = types.ThinkingConfig(thinking_level=level) if level is not None else None
     resp = _get_client().models.generate_content(
         model=model,
         contents=contents,
-        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema),
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=schema,
+            thinking_config=thinking,
+        ),
     )
     log.info("gemini model=%s call=%s images=%d", model, path.stem[:12], len(images))
+    if not resp.text:
+        raise RuntimeError(f"Gemini returned empty text for model={model}")
     data = json.loads(resp.text)
     _cache_write(path, data)
     return data
