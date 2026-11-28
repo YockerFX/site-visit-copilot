@@ -64,12 +64,16 @@ def post_photo(base: str, visit_id: str, photo: Path, slot: str) -> Any:
     )
 
 
-def flag_codes(view: dict) -> dict[str, dict]:
-    return {f.get("rule_code", ""): f for f in view.get("flags", [])}
+def flag_codes(view: dict) -> dict[str, list[dict]]:
+    # one rule code can appear several times (e.g. the build-year prior and the photo finding)
+    out: dict[str, list[dict]] = {}
+    for f in view.get("flags", []):
+        out.setdefault(f.get("rule_code", ""), []).append(f)
+    return out
 
 
-def has_photo_evidence(flag: dict | None) -> bool:
-    return bool(flag) and any(p.get("source_type") == "photo" for p in flag.get("provenance", []))
+def has_photo_evidence(flags: list[dict] | None) -> bool:
+    return any(p.get("source_type") == "photo" for f in flags or [] for p in f.get("provenance", []))
 
 
 def main() -> int:
@@ -131,6 +135,9 @@ def main() -> int:
     print("\n3. gaps and conflicts")
     codes = flag_codes(view)
     print(f"   flags: {sorted(codes)}")
+    for f in codes.get("TRGS519-CORRUGATED", []):
+        srcs = sorted({p.get("source_type") for p in f.get("provenance", [])})
+        print(f"   asbestos flag evidence: {srcs}")
     asb = codes.get("TRGS519-CORRUGATED")
     check("asbestos flag", asb is not None)
     check("asbestos flag backed by a photo (not only the build-year prior)", has_photo_evidence(asb))
