@@ -10,7 +10,6 @@ SLUG=$(gh issue view $N -R $R --json title -q .title | sed -E 's/^P-([0-9]+).*/p
 [[ "$SLUG" =~ ^p-[0-9]+$ ]] || { echo "issue title must start with P-<number>" >&2; exit 1; }
 WT="$REPO/../svc-wt/$SLUG"; BR="$SLUG-i$N"
 [ -d "$WT" ] || git -C "$REPO" worktree add -q "$WT" -b "$BR" main
-# No .env copy into worktrees: gates run without keys (MOCK_GEMINI / cache); real calls use --env-file "$REPO/.env".
-[ -d "$REPO/data" ] && ln -sfn "$REPO/data" "$WT/data"
+# No .env copy or data/ symlink into worktrees: gates run without keys/private fixtures; real calls use --env-file "$REPO/.env".
 gh issue edit $N -R $R --remove-label status:ready --remove-label status:draft --add-label status:in-progress >/dev/null
 echo "$WT"
