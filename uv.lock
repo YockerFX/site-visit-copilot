@@ -738,6 +738,7 @@ name = "site-visit-copilot"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "google-genai" },
     { name = "python-multipart" },
@@ -752,6 +753,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=50.0.2" },
     { name = "fastapi" },
     { name = "google-genai" },
     { name = "python-multipart" },
