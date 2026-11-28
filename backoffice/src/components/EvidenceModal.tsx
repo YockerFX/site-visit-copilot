@@ -1,0 +1,130 @@
+import { Camera, CheckCircle2, Mic, ShieldAlert, X } from 'lucide-react'
+import type { EvidenceItem } from '@/types/visit'
+
+interface EvidenceModalProps {
+  evidence: EvidenceItem | null
+  secondaryEvidence?: EvidenceItem
+  title: string
+  onClose: () => void
+}
+
+export function EvidenceModal({
+  evidence,
+  secondaryEvidence,
+  title,
+  onClose,
+}: EvidenceModalProps) {
+  if (!evidence) return null
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div
+        className="w-full max-w-3xl overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-3.5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+              Beleg-Inspektor · Fact ID {evidence.fact_id}
+            </p>
+            <h3 className="truncate text-[15px] font-semibold text-[#1A1A1A]">{title}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F1F1F1] hover:text-[#1A1A1A] cursor-pointer"
+            aria-label="Schließen"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
+          {evidence.type === 'photo' && evidence.url && (
+            <div className="relative overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#141414]">
+              <img
+                src={evidence.url}
+                alt={evidence.file ?? title}
+                className="max-h-[52vh] w-full object-contain"
+              />
+              {evidence.highlightLabel && (
+                <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/78 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#FBBF24]" />
+                  <span>{evidence.highlightLabel}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {evidence.type === 'transcript' && (
+            <div className="rounded-xl border border-[#E9D5FF] bg-[#FAF5FF] p-4 space-y-2">
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-[#6B21A8]">
+                <Mic className="h-4 w-4" />
+                <span>
+                  Gesprächs-Segment #{evidence.segment} · {evidence.timestamp} ·{' '}
+                  {evidence.speaker ?? 'Hausbesitzer'}
+                </span>
+              </div>
+              <p className="text-[15px] italic leading-relaxed text-[#1A1A1A]">
+                „{evidence.quote}“
+              </p>
+            </div>
+          )}
+
+          {/* Primary explanation */}
+          <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3.5 text-[13px] space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1A1A1A]">
+                {evidence.type === 'photo' ? (
+                  <Camera className="h-4 w-4 text-[#2563EB]" />
+                ) : (
+                  <Mic className="h-4 w-4 text-[#7C3AED]" />
+                )}
+                <span>{evidence.file ?? `Transkript-Segment #${evidence.segment}`}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#15803D]">
+                <CheckCircle2 className="h-3 w-3" />
+                Grounding verifiziert
+              </span>
+            </div>
+            {evidence.text && <p className="text-[#4A4A4A]">{evidence.text}</p>}
+          </div>
+
+          {/* Secondary evidence (for conflicts: photo + transcript side-by-side) */}
+          {secondaryEvidence && (
+            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2]/70 p-3.5 text-[13px] space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C1C]">
+                Widersprüchlicher Gegenbeleg ({secondaryEvidence.fact_id})
+              </p>
+              {secondaryEvidence.type === 'transcript' ? (
+                <p className="italic text-[#1A1A1A]">
+                  [{secondaryEvidence.timestamp} · {secondaryEvidence.speaker ?? 'Hausbesitzer'}]: „
+                  {secondaryEvidence.quote}“
+                </p>
+              ) : (
+                <div className="flex items-center gap-3">
+                  {secondaryEvidence.url && (
+                    <img
+                      src={secondaryEvidence.url}
+                      alt={secondaryEvidence.file ?? 'Gegenbeleg'}
+                      className="h-14 w-14 rounded-lg object-cover border border-[#E5E5E5]"
+                    />
+                  )}
+                  <p className="text-[#4A4A4A]">{secondaryEvidence.text}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

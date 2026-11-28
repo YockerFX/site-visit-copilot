@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --surface-page: #f6f6f7;
+    --surface-card: #ffffff;
+    --surface-subtle: #f7f7f7;
+    --border-subtle: #e5e5e5;
+    --border-strong: #d4d4d4;
+    --text-primary: #1a1a1a;
+    --text-secondary: #616161;
+    --text-muted: #8a8a8a;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--surface-page);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.shopify-card {
+  background: #ffffff;
+  border: 1px solid #e6e6e6;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 1px 1px rgba(0, 0, 0, 0.02);
+}
+
+.shopify-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  background: #ffffff;
+  border: 1px solid #e2e2e2;
+  color: #1a1a1a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  cursor: pointer;
+}
+
+.shopify-pill-btn:hover {
+  background: #f5f5f5;
+  border-color: #d4d4d4;
+}
+
+.shopify-pill-btn:active {
+  transform: scale(0.985);
+}
+
+.shopify-primary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 550;
+  background: #1a1a1a;
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: background-color 140ms ease, transform 100ms ease;
+  cursor: pointer;
+}
+
+.shopify-primary-pill:hover {
+  background: #303030;
+}
+
+.shopify-primary-pill:active {
+  transform: scale(0.985);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
