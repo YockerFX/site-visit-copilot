@@ -1001,27 +1001,19 @@ export interface ReonicStrictExport {
       "timestamp": "2026-11-28T18:10:00Z"
     },
     {
-      "stage": "d2_vision_pass_a",
+      "stage": "d2_ingest_sami_observations",
       "status": "ok",
-      "elapsed_ms": 640.2,
-      "model_used": "gemini-decision-1",
-      "detail": "12 photos triaged, 0 output tokens, 4 OCR-gated photos escalated",
+      "elapsed_ms": 18.4,
+      "model_used": null,
+      "detail": "Ingested 12 pre-extracted VisionObservationPayloads + transcript chunks into Canonical Fact Layer",
       "timestamp": "2026-11-28T18:14:18Z"
-    },
-    {
-      "stage": "d2_ocr_escalation",
-      "status": "ok",
-      "elapsed_ms": 1180.5,
-      "model_used": "gemini-4-neon",
-      "detail": "4 sharp meter/nameplate photos extracted",
-      "timestamp": "2026-11-28T18:14:20Z"
     },
     {
       "stage": "rules_dag_and_adjudicate",
       "status": "ok",
       "elapsed_ms": 412.0,
       "model_used": "gemini-decision-1",
-      "detail": "8 B2<->B3 canonical duplicates projected cleanly",
+      "detail": "CompiledDecisionBatch scored (0 output tokens); 8 B2<->B3 canonical duplicates projected cleanly",
       "timestamp": "2026-11-28T18:14:22Z"
     }
   ],
@@ -1365,21 +1357,21 @@ from app.contracts.d2_ingest import (
 ## 2.2 Clean Ownership Boundary & How Sami Pushes `D2` Data into Matteo's Pipeline
 
 > **Strict Separation of Responsibilities (Zero Overlap):**
-> - **Matteo's backend** strictly owns the **multimodal data pipeline, decision system (`gemini-decision-1` + ClickHouse `D3`), confidence/ECE calibration system, and frozen contracts**. Matteo's backend does **NOT** run Speech-to-Text (STT) or Text-to-Speech (TTS) and does **NOT** require `GradiumSpeechProvider` or a `POST /voice-notes` audio transcription endpoint.
-> - **Sami / speech teammates** own all audio capture, STT (e.g., Gradium STT / Gemini Live audio), and TTS playback (e.g., Gradium TTS / local TTS). Sami's layer transcribes speech to text on its side and pushes already-transcribed `TranscriptChunkPayload` / `ChatMessagePayload` (or `VoiceNotePayload` with `transcript_text` already populated) into `POST /api/visits/{id}/sync`, then consumes short text prompts back from `CopilotFeedView.next_actions[]` for optional TTS playback.
+> - **Vlad** owns **UI/UX** (Backoffice & Mobile screens).
+> - **Sami** owns **all capture-side perception & conversation I/O**: **picture-to-text / image description / OCR extraction**, **speech-to-text (STT)**, and **text-to-speech (TTS)** / live co-pilot interaction. Sami's layer extracts visual observations into `VisionObservationPayload` (+ optional `photo_id` refs) and transcribes speech into `TranscriptChunkPayload` / `VoiceNotePayload` / `ChatMessagePayload`, then pushes them to `POST /api/visits/{id}/sync` and reads short text prompts back from `CopilotFeedView.next_actions[]`.
+> - **Matteo's backend** strictly owns the **data & decision pipeline**: `D1` validation -> ClickHouse `D3` open-data/rules engine -> `D2` structured ingestion of Sami's `VisionObservationPayload` & pre-transcribed text -> Canonical Fact Layer -> deterministic German statutory rules & `ConditionalAction` DAG -> `gemini-decision-1` confidence & adjudication (`CompiledDecisionBatch`) -> `Checklist Y` projection & strict Reonic export + ClickHouse live flywheel / 10-bin ECE calibration. Matteo's backend does **NOT** duplicate Sami's picture-to-text OCR or STT/TTS runtime layers.
 
-1. **Single Photos & PDFs (`POST /api/visits/{id}/photos`):**
-   - Send `multipart/form-data` with field `file` (JPEG/PNG/WebP/HEIC/PDF, `<= 15 MiB`) and optional form field `hint_part_id` (Reonic `ImagePart` UUID).
-   - Always pass `Idempotency-Key: <uuid>` header so retries never duplicate attachments.
-   - Pass `?defer_recompute=true` during burst captures or basement reconnects so the server stores & triages bytes quickly without running full Pass 2 adjudication after every single photo; follow up with one `POST /api/visits/{id}/sync` (`defer_recompute: false`).
-   - Send client-computed quality metrics (e.g., `laplacian_sharpness`, `brightness`, `glare_ratio` from `VideoGate`) as a `vision_observation` `D2EventEnvelope` in `POST /api/visits/{id}/sync` — Matteo's pipeline maps these directly into Reonic's 4-part `Photo quality check` Checkbox (`148134d0-...` / `025b3032-...`).
-2. **Transcribed Speech, Voice Notes, Chat & Live Vision Observations (`POST /api/visits/{id}/sync`):**
+1. **Evidence Photo / PDF Storage (`POST /api/visits/{id}/photos`):**
+   - Stores magic-byte-validated photo/PDF evidence bytes (`<= 15 MiB`) and returns a `photo_id` + URL for Vlad's click-to-evidence lightbox and optional `gemini-decision-1` `CompiledDecisionBatch` scoring.
+   - Always pass `Idempotency-Key: <uuid>` header so retries never duplicate attachments, and `?defer_recompute=true` during burst captures or basement reconnects.
+   - **Picture -> Text stays in Sami's layer:** Sami runs image-to-text / visual extraction / OCR / quality metrics on Sami's side and sends structured `event_kind: "vision_observation"` (`VisionObservationPayload`, referencing `photo_id`, `detected_slot_part_ids`, `extracted_facts`, `quality_scores`, `hazards_detected`, `door_closed_detected`, `confidence`) in `POST /api/visits/{id}/sync`. Matteo's pipeline fuses those observations into the Canonical Fact Layer, maps quality scores into Reonic's 4-part `Photo quality check` Checkbox (`148134d0-...` / `025b3032-...`), and runs `gemini-decision-1` adjudication & confidence calibration.
+2. **Transcribed Speech, Voice Notes, Chat & Visual Observations (`POST /api/visits/{id}/sync`):**
    - Wrap events in `SyncBatchRequest` (`events: D2EventEnvelope[]`).
    - **Speech -> Text stays in Sami's layer:** Push already-transcribed turns as `event_kind: "transcript_chunk"` (`TranscriptChunkPayload` with `segments: TranscriptSegmentIn[]`) or `event_kind: "chat_message"` (`ChatMessagePayload`). If using `event_kind: "voice_note"` (`VoiceNotePayload`), populate `transcript_text` on Sami's side — Matteo's backend ingests the text directly without performing server-side STT.
    - Reonic-native `timeSeconds` and `meetingName` camelCase keys are accepted natively via Pydantic `AliasChoices`.
    - Server deduplicates strictly by `idempotency_key` and returns `accepted_event_ids`, `deduped_event_ids`, `rejected_event_ids`, plus an updated `copilot_feed`.
 3. **Bridging `live-copilot/` (`LiveCopilotBridgeAdapter`):**
-   - If Sami builds on `live-copilot/` (`reonic_copilot`), `app/adapters/live_copilot_bridge.py` implements `D2InputAdapter` (`app/adapters/protocols.py`) to translate `GET /api/sessions/{id}/bundle` outputs (`photos[]` with `sharpness`/`is_blurry`, `observations[]`, `transcript`) directly into `D2EventEnvelope` records. Sami does **not** need to fork `reonic_copilot/schema_prompt.py` or re-implement Reonic UUID projection.
+   - If Sami builds on `live-copilot/` (`reonic_copilot`), `app/adapters/live_copilot_bridge.py` implements `D2InputAdapter` (`app/adapters/protocols.py`) to translate Sami's session outputs (`photos[]`, `observations[]` -> `VisionObservationPayload`, `transcript` -> `TranscriptChunkPayload`) directly into `D2EventEnvelope` records. Sami does **not** need to fork `reonic_copilot/schema_prompt.py` or re-implement Reonic UUID projection.
 
 ---
 
@@ -1444,7 +1436,7 @@ from app.contracts.d2_ingest import (
 | 15 | `POST /api/visits/batch` | Chris, Vlad | Bulk ingest synthetic fixture cases for demo seeding |
 | 16 | `GET /api/eval` | Vlad, Chris | Live ClickHouse 10-bin ECE calibration, `mv_eval_leaderboard`, and Cost Saved vs All-LLM |
 
-> **Note on Voice/Audio:** Matteo's backend does **not** expose an audio-transcription `POST /voice-notes` STT endpoint or synthesize TTS audio. Sami's speech layer transcribes voice notes on its side and sends text segments via `POST /api/visits/{id}/sync` (`TranscriptChunkPayload` / `ChatMessagePayload`).
+> **Note on Perception & Voice Ownership:** Matteo's backend does **not** duplicate Sami's **picture-to-text / OCR extraction** or **STT/TTS** layers (no `POST /voice-notes` audio-transcription endpoint). Sami's layer extracts visual observations (`VisionObservationPayload`) and transcribes speech (`TranscriptChunkPayload` / `VoiceNotePayload` / `ChatMessagePayload`) and sends them via `POST /api/visits/{id}/sync` (with optional evidence binaries stored via `POST /api/visits/{id}/photos`).
 
 ## 3.3 Copy-Paste `curl` Smoke Tests
 
