@@ -344,6 +344,10 @@ def _slot_for_part(part_id: str | None) -> str | None:
     return next((sid for sid in matches if slots[sid]["required"]), matches[0])
 
 
+def slot_for_part(part_id: str) -> str | None:
+    return _slot_for_part(part_id)
+
+
 def _zone_for(slot_id: str | None) -> str | None:
     return _zone_of_slot().get(slot_id) if slot_id else None
 

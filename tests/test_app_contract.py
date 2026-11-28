@@ -517,3 +517,12 @@ def test_flag_acknowledged_stays_visible_with_actor_and_note(env) -> None:
     assert any(
         e["event_type"] == "flag_patched" and e["payload"].get("status") == "acknowledged" for e in events
     )
+
+
+def test_photo_request_accepts_reonic_part_id_and_closes(env) -> None:
+    client, pipeline, vid = env
+    hak_part = "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0"
+    body = _create_request(client, vid, slot=hak_part).json()
+    assert body["slot_id"] == "hak_photo" and body["part_id"] == hak_part
+    pipeline.store_photo(vid, jpeg(), "h.jpg", hint_part_id=hak_part)
+    assert client.get(f"/api/visits/{vid}/requests").json()[0]["status"] == "received"

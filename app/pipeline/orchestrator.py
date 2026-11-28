@@ -1539,6 +1539,7 @@ class VisitPipeline:
         return PhotoRequestOut(
             request_id=req["request_id"],
             slot_id=req["slot_id"],
+            part_id=req.get("part_id"),
             note=req.get("note", ""),
             status=req["status"],
             created_at=req["created_at"],
@@ -1548,18 +1549,23 @@ class VisitPipeline:
 
     def create_photo_request(self, visit_id: str, body: PhotoRequestIn) -> PhotoRequestOut:
         """Store an open planner request for a missing photo; one open request per slot."""
-        if not app_contract.is_photo_slot(body.slot_id):
-            raise ValidationDomainError(
-                f"Unknown photo slot {body.slot_id!r}.", error_code="VALIDATION_ERROR"
-            )
+        slot_id, part_id = body.slot_id, None
+        if not app_contract.is_photo_slot(slot_id):
+            mapped = app_contract.slot_for_part(slot_id)
+            if mapped is None:
+                raise ValidationDomainError(
+                    f"Unknown photo slot {slot_id!r}.", error_code="VALIDATION_ERROR"
+                )
+            slot_id, part_id = mapped, body.slot_id
         with self._lock:
             state = self._get_state(visit_id)
             for existing in state.photo_requests:
-                if existing["slot_id"] == body.slot_id and existing["status"] == "requested":
+                if existing["slot_id"] == slot_id and existing["status"] == "requested":
                     return self._request_view(existing)
             req: dict[str, Any] = {
                 "request_id": f"req-{uuid.uuid4().hex[:12]}",
-                "slot_id": body.slot_id,
+                "slot_id": slot_id,
+                "part_id": part_id,
                 "note": body.note.strip(),
                 "status": "requested",
                 "created_at": utc_now().isoformat(),
@@ -1574,7 +1580,7 @@ class VisitPipeline:
                 "photo_requested",
                 {
                     "request_id": req["request_id"],
-                    "slot_id": body.slot_id,
+                    "slot_id": slot_id,
                     "note": req["note"],
                     "actor": "planner",
                 },

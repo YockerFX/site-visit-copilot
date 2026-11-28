@@ -84,6 +84,7 @@ class FollowUpOut(BaseModel):
 class PhotoRequestIn(BaseModel):
     """Planner asks the consultant for a missing photo (POST /visits/{id}/requests)."""
 
+    # a form slot id; a Reonic image part id is also accepted and resolved to its form slot
     slot_id: SlotId
     note: str = Field(default="", max_length=300)
 
@@ -91,6 +92,8 @@ class PhotoRequestIn(BaseModel):
 class PhotoRequestOut(BaseModel):
     request_id: str
     slot_id: str
+    # the Reonic image part the planner clicked on, when the request was made by part id
+    part_id: str | None = None
     note: str
     status: Literal["requested", "received"]
     created_at: datetime
