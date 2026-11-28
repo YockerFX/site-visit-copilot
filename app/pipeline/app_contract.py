@@ -126,19 +126,19 @@ def build_packet(
             PacketSlotOut(
                 id=s["id"],
                 title=SLOT_TITLES.get(s["id"], s["id"].replace("_", " ").capitalize()),
-                prompt=s.get("prompt_de"),
-                hint=s.get("hint_de"),
+                prompt=s.get("prompt_en") or s.get("prompt_de"),
+                hint=s.get("hint_en") or s.get("hint_de"),
                 kind=s["kind"],
                 required=bool(s["required"]),
                 target_category=SLOT_CATEGORY.get(s["id"]) if s["kind"] == "photo" else None,
                 fact_keys=list(s["fact_keys"]),
-                choices=list(s.get("choices") or []),
+                choices=list(s.get("choices_en") or s.get("choices") or []),
                 unit=s.get("unit"),
             )
             for s in zone["slots"]
         ]
         zones.append(
-            PacketZoneOut(id=zone["id"], title=zone["title_de"], order=int(zone["order"]), slots=slots)
+            PacketZoneOut(id=zone["id"], title=zone.get("title_en") or zone["title_de"], order=int(zone["order"]), slots=slots)
         )
     return VisitPacketOut(
         visit_id=visit_id,
@@ -155,7 +155,14 @@ def build_packet(
 
 
 def _choice_for(slot: dict[str, Any], value: Any) -> str | None:
+    """Canonical (form) choice for an answer; the app sends the English label, older clients German."""
     choices = list(slot.get("choices") or [])
+    english = list(slot.get("choices_en") or [])
+    if isinstance(value, str) and len(english) == len(choices):
+        lowered_en = value.strip().lower()
+        for en, canonical in zip(english, choices, strict=True):
+            if en.lower() == lowered_en:
+                return canonical
     if isinstance(value, bool):
         wanted = ("ja", "yes") if value else ("nein", "no")
         return next((c for c in choices if c.lower() in wanted), None)

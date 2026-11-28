@@ -17,7 +17,9 @@
             "access.scaffolding_possible"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the whole house from the street.",
+          "hint_en": "The whole house from the front, roof and entrance visible, nothing cut off."
         },
         {
           "id": "building_year",
@@ -30,7 +32,9 @@
           ],
           "expects_number": false,
           "choices": [],
-          "unit": "year"
+          "unit": "year",
+          "prompt_en": "Roughly what year was the house built?",
+          "hint_en": "Four-digit year, for example 1975. An estimate is fine."
         },
         {
           "id": "building_listed",
@@ -46,9 +50,17 @@
             "ja",
             "nein",
             "weiss nicht"
+          ],
+          "prompt_en": "Is the house a listed (protected) building?",
+          "hint_en": "Yes, no or don't know.",
+          "choices_en": [
+            "yes",
+            "no",
+            "don't know"
           ]
         }
-      ]
+      ],
+      "title_en": "Arrival and house from outside"
     },
     {
       "id": "z2_roof",
@@ -68,7 +80,9 @@
             "roof.asbestos_suspect"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the first roof surface as a whole.",
+          "hint_en": "The whole roof surface from below or the side, all edges visible, no fingers in the picture."
         },
         {
           "id": "roof_overview_2",
@@ -82,7 +96,9 @@
             "roof.asbestos_suspect"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Is there a second roof surface? Then please photograph it too.",
+          "hint_en": "The second roof side as a whole. Skip if there is only one."
         },
         {
           "id": "roof_covering_closeup",
@@ -96,7 +112,9 @@
             "roof.asbestos_suspect"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please take a close-up of the roof tiles.",
+          "hint_en": "Close enough to see the shape and surface of single tiles or sheets."
         },
         {
           "id": "roof_edge_closeup",
@@ -109,7 +127,9 @@
             "roof.asbestos_suspect"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the edge of the roof up close.",
+          "hint_en": "The edge of a sheet or tile from the side, so thickness and material are visible."
         },
         {
           "id": "roof_existing_systems",
@@ -128,6 +148,16 @@
             "Wallbox",
             "mehreres",
             "weiss nicht"
+          ],
+          "prompt_en": "Is anything already mounted on the roof or wall?",
+          "hint_en": "For example a solar system, solar thermal or a wallbox.",
+          "choices_en": [
+            "nothing",
+            "Solar PV",
+            "Solar thermal",
+            "Wallbox",
+            "several",
+            "don't know"
           ]
         },
         {
@@ -141,9 +171,12 @@
             "access.scaffolding_obstacles"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph where scaffolding could stand.",
+          "hint_en": "The strip in front of the wall with ground, fence, conservatory and neighbouring plot visible."
         }
-      ]
+      ],
+      "title_en": "Roof"
     },
     {
       "id": "z3_house_connection",
@@ -160,7 +193,9 @@
             "house_connection.box_present"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the house connection box.",
+          "hint_en": "The whole box where the cable enters the house, lid closed. Do not open it."
         },
         {
           "id": "main_fuse_label",
@@ -173,7 +208,9 @@
             "house_connection.main_fuse_label_captured"
           ],
           "expects_number": true,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the label with the ampere rating up close.",
+          "hint_en": "The rating plate or main switch, number and A clearly readable, sharp, no glare."
         },
         {
           "id": "meter_cabinet_open",
@@ -187,7 +224,9 @@
             "meter_cabinet.cover_closed"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please open the meter cabinet door and photograph everything.",
+          "hint_en": "The whole cabinet from the front, door open. Meters, fuses and the board behind them visible."
         },
         {
           "id": "meter_closeup",
@@ -200,7 +239,9 @@
             "meter_cabinet.age_class"
           ],
           "expects_number": true,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the electricity meter up close.",
+          "hint_en": "The meter from the front, meter number and meter type readable, sharp."
         },
         {
           "id": "meter_cabinet_interior",
@@ -212,7 +253,9 @@
             "meter_cabinet.has_comm_space"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the inside of the meter cabinet again, including the space at the top.",
+          "hint_en": "The free space above and next to the meter, at least a hand's width upwards visible."
         },
         {
           "id": "meter_free_space",
@@ -228,6 +271,13 @@
             "ja",
             "nein",
             "weiss nicht"
+          ],
+          "prompt_en": "Is there room in the meter cabinet for another meter?",
+          "hint_en": "An empty meter slot in the cabinet. If unsure: don't know.",
+          "choices_en": [
+            "yes",
+            "no",
+            "don't know"
           ]
         },
         {
@@ -241,9 +291,12 @@
           ],
           "expects_number": false,
           "choices": [],
-          "unit": "cm"
+          "unit": "cm",
+          "prompt_en": "Roughly how wide are the basement stairs?",
+          "hint_en": "Width in centimetres, measured at the narrowest point."
         }
-      ]
+      ],
+      "title_en": "Basement and house connection"
     },
     {
       "id": "z4_heating",
@@ -261,7 +314,9 @@
             "hot_water.tank_present"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the whole heating system.",
+          "hint_en": "The whole heater with its pipes, so the type is visible, for example gas or oil."
         },
         {
           "id": "heater_nameplate",
@@ -274,7 +329,9 @@
             "heating.power_kw"
           ],
           "expects_number": true,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the heater's rating plate up close.",
+          "hint_en": "The plate with manufacturer, year and output, sharp and readable."
         },
         {
           "id": "hot_water_type",
@@ -292,6 +349,14 @@
             "Durchlauferhitzer",
             "beides",
             "weiss nicht"
+          ],
+          "prompt_en": "How is your water heated?",
+          "hint_en": "With a storage tank, an instantaneous heater, or both.",
+          "choices_en": [
+            "Hot water tank",
+            "Instantaneous heater",
+            "both",
+            "don't know"
           ]
         },
         {
@@ -305,9 +370,12 @@
             "hot_water.tank_volume_l"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the hot water tank, if there is one.",
+          "hint_en": "The whole tank with its rating plate if possible. Otherwise the spot where it stands."
         }
-      ]
+      ],
+      "title_en": "Heating and hot water"
     },
     {
       "id": "z5_heat_pump_outdoor",
@@ -325,7 +393,9 @@
             "heat_pump.wall_opening_possible"
           ],
           "expects_number": false,
-          "choices": []
+          "choices": [],
+          "prompt_en": "Please photograph the spot where the heat pump could stand outside.",
+          "hint_en": "The free area with the house wall behind it and, if possible, the neighbouring house in the background."
         },
         {
           "id": "hp_neighbour_distance",
@@ -339,9 +409,12 @@
           ],
           "expects_number": false,
           "choices": [],
-          "unit": "m"
+          "unit": "m",
+          "prompt_en": "How many metres is it from there to the neighbouring house?",
+          "hint_en": "Roughly in metres, counting steps is enough."
         }
-      ]
+      ],
+      "title_en": "Heat pump: outdoor spot"
     },
     {
       "id": "z6_customer",
@@ -363,6 +436,14 @@
             "ja, aber ich wohne nicht hier",
             "nein, Mieter",
             "weiss nicht"
+          ],
+          "prompt_en": "Does the customer own the house, and do they live here?",
+          "hint_en": "Important, because with several owners all of them must agree.",
+          "choices_en": [
+            "yes, I live here",
+            "yes, but I don't live here",
+            "no, tenant",
+            "don't know"
           ]
         },
         {
@@ -381,6 +462,15 @@
             "in 4 bis 6 Monaten",
             "in 6 bis 12 Monaten",
             "später oder noch offen"
+          ],
+          "prompt_en": "When should the project be done?",
+          "hint_en": "A rough time frame is enough.",
+          "choices_en": [
+            "as soon as possible",
+            "in 2 to 3 months",
+            "in 4 to 6 months",
+            "in 6 to 12 months",
+            "later or not decided yet"
           ]
         },
         {
@@ -394,7 +484,9 @@
           ],
           "expects_number": false,
           "choices": [],
-          "unit": "kWh"
+          "unit": "kWh",
+          "prompt_en": "How many kilowatt hours of electricity do you use per year?",
+          "hint_en": "The number is on the electricity bill, in kWh per year."
         },
         {
           "id": "customer_wants",
@@ -412,9 +504,19 @@
             "beides",
             "nein",
             "weiss nicht"
+          ],
+          "prompt_en": "Are you planning an electric car or a wallbox?",
+          "hint_en": "Now or in the next few years.",
+          "choices_en": [
+            "yes, electric car",
+            "yes, wallbox",
+            "both",
+            "no",
+            "don't know"
           ]
         }
-      ]
+      ],
+      "title_en": "Questions for the customer"
     }
   ]
 }

@@ -298,7 +298,7 @@ def test_packet_matches_app_dto(env) -> None:
     assert {"id", "title", "prompt", "hint", "kind", "required", "target_category",
             "fact_keys", "choices", "unit"} == set(slots["hak_photo"])
     assert slots["hak_photo"]["target_category"] == "house_connection_box"
-    assert slots["hot_water_type"]["choices"] == ["Warmwasserspeicher", "Durchlauferhitzer", "beides", "weiss nicht"]
+    assert slots["hot_water_type"]["choices"] == ["Hot water tank", "Instantaneous heater", "both", "don't know"]
     assert slots["hp_neighbour_distance"]["unit"] == "m"
     pv_only = client.get(f"/api/visits/{vid}/packet", params={"job_types": "pv"}).json()
     assert "z5_heat_pump_outdoor" not in {z["id"] for z in pv_only["form"]["zones"]}
@@ -412,3 +412,19 @@ def test_defer_recompute_still_runs_photo_analysis(env) -> None:
     assert pipeline._visits[vid].visit_revision == before_rev  # recompute stayed deferred
     assert pipeline._visits[vid].vision_observations
 
+
+
+def test_packet_is_english_and_english_choice_answers_are_ingested():
+    from app.forms import load_form
+    from app.pipeline import app_contract
+
+    owner = next(s for z in load_form()["zones"] for s in z["slots"] if s["id"] == "customer_owner")
+    assert app_contract._choice_for(owner, "yes, I live here") == "ja, ich wohne hier"
+    assert app_contract._choice_for(owner, "ja, ich wohne hier") == "ja, ich wohne hier"  # older clients
+    assert app_contract._choice_for(owner, "maybe") is None
+    for zone in load_form()["zones"]:
+        assert zone.get("title_en")
+        for slot in zone["slots"]:
+            assert slot.get("prompt_en") and slot.get("hint_en")
+            if slot.get("choices"):
+                assert len(slot["choices_en"]) == len(slot["choices"])
