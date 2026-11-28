@@ -30,8 +30,8 @@ on-device drafts (phone) ──────────────────�
 | Fill | `fill(facts, photos)` -> `(items, all_facts)` | `app/pipeline/fill.py` | no | yes |
 | Cross-check | `crosscheck(items)` -> `list[Flag]` | `app/pipeline/crosscheck.py` | no | yes |
 | Reonic mapping | `to_reonic(items, checklist)` -> `dict[reonic_item_id, Item]` | `app/reonic.py` | no | yes, incl. real checklist |
-| Follow-ups | `gaps(items, flags)` -> `list[FollowUp]` | `app/pipeline/gaps.py` | no | draft, agent finishing it (#24) |
-| One entry point | `run_visit(...)` -> `VisitRun` | `app/pipeline/run.py` | via the above | agent building it (#31) |
+| Follow-ups | `gaps(items, flags)` -> `list[FollowUp]` | `app/pipeline/gaps.py` | no | yes |
+| One entry point | `run_visit(...)` -> `VisitRun` (result, internal items, disagreements, follow-ups) | `app/pipeline/run.py` | via the above | yes, fake model |
 
 Shapes are in `app/models.py` (single source of truth; `docs/API.md` mirrors it).
 
@@ -69,9 +69,9 @@ Grid-registration blocks are office paperwork and stay empty on purpose.
 ## 5. What each teammate needs
 
 **Data pipeline / backend routes (whoever owns `app/main.py`):**
-- Call one function per visit once #31 lands: `run_visit(photos, transcript, answers, drafts, checklist)` -> `VisitRun`
+- Call one function per visit: `run_visit(photos, transcript, answers, drafts, checklist)` -> `VisitRun`
   with `result` (Reonic-keyed `Result`, ready for `GET /api/visits/{id}`), `internal` items, and `disagreements`.
-  Until then, chain the functions in section 2 in that order.
+  `VisitRun.followups` is what `GET /api/visits/{id}/followups` and the sync response return.
 - `load_checklist()` in `app/reonic.py` reads the Reonic checklist (env `REONIC_CHECKLIST`, default
   `data/reonic/checklist.example.en.json`, gitignored).
 - Planner correction (`PATCH .../items/{id}`): add a `Fact` with `source="user"`, `validated=True`, then re-run fill +
@@ -89,7 +89,7 @@ Grid-registration blocks are office paperwork and stay empty on purpose.
 - Item titles and kinds: `app/forms/reonic_map_v1.json`. Section order: from the checklist JSON itself.
 - Every item has `status`, `evidence[]` (photo file + bbox 0-1000, or transcript segment + quote) and `note`
   (why empty / why conflict). Show the evidence; that is the trust story for the jury.
-- Flags are sorted high first; `item_id` points at the Reonic item once #31 lands.
+- Flags are sorted high first; `item_id` points at the Reonic item where one maps (else the internal key).
 
 **Eval (#10):**
 - The pipeline is deterministic after the two Gemini calls, and Gemini calls are hash-cached, so eval runs are repeatable and
@@ -107,7 +107,7 @@ or outputs (they can contain customer data).
 
 ## 7. Honest status
 
-Works and is tested (142 tests, no network): every deterministic step; the Lindenweg demo traps (asbestos, old meter cabinet,
+Works and is tested (155 tests, no network): every deterministic step; the Lindenweg demo traps (asbestos, old meter cabinet,
 hot-water conflict, blurry heating photo -> needs human) come out as expected on the real Reonic checklist.
 
 Not proven yet:
@@ -134,4 +134,4 @@ the orchestrator reviews evidence and merges into `ai-layer/pipeline`.
   (max 4 at once) and reviews new PRs into `ai-layer/pipeline`.
 - A manual single run: `BASE=ai-layer/pipeline scripts/agy-issue.sh <issue> [model]`.
 
-Open AI-layer issues: #24 follow-ups, #31 `run_visit`, #32 real Gemini smoke test, #30 Decisions API spike for photo triage.
+Open AI-layer issues: #32 real Gemini smoke test, #30 Decisions API spike for photo triage (both need the key, so they run on the Mac).
