@@ -43,15 +43,35 @@ def _known(entry_list: list[str], check_id: str, needle: str) -> bool:
     return False
 
 
+def expected_after_later(expected: dict) -> dict:
+    """Expectations for the second pass: the later photos are now in, so their slots are filled."""
+    later = set(expected.get("later_photos", {}).values())
+    out = dict(expected)
+    out["items"] = {**expected.get("items", {}), **{f"photo.{s}": {"status": "filled"} for s in later}}
+    out["flags"] = [f for f in expected.get("flags", []) if not any(s in f["contains"] for s in later)]
+    out["followups_include"] = [s for s in expected.get("followups_include", []) if s not in later]
+    return out
+
+
+def _shown(key: str, status: str, value) -> str:
+    """Status, plus the value only for non-text keys (text keys can hold customer speech)."""
+    from app.forms import load_fact_keys
+
+    spec = load_fact_keys()["keys"].get(key)
+    if spec and spec["type"] in ("enum", "bool", "list", "number") and value is not None:
+        return f"{status}={json.dumps(value)}"
+    return status
+
+
 def score(expected: dict, run, latency: float) -> dict:
     from app.vocab import same_value
 
     internal = run.internal
     known = expected.get("known_failures", [])
-    checks: list[dict] = []  # {id, ok, known}
+    checks: list[dict] = []  # {id, ok, known, detail}
 
-    def add(cid: str, ok: bool, needle: str):
-        checks.append({"id": cid, "ok": ok, "known": _known(known, cid, needle)})
+    def add(cid: str, ok: bool, needle: str, detail: str = ""):
+        checks.append({"id": cid, "ok": ok, "known": _known(known, cid, needle), "detail": detail})
 
     status_hits = status_n = value_hits = value_n = 0
     for key, exp in expected.get("items", {}).items():
@@ -60,12 +80,14 @@ def score(expected: dict, run, latency: float) -> dict:
         ok = got_status == exp["status"]
         status_n += 1
         status_hits += ok
-        add(f"item:{key}", ok, key)
+        want = _shown(key, exp["status"], exp.get("value"))
+        have = _shown(key, got_status, got.value if got else None)
+        add(f"item:{key}", ok, key, f"{key}: expected {want} got {have}")
         if exp.get("value") is not None and got_status == "filled":
             vok = same_value(got.value, exp["value"])
             value_n += 1
             value_hits += vok
-            add(f"item:{key}#value", vok, key)
+            add(f"item:{key}#value", vok, key, f"{key}: expected {want} got {have}")
 
     filled = [i for i in internal.values() if i.status == "filled"]
     with_fact = [i for i in filled if i.evidence and any(e.fact_id for e in i.evidence)]
@@ -83,8 +105,9 @@ def score(expected: dict, run, latency: float) -> dict:
         if ok:
             matched.add(idx)
         flag_hits += ok
-        add(f"flag:{ef['contains']}", ok, ef["contains"])
-    unexpected_high = sum(1 for n, f in enumerate(flags) if f.level == "high" and n not in matched)
+        add(f"flag:{ef['contains']}", ok, ef["contains"], f"flag {ef['level']} '{ef['contains']}': not raised")
+    unexpected = [f.text for n, f in enumerate(flags) if f.level == "high" and n not in matched]
+    unexpected_high = len(unexpected)
 
     fu_exp = expected.get("followups_include", [])
     fu_slots = {f.slot_id for f in run.followups}
@@ -106,6 +129,8 @@ def score(expected: dict, run, latency: float) -> dict:
         "fixed": [c["id"] for c in checks if c["ok"] and c["known"]],
         "known_failing": [c["id"] for c in checks if not c["ok"] and c["known"]],
         "failed": [c["id"] for c in checks if not c["ok"] and not c["known"]],
+        "failed_detail": [c["detail"] for c in checks if not c["ok"] and not c["known"]],
+        "unexpected_high_texts": unexpected,
     }
 
 
@@ -133,7 +158,8 @@ def eval_visit(folder: Path, *, call=None) -> list[dict]:
         t0 = time.monotonic()
         run = run_visit(_load_photos(folder, mapping), transcript, [], [], checklist=None,
                         call=_wrap(call, stats))
-        res = score(expected, run, time.monotonic() - t0)
+        res = score(expected_after_later(expected) if name.endswith("+later") else expected, run,
+                    time.monotonic() - t0)
         res["visit"] = name
         res["no_cache"] = stats["misses"] > 0
         out.append(res)
@@ -159,6 +185,10 @@ def print_table(rows: list[dict]) -> None:
         for label, key in (("FAILED", "failed"), ("known failure", "known_failing"), ("fixed", "fixed")):
             if r[key]:
                 print(f"    {label}: {', '.join(r[key])}")
+        for line in r.get("failed_detail", []):
+            print(f"      {line}")
+        for text in r.get("unexpected_high_texts", []):
+            print(f"      unexpected high flag: {text}")
 
 
 def total(rows: list[dict]) -> dict:

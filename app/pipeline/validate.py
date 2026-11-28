@@ -74,10 +74,10 @@ def _build_prompt(slot_id: str | None, slots: dict[str, dict], catalog: dict) ->
     if slot_id is not None:
         s = slots[slot_id]
         lines.append(
-            f'The photo was meant for slot "{slot_id}" ({s["hint_de"]}). Set slot_id to that slot if it fits, '
-            f'to another slot id from the list below, or to "{OTHER}".'
+            f'The photo was meant for slot "{slot_id}" ({s["hint_de"]}). '
+            f'Set slot_id to "{slot_id}" and observe only the keys below.'
         )
-        lines.append("Slots (id: keys) for correcting the category:")
+        lines.append("Slots:")
     else:
         lines.append(
             f'First pick the slot that best matches the photo (slot_id), or "{OTHER}" if none fits. '
@@ -125,10 +125,12 @@ def validate_photo(
     prompt = _build_prompt(slot_id, slots, catalog)
     raw = PhotoObservation.model_validate(call(model, prompt, [photo], PhotoObservation))
 
-    final_slot = raw.slot_id if raw.slot_id in slots else OTHER
-    asked = set(slots[slot_id]["fact_keys"]) if slot_id else set()
-    if slot_id is None and final_slot != OTHER:
-        asked = set(slots[final_slot]["fact_keys"])
+    # a known client slot is final: the model only reports quality and observations for it
+    if slot_id is not None:
+        final_slot = slot_id
+    else:
+        final_slot = raw.slot_id if raw.slot_id in slots else OTHER
+    asked = set(slots[final_slot]["fact_keys"]) if final_slot != OTHER else set()
 
     dropped = 0
     best: dict[str, tuple[Obs, Scalar]] = {}

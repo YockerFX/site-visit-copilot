@@ -63,7 +63,8 @@
           "hint_de": "Die ganze Dachfläche von unten oder der Seite, alle Kanten sichtbar, keine Finger im Bild.",
           "fact_keys": [
             "roof.material",
-            "roof.obstacles"
+            "roof.obstacles",
+            "roof.asbestos_suspect"
           ],
           "expects_number": false,
           "choices": []
@@ -76,7 +77,8 @@
           "hint_de": "Die zweite Dachseite im Ganzen. Wenn es nur eine gibt, überspringen.",
           "fact_keys": [
             "roof.obstacles",
-            "roof.existing_systems"
+            "roof.existing_systems",
+            "roof.asbestos_suspect"
           ],
           "expects_number": false,
           "choices": []
@@ -89,7 +91,8 @@
           "hint_de": "So nah, dass man die Form und Oberfläche einzelner Ziegel oder Platten erkennt.",
           "fact_keys": [
             "roof.material",
-            "roof.tile_type"
+            "roof.tile_type",
+            "roof.asbestos_suspect"
           ],
           "expects_number": false,
           "choices": []
@@ -101,7 +104,8 @@
           "prompt_de": "Bitte fotografieren Sie die Kante vom Dach ganz nah.",
           "hint_de": "Die Kante einer Platte oder eines Ziegels von der Seite, damit man die Dicke und das Material sieht.",
           "fact_keys": [
-            "roof.edge_closeup"
+            "roof.edge_closeup",
+            "roof.asbestos_suspect"
           ],
           "expects_number": false,
           "choices": []
@@ -252,7 +256,8 @@
           "prompt_de": "Bitte fotografieren Sie die Heizung im Ganzen.",
           "hint_de": "Die ganze Heizung mit den Rohren, so dass man die Art erkennt, zum Beispiel Gas oder Öl.",
           "fact_keys": [
-            "heating.type"
+            "heating.type",
+            "hot_water.tank_present"
           ],
           "expects_number": false,
           "choices": []

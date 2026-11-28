@@ -34,6 +34,37 @@
     }
   },
   {
+    "id": "asbestos_suspicion_any_roof",
+    "description": "Building before 1993 and fibre-cement sheets seen on any roof (garage, carport, shed): same asbestos flag.",
+    "when": [
+      {
+        "fact_key": "building.year",
+        "op": "lt",
+        "value": 1993
+      },
+      {
+        "fact_key": "roof.asbestos_suspect",
+        "op": "eq",
+        "value": true
+      }
+    ],
+    "then": {
+      "kind": "photo",
+      "prompt_de": "Bitte fotografieren Sie die Kante vom Dach ganz nah.",
+      "why_de": "Alte Platten dieser Art können Asbest enthalten.",
+      "impact": "PV mounting on asbestos-cement is prohibited; roof must be handled first",
+      "answer_type": "photo",
+      "slot_id": "roof_edge_closeup",
+      "item_id": null,
+      "priority": 1
+    },
+    "flag": {
+      "level": "high",
+      "kind": "overlooked",
+      "text": "Possible asbestos roof, needs human check (photo cannot clear it)."
+    }
+  },
+  {
     "id": "main_fuse_unreadable",
     "description": "Fuse label photo taken but amperage not readable: ask for a sharper close-up.",
     "when": [

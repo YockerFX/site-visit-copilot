@@ -65,6 +65,10 @@
     "roof.material": {
       "status": "filled"
     },
+    "roof.asbestos_suspect": {
+      "status": "filled",
+      "value": true
+    },
     "roof.edge_closeup": {
       "status": "filled",
       "value": true
@@ -165,7 +169,7 @@
     "heater_nameplate"
   ],
   "known_failures": [
-    "roof.material: two photos show different materials (house concrete tile, garage corrugated cement); the pipeline may report a conflict or only one of them, which also decides whether the asbestos flag fires",
+    "roof.material: two photos show different materials (house concrete tile, garage corrugated cement), so a conflict is the correct outcome; the asbestos flag no longer depends on it (roof.asbestos_suspect, any_true)",
     "roof.obstacles: skylight may be reported as 'vent' or missed; the chimney is clear",
     "meter_cabinet.age_class: the form expects it from the meter_closeup slot, which has no photo here, so it may stay missing",
     "meter_cabinet.meter_type: same as age_class, the meter_closeup slot has no photo so it may stay missing",

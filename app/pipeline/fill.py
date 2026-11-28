@@ -111,6 +111,18 @@ def _joined_text(observed: list[Fact]) -> Item:
     )
 
 
+def _any_true(observed: list[Fact]) -> Item:
+    # one true sighting (e.g. asbestos on the garage roof) must not be outvoted by a clean main roof
+    true = [f for f in observed if f.value is True]
+    group = true or observed
+    return Item(
+        value=bool(true),
+        status="filled",
+        confidence=max(f.confidence for f in group),
+        evidence=_evidence(group),
+    )
+
+
 def _self_corrected(observed: list[Fact]) -> Item | None:
     """Numeric key stated several times by the transcript alone: the later segment is the correction."""
     if not all(f.source == "transcript" for f in observed):
@@ -143,15 +155,19 @@ def _fill_key(key: str, spec: dict, facts: list[Fact]) -> Item:
     on_device = [f for f in on_key if f.source == "on_device"]
     prior = [f for f in on_key if f.source == "prior"]
     numeric = spec.get("type") == "number"
+    # two-source confirmation guards digits misread from photos, nothing else
+    needs_two = numeric and spec.get("confirm") == "two_sources"
 
     if observed and spec.get("type") == "text":
         return _joined_text(observed)
+    if observed and spec.get("type") == "bool" and spec.get("merge") == "any_true":
+        return _any_true(observed)
     if observed:
         if _distinct_values(observed) > 1:
             if numeric and (corrected := _self_corrected(observed)) is not None:
                 return corrected
             return _conflict(on_key, observed)
-        if not numeric or any(f.source == "user" for f in observed) or numeric_confirmed(key, facts):
+        if not needs_two or any(f.source == "user" for f in observed) or numeric_confirmed(key, facts):
             return _filled_from(observed)
         best = _best(observed)
         return Item(

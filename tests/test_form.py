@@ -41,7 +41,7 @@ def test_rules_reference_known_keys_and_slots():
     known = {k for s in slots for k in s["fact_keys"]} | PRIOR_KEYS
     slot_ids = {s["id"] for s in slots}
     rules = load_rules()
-    assert len(rules) == 3
+    assert len(rules) == 4
     for r in rules:
         for c in r["when"]:
             assert c["fact_key"] in known, (r["id"], c["fact_key"])

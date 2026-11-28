@@ -32,8 +32,10 @@ def _evidence(keys: list[str], items: dict[str, Item]) -> list:
 def crosscheck(items: dict[str, Item]) -> list[Flag]:
     flags: list[Flag] = []
 
+    seen_texts: set[str] = set()
     for conds, rf in _flag_rules():
-        if all_hold(conds, items):
+        if all_hold(conds, items) and rf.text not in seen_texts:
+            seen_texts.add(rf.text)
             keys = [c.fact_key for c in conds]
             flags.append(Flag(level=rf.level, kind="overlooked", text=rf.text, item_id=keys[-1],
                               evidence=_evidence(keys, items)))
