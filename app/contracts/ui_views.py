@@ -427,7 +427,7 @@ class FlagView(BaseModel):
     part_id: str | None = None
     d3_fact_id: str | None = None
     rule_code: str | None = None
-    status: Literal["open", "confirmed", "dismissed", "resolved"] = "open"
+    status: Literal["open", "acknowledged", "confirmed", "dismissed", "resolved"] = "open"
     resolved_by: str | None = None
     resolved_at: datetime | None = None
     resolution_note: str | None = None
@@ -502,7 +502,7 @@ class ItemPatchRequest(BaseModel):
 class FlagPatchRequest(BaseModel):
     """Human disposition on PATCH /api/visits/{id}/flags/{flag_id}; drives ClickHouse flywheel."""
 
-    status: Literal["confirmed", "dismissed", "resolved"]
+    status: Literal["acknowledged", "confirmed", "dismissed", "resolved"]
     actor: Literal["consultant", "planner"] = "consultant"
     resolution_note: str | None = Field(default=None, max_length=2000)
     override_item_id: str | None = Field(default=None, max_length=128)

@@ -111,6 +111,8 @@ class VisitState:
     item_revisions: dict[str, int] = field(default_factory=dict)
     manual_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     flag_dispositions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # planner requests for missing photos: request_id, slot_id, note, status, created_at, ...
+    photo_requests: list[dict[str, Any]] = field(default_factory=list)
     # last visit submission from the phone: completeness, reason, note, overridden_flag_ids, at
     submission: dict[str, Any] | None = None
     rules_result: Any = None  # RuleEvaluationResult | None
@@ -1234,7 +1236,8 @@ class ChecklistProjector:
         flags: list[FlagView],
         blocks: list[BlockView],
     ) -> PostVisitAction:
-        open_flags = [f for f in flags if f.status == "open"]
+        # acknowledged = planner has seen it, the hazard is still there
+        open_flags = [f for f in flags if f.status in {"open", "acknowledged"}]
         if any(
             f.severity == "critical"
             and f.reason in {ReviewReason.HAZARD, ReviewReason.DOOR_CLOSED}

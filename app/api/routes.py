@@ -39,6 +39,8 @@ from app.contracts.app_ios import (
     AppSyncBatch,
     AppSyncResponse,
     FollowUpOut,
+    PhotoRequestIn,
+    PhotoRequestOut,
     SubmitVisitRequest,
     SubmitVisitResponse,
     VisitPacketOut,
@@ -547,6 +549,23 @@ def get_packet(
 def get_followups(visit_id: str, pipeline: PipelineDep) -> list[FollowUpOut]:
     """Ranked list of what is still missing before the consultant leaves (max 5)."""
     return pipeline.get_followups(visit_id)
+
+
+@router.post("/visits/{visit_id}/requests", status_code=201, response_model=PhotoRequestOut)
+async def create_photo_request(
+    visit_id: str, payload: PhotoRequestIn, pipeline: PipelineDep
+) -> PhotoRequestOut:
+    """Planner asks Uwe for a missing photo; shows up as a priority-1 follow-up in the app."""
+    async with _per_visit_lock(pipeline, visit_id):
+        return await anyio.to_thread.run_sync(
+            functools.partial(pipeline.create_photo_request, visit_id, payload)
+        )
+
+
+@router.get("/visits/{visit_id}/requests", response_model=list[PhotoRequestOut])
+def list_photo_requests(visit_id: str, pipeline: PipelineDep) -> list[PhotoRequestOut]:
+    """Planner requests of this visit with status requested|received."""
+    return pipeline.list_photo_requests(visit_id)
 
 
 @router.post("/visits/{visit_id}/submit", response_model=SubmitVisitResponse)

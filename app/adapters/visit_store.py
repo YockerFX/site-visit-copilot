@@ -49,6 +49,8 @@ VisitEventType = Literal[
     "item_patched",
     "flag_patched",
     "visit_submitted",
+    "photo_requested",
+    "photo_request_received",
     "snapshot_saved",
     "idempotency_recorded",
 ]

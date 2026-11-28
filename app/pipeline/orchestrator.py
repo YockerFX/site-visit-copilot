@@ -39,6 +39,8 @@ from app.contracts.app_ios import (
     AppSyncBatch,
     AppSyncResponse,
     FollowUpOut,
+    PhotoRequestIn,
+    PhotoRequestOut,
     SubmitVisitRequest,
     SubmitVisitResponse,
     VisitPacketOut,
@@ -584,6 +586,7 @@ class VisitPipeline:
                 for fid, d in state.flag_dispositions.items()
             },
             "submission": state.submission,
+            "photo_requests": state.photo_requests,
             "pipeline_traces": [t.model_dump(mode="json") for t in state.pipeline_traces[-50:]],
         }
         state_file = self._state_path(state.visit_id)
@@ -700,6 +703,7 @@ class VisitPipeline:
                 manual_overrides=dict(raw.get("manual_overrides") or {}),
                 flag_dispositions=flag_disps,
                 submission=raw.get("submission") if isinstance(raw.get("submission"), dict) else None,
+                photo_requests=[r for r in (raw.get("photo_requests") or []) if isinstance(r, dict)],
                 pipeline_traces=traces,
             )
             # Rehydrate deterministic rules + projection cleanly without bumping visit_revision.
@@ -1315,6 +1319,13 @@ class VisitPipeline:
                 self.ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
                 self.ingestor._photo_observations[photo_id] = ai_vision_obs
 
+            self._close_photo_requests(
+                state,
+                photo_id,
+                hint_part_id,
+                list(ai_vision_obs.detected_slot_part_ids) if ai_vision_obs is not None else [],
+            )
+
             if not defer_recompute:
                 _, _, changed_items = self._recompute_state(
                     state, run_adjudicator=True, bump_revision=True
@@ -1520,7 +1531,99 @@ class VisitPipeline:
         with self._lock:
             checklist_y = self.get_checklist_y(visit_id)
             feed = self.get_copilot_feed(visit_id)
-            return app_contract.build_followups(checklist_y, feed)
+            state = self._get_state(visit_id)
+            return app_contract.build_followups(checklist_y, feed, state.photo_requests)
+
+    @staticmethod
+    def _request_view(req: dict[str, Any]) -> PhotoRequestOut:
+        return PhotoRequestOut(
+            request_id=req["request_id"],
+            slot_id=req["slot_id"],
+            note=req.get("note", ""),
+            status=req["status"],
+            created_at=req["created_at"],
+            received_at=req.get("received_at"),
+            received_photo_id=req.get("received_photo_id"),
+        )
+
+    def create_photo_request(self, visit_id: str, body: PhotoRequestIn) -> PhotoRequestOut:
+        """Store an open planner request for a missing photo; one open request per slot."""
+        if not app_contract.is_photo_slot(body.slot_id):
+            raise ValidationDomainError(
+                f"Unknown photo slot {body.slot_id!r}.", error_code="VALIDATION_ERROR"
+            )
+        with self._lock:
+            state = self._get_state(visit_id)
+            for existing in state.photo_requests:
+                if existing["slot_id"] == body.slot_id and existing["status"] == "requested":
+                    return self._request_view(existing)
+            req: dict[str, Any] = {
+                "request_id": f"req-{uuid.uuid4().hex[:12]}",
+                "slot_id": body.slot_id,
+                "note": body.note.strip(),
+                "status": "requested",
+                "created_at": utc_now().isoformat(),
+                "received_at": None,
+                "received_photo_id": None,
+            }
+            state.photo_requests.append(req)
+            state.updated_at = utc_now()
+            self._persist_visit(state)
+            self._append_audit(
+                state,
+                "photo_requested",
+                {
+                    "request_id": req["request_id"],
+                    "slot_id": body.slot_id,
+                    "note": req["note"],
+                    "actor": "planner",
+                },
+            )
+            return self._request_view(req)
+
+    def list_photo_requests(self, visit_id: str) -> list[PhotoRequestOut]:
+        with self._lock:
+            state = self._get_state(visit_id)
+            return [self._request_view(r) for r in state.photo_requests]
+
+    def _append_audit(self, state: VisitState, event_type: Any, payload: dict[str, Any]) -> None:
+        if not VISIT_STORE_SAFE_ID_RE.fullmatch(state.visit_id):
+            return
+        try:
+            self.visit_store.append_event(
+                state.visit_id,
+                event_type,
+                payload,
+                visit_revision=state.visit_revision,
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Audit event %s skipped for %s: %s", event_type, state.visit_id, type(exc).__name__)
+
+    def _close_photo_requests(
+        self, state: VisitState, photo_id: str, hint_part_id: str | None, detected_part_ids: list[str]
+    ) -> None:
+        """Mark open requests received when a photo for their slot arrives (caller holds the lock)."""
+        slots: set[str] = set()
+        if hint_part_id:
+            slots.add(hint_part_id)
+            mapped = ai_layer_bridge.REONIC_PART_ID_TO_AI_SLOT.get(hint_part_id)
+            if mapped:
+                slots.add(mapped)
+        for part_id in detected_part_ids:
+            mapped = ai_layer_bridge.REONIC_PART_ID_TO_AI_SLOT.get(part_id)
+            if mapped:
+                slots.add(mapped)
+        for req in state.photo_requests:
+            if req["status"] != "requested" or req["slot_id"] not in slots:
+                continue
+            req["status"] = "received"
+            req["received_at"] = utc_now().isoformat()
+            req["received_photo_id"] = photo_id
+            self._append_audit(
+                state,
+                "photo_request_received",
+                {"request_id": req["request_id"], "slot_id": req["slot_id"], "photo_id": photo_id},
+            )
 
     def sync_app_batch(self, visit_id: str, batch: AppSyncBatch) -> AppSyncResponse:
         """Ingest the phone's batch: answers, on-device drafts and transcribed notes."""
@@ -1580,7 +1683,7 @@ class VisitPipeline:
                     message="Synced capture batch from the field app.",
                 )
             )
-            followups = app_contract.build_followups(state.last_checklist_y, feed)
+            followups = app_contract.build_followups(state.last_checklist_y, feed, state.photo_requests)
             log.info(
                 "app_sync visit=%s answers=%d ignored=%d drafts=%d dropped=%d transcripts=%d",
                 state.visit_id,
@@ -2149,6 +2252,7 @@ class VisitPipeline:
                     "rule_code": rule_code,
                     "status": patch.status,
                     "actor": patch.actor,
+                    "note": patch.resolution_note,
                 },
             )
 

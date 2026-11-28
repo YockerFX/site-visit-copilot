@@ -81,6 +81,23 @@ class FollowUpOut(BaseModel):
     choices: list[str] = Field(default_factory=list)
 
 
+class PhotoRequestIn(BaseModel):
+    """Planner asks the consultant for a missing photo (POST /visits/{id}/requests)."""
+
+    slot_id: SlotId
+    note: str = Field(default="", max_length=300)
+
+
+class PhotoRequestOut(BaseModel):
+    request_id: str
+    slot_id: str
+    note: str
+    status: Literal["requested", "received"]
+    created_at: datetime
+    received_at: datetime | None = None
+    received_photo_id: str | None = None
+
+
 class AppSyncResponse(SyncBatchResponse):
     """SyncResponseDTO of the app (`accepted`, `followups`) on top of the legacy event ack."""
 

@@ -100,6 +100,14 @@ def _form_slots() -> dict[str, dict[str, Any]]:
     return {s["id"]: s for z in load_form()["zones"] for s in z["slots"]}
 
 
+def is_photo_slot(slot_id: str) -> bool:
+    return _form_slots().get(slot_id, {}).get("kind") == "photo"
+
+
+def slot_title(slot_id: str) -> str:
+    return SLOT_TITLES.get(slot_id, slot_id.replace("_", " ").capitalize())
+
+
 def _zone_of_slot() -> dict[str, str]:
     return {s["id"]: z["id"] for z in load_form()["zones"] for s in z["slots"]}
 
@@ -340,7 +348,11 @@ def _zone_for(slot_id: str | None) -> str | None:
     return _zone_of_slot().get(slot_id) if slot_id else None
 
 
-def build_followups(checklist_y: ChecklistYView, feed: CopilotFeedView) -> list[FollowUpOut]:
+def build_followups(
+    checklist_y: ChecklistYView,
+    feed: CopilotFeedView,
+    requests: list[dict[str, Any]] | None = None,
+) -> list[FollowUpOut]:
     """What is still missing before the consultant leaves, most important first, at most five.
 
     Rank: critical flag without photo evidence (1) > missing required photo or retake (2)
@@ -354,10 +366,31 @@ def build_followups(checklist_y: ChecklistYView, feed: CopilotFeedView) -> list[
             seen.add(item.id)
             out.append(item)
 
+    # 0. explicit planner requests; they outrank everything the pipeline derives
+    for req in requests or []:
+        if req.get("status") != "requested":
+            continue
+        slot_id = str(req["slot_id"])
+        title = SLOT_TITLES.get(slot_id, slot_id.replace("_", " ").capitalize())
+        note = str(req.get("note") or "").strip()
+        prompt = f"Planner needs: {title}." + (f" {note}" if note else "")
+        add(
+            FollowUpOut(
+                id=f"request-{req['request_id']}"[:128],
+                slot_id=slot_id,
+                zone_id=_zone_for(slot_id),
+                kind="photo",
+                prompt=prompt,
+                reason="Requested by the planner.",
+                priority=1,
+                answer_type="photo",
+            )
+        )
+
     # 1. critical flags nobody has photographed yet. A regional prior and a photo-backed rule flag
     # can both exist for one checklist item; the photo-backed one closes the gap for that item.
     def is_critical(flag: Any) -> bool:
-        return flag.status == "open" and (
+        return flag.status in {"open", "acknowledged"} and (
             flag.severity == "critical" or flag.reason == ReviewReason.HAZARD
         )
 
@@ -478,4 +511,7 @@ def build_followups(checklist_y: ChecklistYView, feed: CopilotFeedView) -> list[
                     )
                 )
     out.sort(key=lambda f: f.priority)  # stable: keeps the order within a tier
-    return out[:MAX_FOLLOWUPS]
+    # planner requests are never cut off by the limit
+    requested = [f for f in out if f.id.startswith("request-")]
+    rest = [f for f in out if not f.id.startswith("request-")]
+    return (requested + rest)[: max(MAX_FOLLOWUPS, len(requested))]

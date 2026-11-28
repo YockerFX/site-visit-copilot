@@ -428,3 +428,92 @@ def test_packet_is_english_and_english_choice_answers_are_ingested():
             assert slot.get("prompt_en") and slot.get("hint_en")
             if slot.get("choices"):
                 assert len(slot["choices_en"]) == len(slot["choices"])
+
+
+# --- planner photo requests -------------------------------------------------
+
+
+def _create_request(client: Client, vid: str, slot: str = "hak_photo", note: str = "Cover open") -> Any:
+    return client.post(f"/api/visits/{vid}/requests", json={"slot_id": slot, "note": note})
+
+
+def test_photo_request_roundtrip_and_followup(env) -> None:
+    client, _pipeline, vid = env
+    r = _create_request(client, vid)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["status"] == "requested" and body["slot_id"] == "hak_photo"
+    rid = body["request_id"]
+
+    listed = client.get(f"/api/visits/{vid}/requests").json()
+    assert [x["request_id"] for x in listed] == [rid]
+
+    followups = client.get(f"/api/visits/{vid}/followups").json()
+    first = followups[0]
+    assert first["id"] == f"request-{rid}"
+    assert first["kind"] == "photo" and first["priority"] == 1 and first["slot_id"] == "hak_photo"
+    assert first["prompt"] == "Planner needs: House connection box. Cover open"
+
+    sync = client.post(f"/api/visits/{vid}/sync", json=app_batch(client_batch_id="req-batch-1")).json()
+    assert any(f["id"] == f"request-{rid}" for f in sync["followups"])
+
+    events = client.get(f"/api/visits/{vid}/audit-events").json()
+    assert any(e["event_type"] == "photo_requested" for e in events)
+
+
+def test_photo_request_closes_when_slot_photo_arrives(env) -> None:
+    client, pipeline, vid = env
+    rid = _create_request(client, vid).json()["request_id"]
+    # a photo for another slot leaves it open
+    pipeline.store_photo(vid, jpeg(), "x.jpg", hint_part_id="meter_closeup")
+    assert client.get(f"/api/visits/{vid}/requests").json()[0]["status"] == "requested"
+    payload, _ = pipeline.store_photo(vid, jpeg(), "h.jpg", hint_part_id="hak_photo")
+    req = client.get(f"/api/visits/{vid}/requests").json()[0]
+    assert req["status"] == "received" and req["received_photo_id"] == payload.photo_id
+    assert req["request_id"] == rid
+    assert not any(f["id"] == f"request-{rid}" for f in client.get(f"/api/visits/{vid}/followups").json())
+    events = client.get(f"/api/visits/{vid}/audit-events").json()
+    assert any(e["event_type"] == "photo_request_received" for e in events)
+
+
+def test_photo_request_survives_reload_and_dedupes_open_slot(env) -> None:
+    client, pipeline, vid = env
+    a = _create_request(client, vid).json()
+    b = _create_request(client, vid, note="again").json()
+    assert a["request_id"] == b["request_id"]
+    pipeline2 = VisitPipeline(ch_store=pipeline.ch_store, storage_dir=pipeline.storage_dir)
+    assert [r.slot_id for r in pipeline2.list_photo_requests(vid)] == ["hak_photo"]
+
+
+def test_photo_request_validation_and_auth(env) -> None:
+    client, _pipeline, vid = env
+    assert _create_request(client, vid, slot="not_a_slot").status_code in {400, 422}
+    assert _create_request(client, vid, slot="building_year").status_code in {400, 422}  # not a photo slot
+    assert _create_request(client, vid, note="x" * 301).status_code == 422
+    assert client.post(f"/api/visits/{vid}/requests", json={}).status_code == 422
+    assert _create_request(client, "no-such-visit").status_code == 404
+    anon = Client(client.app)
+    assert anon.post(f"/api/visits/{vid}/requests", json={"slot_id": "hak_photo"}).status_code == 401
+    assert anon.get(f"/api/visits/{vid}/requests").status_code == 401
+
+
+def test_flag_acknowledged_stays_visible_with_actor_and_note(env) -> None:
+    client, pipeline, vid = env
+    flags = pipeline.get_checklist_y(vid).flags
+    assert flags, "fixture visit has regional prior flags"
+    fid = flags[0].flag_id
+    r = client.request(
+        "PATCH",
+        f"/api/visits/{vid}/flags/{fid}",
+        json={"status": "acknowledged", "actor": "planner", "resolution_note": "seen, sanierer informed"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "acknowledged" and body["resolved_by"] == "planner"
+    assert body["resolved_at"] and body["resolution_note"] == "seen, sanierer informed"
+    again = [f for f in client.get(f"/api/visits/{vid}/checklist-y").json()["flags"] if f["flag_id"] == fid]
+    assert again and again[0]["status"] == "acknowledged"
+    events = client.get(f"/api/visits/{vid}/audit-events").json()
+    assert any(
+        e["event_type"] == "flag_patched" and e["payload"].get("status") == "acknowledged" for e in events
+    )
