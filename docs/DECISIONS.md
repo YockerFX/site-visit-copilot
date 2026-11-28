@@ -22,3 +22,5 @@ One line per decision. HACKs with file.
 - 2026-11-28 Side challenges: Gemini, ClickHouse, Aikido, Gradium in; Tavily and Vonage parked.
 - 2026-11-28 Research (Gemini-generated, unverified) lives outside the repo in ~/Downloads/research/out; verify model names/SDK versions against the real API before building.
 - 2026-11-28 Security baseline (Issue #11 / Aikido): repo-tracked `.githooks/pre-commit` with `aikido-local-scanner`, ruff Bandit (`S`) rules in `pyproject.toml`, `app/security.py` (CORS/headers/safe upload paths), and GitHub Actions security gate.
+- 2026-11-28 ClickHouse privacy & query rule (Issue #25 / #9): store only pseudonymous `visit_id`s in ClickHouse (no homeowner names, addresses, phones, emails, or raw PII); parameterized `clickhouse-connect` queries (`{param:Type}`) only, never string interpolation.
+- 2026-11-28 Upload & API auth hardening (Issue #25): `app/uploads.py` validates magic bytes + `MAX_UPLOAD_MB` (default 15), strips EXIF/GPS and re-encodes images (incl. HEIC via `pillow-heif`) to JPEG, and provides `erase_visit_data`; `app/auth.py` enforces `hmac.compare_digest` Bearer `API_TOKEN` on `/api/*`.
