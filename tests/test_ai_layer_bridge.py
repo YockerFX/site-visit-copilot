@@ -24,8 +24,8 @@ def jpeg() -> bytes:
     return buf.getvalue()
 
 
-def obs(key, value=None, number=None, text="seen", confidence=0.9):
-    return {"key": key, "text": text, "value": value, "number": number, "bbox": None, "confidence": confidence}
+def obs(key, value=None, number=None, text="seen", confidence=0.9, bbox=None):
+    return {"key": key, "text": text, "value": value, "number": number, "bbox": bbox, "confidence": confidence}
 
 
 def photo_call(slot, observations, issues=()):
@@ -83,6 +83,21 @@ def test_meter_cabinet_photo_becomes_canonical_candidates():
     assert all(x.fact_id.startswith("ai:") for x in cands)
     again = bridge.facts_from_photo(b"img", "photo-abc", "meter_cabinet_open", call=call)
     assert [x.fact_id for x in again] == [x.fact_id for x in cands]
+
+
+def test_photo_bbox_reaches_candidate_and_badge():
+    call = photo_call(
+        "meter_cabinet_open",
+        [
+            obs("meter_cabinet.board_material", "wood", bbox=[100, 200, 700, 900]),
+            obs("meter_cabinet.fuse_type", "screw_fuse", bbox=[900, 0, 100, 50]),  # inverted: dropped
+        ],
+    )
+    by_key = {c.canonical_key: c for c in bridge.facts_from_photo(b"img", "p1", "meter_cabinet_open", call=call)}
+    board = by_key["meter_cabinet.board_type"]
+    assert board.bbox == [100, 200, 700, 900]
+    assert board.to_provenance_badge().bbox == [100, 200, 700, 900]
+    assert by_key["electrical.fuse_type"].bbox is None
 
 
 def test_hot_water_options_fold_into_one_list_value():
@@ -152,7 +167,7 @@ ASBESTOS_CALL = photo_call(
     "roof_covering_closeup",
     [
         obs("roof.material", "corrugated_cement", text="grey corrugated fibre-cement sheets"),
-        obs("roof.asbestos_suspect", "true", text="grey corrugated fibre-cement sheets"),
+        obs("roof.asbestos_suspect", "true", text="grey corrugated fibre-cement sheets", bbox=[50, 0, 600, 1000]),
     ],
 )
 
@@ -169,6 +184,7 @@ def test_asbestos_photo_and_1968_build_year_raise_flag(tmp_path, monkeypatch):
     flag = next(f for f in after.flags if f.rule_code == "TRGS519-CORRUGATED")
     assert flag.severity == "critical" and "Statutory TRGS 519" in flag.detail
     assert {p.source_type for p in flag.provenance} == {"photo"}
+    assert any(p.bbox == [50, 0, 600, 1000] for p in flag.provenance)  # backoffice can outline the roof
     keys = {f.canonical_key: f for f in after.canonical_facts}
     assert keys["roof.asbestos_suspect"].value is True
     assert keys["pv.roof_tile_type"].value == "Other"

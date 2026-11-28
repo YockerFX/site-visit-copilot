@@ -382,6 +382,7 @@ def facts_from_photo(
         if not pairs:
             dropped += 1
         quote = next((e.text for e in fact.evidence if e.text), None)
+        bbox = next((e.bbox for e in fact.evidence if e.bbox), None)  # already range-checked in validate
         for canonical_key, value in pairs:
             candidates.append(
                 FactCandidate(
@@ -393,6 +394,7 @@ def facts_from_photo(
                     photo_id=photo_id,
                     confidence=fact.confidence,
                     quote=quote,
+                    bbox=bbox,
                     quality_flags=list(flags),
                 )
             )
