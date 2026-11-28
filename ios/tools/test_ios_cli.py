@@ -1,0 +1,130 @@
+"""Unit tests for the zero-Xcode iOS CLI and deterministic pbxproj generator."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, ClassVar
+
+from tools.ios_cli import parse_simulators, pick_simulator
+from tools.pbxproj_sync import (
+    load_config,
+    pbx_quote,
+    render_pbxproj,
+    sync_project,
+    verify_project,
+)
+
+IOS_DIR = Path(__file__).resolve().parent.parent
+
+
+class PbxprojSyncTests(unittest.TestCase):
+    def test_pbx_quote_handles_bare_and_special_values(self) -> None:
+        self.assertEqual(pbx_quote("SiteVisitApp.swift"), "SiteVisitApp.swift")
+        self.assertEqual(pbx_quote("Preview Content"), '"Preview Content"')
+        self.assertEqual(pbx_quote("<group>"), '"<group>"')
+        self.assertEqual(pbx_quote('"SiteVisit/Preview Content"'), '"\\"SiteVisit/Preview Content\\""')
+
+    def test_sync_is_deterministic_and_verifies_in_temp_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_ios = Path(tmp) / "ios"
+            shutil.copytree(IOS_DIR / "SiteVisit", tmp_ios / "SiteVisit")
+            shutil.copytree(IOS_DIR / "SiteVisitTests", tmp_ios / "SiteVisitTests")
+            shutil.copy2(IOS_DIR / "project.config.json", tmp_ios / "project.config.json")
+
+            ok1, _ = sync_project(tmp_ios, check_only=False)
+            self.assertTrue(ok1)
+            pbx1 = (tmp_ios / "SiteVisit.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            scheme1 = (
+                tmp_ios / "SiteVisit.xcodeproj/xcshareddata/xcschemes/SiteVisit.xcscheme"
+            ).read_text(encoding="utf-8")
+
+            # Second sync produces identical files and passes --check
+            ok_check, _ = sync_project(tmp_ios, check_only=True)
+            self.assertTrue(ok_check)
+
+            ok2, _ = sync_project(tmp_ios, check_only=False)
+            self.assertTrue(ok2)
+            pbx2 = (tmp_ios / "SiteVisit.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            scheme2 = (
+                tmp_ios / "SiteVisit.xcodeproj/xcshareddata/xcschemes/SiteVisit.xcscheme"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(pbx1, pbx2)
+            self.assertEqual(scheme1, scheme2)
+
+            self.assertEqual(verify_project(tmp_ios), [])
+
+            # Adding a new Swift file makes --check fail until synced
+            new_file = tmp_ios / "SiteVisit/Features/Settings/LocalTestConfig.swift"
+            new_file.write_text("import Foundation\nstruct LocalTestConfig {}\n", encoding="utf-8")
+
+            stale_ok, stale_msgs = sync_project(tmp_ios, check_only=True)
+            self.assertFalse(stale_ok)
+            self.assertTrue(any("out of sync" in m for m in stale_msgs))
+
+            ok3, _ = sync_project(tmp_ios, check_only=False)
+            self.assertTrue(ok3)
+            self.assertEqual(verify_project(tmp_ios), [])
+            pbx3 = (tmp_ios / "SiteVisit.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            self.assertIn("LocalTestConfig.swift", pbx3)
+
+    def test_custom_info_plist_keys_render_into_target_settings(self) -> None:
+        config = load_config(IOS_DIR)
+        config["info_plist_keys"] = {
+            "NSCameraUsageDescription": "Capture site visit photos.",
+            "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Record voice notes.",
+        }
+        pbx, _ = render_pbxproj(IOS_DIR, config)
+        self.assertIn('INFOPLIST_KEY_NSCameraUsageDescription = "Capture site visit photos.";', pbx)
+        self.assertIn('INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice notes.";', pbx)
+
+
+class SimulatorSelectionTests(unittest.TestCase):
+    SAMPLE_PAYLOAD: ClassVar[dict[str, Any]] = {
+        "devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [
+                {"udid": "U-15-SHUT", "name": "iPhone 15", "state": "Shutdown", "isAvailable": True},
+                {"udid": "U-IPAD", "name": "iPad Pro 13-inch", "state": "Shutdown", "isAvailable": True},
+            ],
+            "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [
+                {"udid": "U-SE", "name": "iPhone SE (3rd generation)", "state": "Shutdown", "isAvailable": True},
+                {"udid": "U-16", "name": "iPhone 16", "state": "Shutdown", "isAvailable": True},
+                {"udid": "U-16-PRO", "name": "iPhone 16 Pro", "state": "Shutdown", "isAvailable": True},
+                {"udid": "U-UNAVAIL", "name": "iPhone 16 Pro Max", "state": "Shutdown", "isAvailable": False},
+            ],
+            "com.apple.CoreSimulator.SimRuntime.watchOS-11-0": [
+                {"udid": "U-WATCH", "name": "Apple Watch Series 10", "state": "Shutdown", "isAvailable": True},
+            ],
+        }
+    }
+
+    def test_picks_newest_modern_iphone_by_default(self) -> None:
+        sims = parse_simulators(self.SAMPLE_PAYLOAD)
+        self.assertEqual(len(sims), 4)
+        chosen = pick_simulator(sims)
+        self.assertIsNotNone(chosen)
+        assert chosen is not None
+        self.assertEqual(chosen.udid, "U-16-PRO")
+
+    def test_prefers_already_booted_iphone(self) -> None:
+        payload = json.loads(json.dumps(self.SAMPLE_PAYLOAD))
+        payload["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-17-5"][0]["state"] = "Booted"
+        sims = parse_simulators(payload)
+        chosen = pick_simulator(sims)
+        self.assertIsNotNone(chosen)
+        assert chosen is not None
+        self.assertEqual(chosen.udid, "U-15-SHUT")
+
+    def test_matches_explicit_udid_and_name_and_substring(self) -> None:
+        sims = parse_simulators(self.SAMPLE_PAYLOAD)
+        self.assertEqual(pick_simulator(sims, "U-SE").udid, "U-SE")  # type: ignore[union-attr]
+        self.assertEqual(pick_simulator(sims, "iPhone 15").udid, "U-15-SHUT")  # type: ignore[union-attr]
+        self.assertEqual(pick_simulator(sims, "16 pro").udid, "U-16-PRO")  # type: ignore[union-attr]
+        self.assertIsNone(pick_simulator(sims, "iPhone 99"))
+
+
+if __name__ == "__main__":
+    unittest.main()

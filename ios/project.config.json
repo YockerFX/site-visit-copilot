@@ -1,0 +1,14 @@
+{
+  "project_name": "SiteVisit",
+  "scheme_name": "SiteVisit",
+  "app_target": "SiteVisit",
+  "test_target": "SiteVisitTests",
+  "bundle_id": "com.reonic.sitevisit",
+  "test_bundle_id": "com.reonic.sitevisit.tests",
+  "display_name": "Site Visit",
+  "deployment_target": "17.0",
+  "marketing_version": "0.1.0",
+  "current_project_version": "1",
+  "swift_version": "5.0",
+  "info_plist_keys": {}
+}

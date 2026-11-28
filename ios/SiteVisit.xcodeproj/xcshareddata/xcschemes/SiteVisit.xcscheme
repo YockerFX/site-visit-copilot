@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A10000050000000000000001"
+               BlueprintIdentifier = "B8F1D68A6D7D8113FE63AD21"
                BuildableName = "SiteVisit.app"
                BlueprintName = "SiteVisit"
                ReferencedContainer = "container:SiteVisit.xcodeproj">
@@ -27,8 +27,20 @@
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
+      shouldUseLaunchSchemeArgsEnv = "YES">
+      <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "DD9B4385C3C5959DBFE74E5F"
+               BuildableName = "SiteVisitTests.xctest"
+               BlueprintName = "SiteVisitTests"
+               ReferencedContainer = "container:SiteVisit.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -44,7 +56,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A10000050000000000000001"
+            BlueprintIdentifier = "B8F1D68A6D7D8113FE63AD21"
             BuildableName = "SiteVisit.app"
             BlueprintName = "SiteVisit"
             ReferencedContainer = "container:SiteVisit.xcodeproj">
@@ -61,7 +73,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A10000050000000000000001"
+            BlueprintIdentifier = "B8F1D68A6D7D8113FE63AD21"
             BuildableName = "SiteVisit.app"
             BlueprintName = "SiteVisit"
             ReferencedContainer = "container:SiteVisit.xcodeproj">

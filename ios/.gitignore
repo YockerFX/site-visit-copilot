@@ -1,3 +1,4 @@
+.build/
 xcuserdata/
 *.xcworkspace/xcuserdata/
 DerivedData/
@@ -7,3 +8,5 @@ DerivedData/
 *.ipa
 *.dSYM.zip
 *.dSYM
+__pycache__/
+*.pyc
