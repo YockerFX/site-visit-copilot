@@ -102,7 +102,7 @@ export function BlocksAndTimeline({
           Checklisten-Blöcke
         </h2>
 
-        <div className="rounded-2xl border border-dashed border-[#D8D8D8] bg-white/60 p-4">
+        <div className="rounded-[24px] border border-dashed border-[#D5D1C8] bg-[#FBFAF7] p-4">
           {!blockPickerOpen ? (
             <div className="flex flex-col items-center justify-center gap-2 py-2">
               <button
@@ -211,8 +211,8 @@ export function BlocksAndTimeline({
           <div className="flex items-start gap-3 p-4">
             <div
               className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[13px] font-semibold text-white',
-                commentRole === 'planner' ? 'bg-[#0086BF]' : 'bg-[#7C3AED]',
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[13px] font-semibold text-white',
+                commentRole === 'planner' ? 'bg-[#1C71EF]' : 'bg-[#2D1800]',
               )}
             >
               {commentRole === 'planner' ? 'CT' : 'LM'}

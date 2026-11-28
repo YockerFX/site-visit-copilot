@@ -25,21 +25,21 @@ export function EvidenceModal({
       aria-label={title}
     >
       <div
-        className="w-full max-w-3xl overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
+        className="w-full max-w-3xl overflow-hidden rounded-[26px] border border-[#E6E3DC] bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#ECE9E1] bg-[#FBFAF7] px-5 py-3.5">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1C71EF]">
               Beleg-Inspektor · Fact ID {evidence.fact_id}
             </p>
-            <h3 className="truncate text-[15px] font-semibold text-[#1A1A1A]">{title}</h3>
+            <h3 className="truncate text-[15px] font-semibold text-[#1B1D20]">{title}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F1F1F1] hover:text-[#1A1A1A] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20] cursor-pointer"
             aria-label="Schließen"
           >
             <X className="h-4 w-4" />
@@ -49,15 +49,15 @@ export function EvidenceModal({
         {/* Body */}
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
-            <div className="relative overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#141414]">
+            <div className="relative overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
               <img
                 src={evidence.url}
                 alt={evidence.file ?? title}
-                className="max-h-[52vh] w-full object-contain"
+                className="max-h-[52vh] w-full rounded-[15px] object-contain"
               />
               {evidence.highlightLabel && (
-                <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/78 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
-                  <ShieldAlert className="h-3.5 w-3.5 text-[#FBBF24]" />
+                <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#1B1D20]/84 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#FFDA44]" />
                   <span>{evidence.highlightLabel}</span>
                 </div>
               )}

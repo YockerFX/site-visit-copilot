@@ -99,14 +99,14 @@ export function RightSidebar({
           )}
         </div>
 
-        <div className="rounded-xl border border-[#EAEAEA] bg-white p-3 space-y-2.5">
+        <div className="rounded-[20px] border border-[#E6E3DC] bg-white p-3.5 space-y-2.5 shadow-2xs">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1A1A1A] text-[11.5px] font-semibold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1C71EF] text-[11.5px] font-semibold text-white">
               {currentOwner.initials}
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-[#737373]">Aktueller Besitzer</p>
-              <p className="truncate text-[13px] font-semibold text-[#1A1A1A]">
+              <p className="text-[11px] font-medium text-[#71717A]">Aktueller Besitzer</p>
+              <p className="truncate text-[13px] font-semibold text-[#1B1D20]">
                 {currentOwner.name} · {currentOwner.roleLabel}
               </p>
             </div>
@@ -224,17 +224,17 @@ export function RightSidebar({
           <button
             type="button"
             onClick={() => onNotify(`Kundenakte ${visit.customer.projectCode} (${visit.customer.name})`)}
-            className="block text-left font-medium text-[#2563EB] hover:underline cursor-pointer"
+            className="block text-left font-medium text-[#1C71EF] hover:underline cursor-pointer"
           >
             {visit.customer.name}
           </button>
-          <p className="text-[#2563EB]">{visit.customer.visitCountLabel}</p>
+          <p className="text-[#1C71EF]">{visit.customer.visitCountLabel}</p>
         </div>
 
         <div className="space-y-1 pt-1 text-[13px]">
           <a
             href={`mailto:${visit.customer.email}`}
-            className="flex items-center gap-1.5 text-[#2563EB] hover:underline"
+            className="flex items-center gap-1.5 text-[#1C71EF] hover:underline"
           >
             <Mail className="h-3.5 w-3.5 shrink-0 text-[#616161]" />
             <span className="truncate">{visit.customer.email}</span>
@@ -479,7 +479,7 @@ export function RightSidebar({
                     onNotify(`Reonic-Synchronisation (${doc.code}): Checkliste bereit zur Übergabe.`)
                   }
                 }}
-                className="inline-flex items-center gap-1.5 font-medium text-[#2563EB] hover:underline cursor-pointer truncate"
+                className="inline-flex items-center gap-1.5 font-medium text-[#1C71EF] hover:underline cursor-pointer truncate"
                 title={doc.title}
               >
                 <FileText className="h-3.5 w-3.5 shrink-0 text-[#616161]" />

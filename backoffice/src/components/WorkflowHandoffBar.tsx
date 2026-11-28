@@ -124,7 +124,7 @@ export function WorkflowHandoffBar({
         </div>
 
         {/* 5-Step Operational Workflow Stepper */}
-        <div className="border-b border-[#EFEFEF] px-4 py-3.5">
+        <div className="border-b border-[#ECE9E1] px-4 py-3.5">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {STAGES.map((stage, idx) => {
               const isSkipped =
@@ -140,23 +140,23 @@ export function WorkflowHandoffBar({
                   type="button"
                   onClick={() => onChangeWorkflowStage(stage.id)}
                   className={cn(
-                    'flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer',
-                    isCurrent && 'border-[#1A1A1A] bg-[#1A1A1A] text-white shadow-xs',
-                    isDone && 'border-[#DCFCE7] bg-[#F7FEF9] text-[#1A1A1A] hover:border-[#86EFAC]',
-                    isSkipped && 'border-[#EFEFEF] bg-[#FAFAFA] text-[#8A8A8A]',
+                    'flex items-center gap-2 rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer',
+                    isCurrent && 'border-[#1C71EF] bg-[#1C71EF] text-white shadow-xs',
+                    isDone && 'border-[#D1FAE5] bg-[#F4FDF7] text-[#1B1D20] hover:border-[#6EE7B7]',
+                    isSkipped && 'border-[#ECE9E1] bg-[#FBFAF7] text-[#8A8A8A]',
                     !isCurrent &&
                       !isDone &&
                       !isSkipped &&
-                      'border-[#EAEAEA] bg-white text-[#616161] hover:border-[#CCCCCC]',
+                      'border-[#E6E3DC] bg-white text-[#616161] hover:border-[#1C71EF]/50',
                   )}
                 >
                   <span
                     className={cn(
                       'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
-                      isCurrent && 'bg-white text-[#1A1A1A]',
-                      isDone && 'bg-[#16A34A] text-white',
-                      isSkipped && 'bg-[#E5E5E5] text-[#737373]',
-                      !isCurrent && !isDone && !isSkipped && 'bg-[#F0F0F0] text-[#737373]',
+                      isCurrent && 'bg-white text-[#1C71EF]',
+                      isDone && 'bg-[#10B981] text-white',
+                      isSkipped && 'bg-[#E6E3DC] text-[#737373]',
+                      !isCurrent && !isDone && !isSkipped && 'bg-[#F3F1EB] text-[#737373]',
                     )}
                   >
                     {isDone ? <Check className="h-3 w-3" /> : idx + 1}
@@ -165,7 +165,7 @@ export function WorkflowHandoffBar({
                     <p
                       className={cn(
                         'truncate text-[12px] font-semibold leading-tight',
-                        isCurrent ? 'text-white' : isSkipped ? 'text-[#8A8A8A]' : 'text-[#1A1A1A]',
+                        isCurrent ? 'text-white' : isSkipped ? 'text-[#8A8A8A]' : 'text-[#1B1D20]',
                       )}
                     >
                       {stage.label.replace(/^\d+\.\s*/, '')}
@@ -173,7 +173,7 @@ export function WorkflowHandoffBar({
                     <p
                       className={cn(
                         'truncate text-[10.5px] leading-tight',
-                        isCurrent ? 'text-white/75' : 'text-[#737373]',
+                        isCurrent ? 'text-white/80' : 'text-[#737373]',
                       )}
                     >
                       {isSkipped ? 'Übersprungen' : stage.sub}
@@ -185,15 +185,15 @@ export function WorkflowHandoffBar({
           </div>
 
           {/* Current State + Next Action Summary */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAFAFA] border border-[#EFEFEF] px-3 py-2 text-[12.5px]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FBFAF7] border border-[#ECE9E1] px-3.5 py-2.5 text-[12.5px]">
             <div className="flex items-start gap-2 min-w-0">
-              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A1A1A]" />
-              <p className="text-[#303030]">
-                <span className="font-semibold text-[#1A1A1A]">Nächster Schritt:</span>{' '}
+              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1C71EF]" />
+              <p className="text-[#3F3F46]">
+                <span className="font-semibold text-[#1B1D20]">Nächster Schritt:</span>{' '}
                 {visit.nextActionSummary}
               </p>
             </div>
-            <span className="shrink-0 text-[11.5px] text-[#737373] tabular-nums">
+            <span className="shrink-0 text-[11.5px] text-[#71717A] tabular-nums">
               Letzte Aktivität: {visit.lastActivityLabel}
             </span>
           </div>

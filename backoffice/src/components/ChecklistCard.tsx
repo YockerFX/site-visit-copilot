@@ -173,7 +173,7 @@ export function ChecklistCard({
 
       <div className="shopify-card overflow-hidden">
         {/* Filter tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEFEF] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
@@ -190,8 +190,8 @@ export function ChecklistCard({
                 className={cn(
                   'rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
                   filter === tab.id
-                    ? 'bg-[#1A1A1A] text-white'
-                    : 'text-[#616161] hover:bg-[#F3F3F3] hover:text-[#1A1A1A]',
+                    ? 'bg-[#1C71EF] text-white'
+                    : 'text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20]',
                 )}
               >
                 {tab.label}
@@ -199,8 +199,8 @@ export function ChecklistCard({
             ))}
           </div>
 
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#737373]">
-            <Sparkles className="h-3 w-3" />
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#71717A]">
+            <Sparkles className="h-3 w-3 text-[#1C71EF]" />
             Klick auf Beleg öffnet Originalfoto / Zitat
           </span>
         </div>

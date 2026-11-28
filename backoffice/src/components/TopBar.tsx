@@ -62,14 +62,14 @@ export function TopBar({
   }, [])
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E5E5E5] bg-white/92 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1260px] items-center justify-between px-4 sm:px-6">
-        {/* Left breadcrumb mirroring Shopify "Bestellungen / S-1390" */}
+    <header className="sticky top-0 z-30 border-b border-[#E6E3DC] bg-[#FBFAF7]/92 backdrop-blur-md">
+      <div className="mx-auto flex h-15 max-w-[1260px] items-center justify-between px-4 sm:px-6">
+        {/* Left breadcrumb mirroring Shopify "Bestellungen / S-1390" with Reonic brand mark */}
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onOpenVisitList}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#4A4A4A] transition-colors hover:bg-[#F1F1F1] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] transition-colors hover:bg-[#ECE9E1] cursor-pointer"
             title="Zur Besuchsübersicht"
             aria-label="Zur Besuchsübersicht"
           >
@@ -79,21 +79,23 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenVisitList}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-[#4A4A4A] transition-colors hover:bg-[#F1F1F1] cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium text-[#3F3F46] transition-colors hover:bg-[#ECE9E1] cursor-pointer"
           >
-            <ClipboardList className="h-4 w-4 text-[#616161]" />
+            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#1C71EF] text-white">
+              <ClipboardList className="h-3 w-3" />
+            </span>
             <span>Vor-Ort-Besuche</span>
           </button>
 
-          <span className="text-[#C4C4C4] select-none">/</span>
+          <span className="text-[#C8C4BC] select-none">/</span>
 
-          <span className="truncate text-[13px] font-semibold text-[#1A1A1A] tabular-nums">
+          <span className="truncate text-[13px] font-semibold text-[#1B1D20] tabular-nums">
             {visit.orderNumber}
           </span>
 
-          <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-[#F3F3F3] px-2.5 py-0.5 text-[11px] font-medium text-[#616161]">
-            <Sparkles className="h-3 w-3 text-[#4A4A4A]" />
-            Reonic Backoffice
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-[#EEF5FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C71EF]">
+            <Sparkles className="h-3 w-3 text-[#1C71EF]" />
+            reonic · Copilot
           </span>
         </div>
 

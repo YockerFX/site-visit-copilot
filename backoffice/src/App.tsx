@@ -769,7 +769,7 @@ export function App() {
   const openFlagsCount = visit.flags.filter((f) => !f.resolved).length
 
   return (
-    <div className="min-h-screen bg-[#F6F6F7] pb-24 text-[#1A1A1A]">
+    <div className="min-h-screen bg-[#F7F5EF] pb-24 text-[#1B1D20]">
       <TopBar
         visit={visit}
         visitIndex={visitIndex}

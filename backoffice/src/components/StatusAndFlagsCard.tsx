@@ -158,30 +158,30 @@ export function StatusAndFlagsCard({
         </div>
       </div>
 
-      {/* Main white card mirroring Shopify fulfillment box */}
+      {/* Main white card mirroring Shopify fulfillment box with Reonic warmth */}
       <div className="shopify-card overflow-hidden">
         {/* Top subtle bar: 4-step pipeline status */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEFEF] bg-[#FAFAFA] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            <Sparkles className="mr-1 h-3.5 w-3.5 text-[#616161]" />
+            <Sparkles className="mr-1 h-3.5 w-3.5 text-[#1C71EF]" />
             {STEP_LABELS.map((step, idx) => {
               const state = visit.progress[step.key]
               return (
                 <div key={step.key} className="inline-flex items-center gap-1.5">
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors',
-                      state === 'done' && 'bg-white text-[#1A1A1A] border border-[#E5E5E5]',
-                      state === 'running' && 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]',
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium transition-colors',
+                      state === 'done' && 'bg-white text-[#1B1D20] border border-[#E6E3DC]',
+                      state === 'running' && 'bg-[#EEF5FF] text-[#1C71EF] border border-[#BFDBFE]',
                       state === 'pending' && 'text-[#8A8A8A]',
                     )}
                   >
-                    {state === 'done' && <Check className="h-3 w-3 text-[#15803D]" />}
-                    {state === 'running' && <Loader2 className="h-3 w-3 animate-spin text-[#B45309]" />}
+                    {state === 'done' && <Check className="h-3 w-3 text-[#10B981]" />}
+                    {state === 'running' && <Loader2 className="h-3 w-3 animate-spin text-[#1C71EF]" />}
                     <span>{step.label}</span>
                   </span>
                   {idx < STEP_LABELS.length - 1 && (
-                    <span className="text-[#CCCCCC]" aria-hidden="true">
+                    <span className="text-[#C8C4BC]" aria-hidden="true">
                       →
                     </span>
                   )}
@@ -189,7 +189,7 @@ export function StatusAndFlagsCard({
               )
             })}
           </div>
-          <span className="text-[11px] font-medium text-[#737373]">
+          <span className="text-[11px] font-medium text-[#71717A]">
             {isRerunning ? 'Inkrementeller Re-Run läuft…' : 'Gemini Vision + Regelwerk DE'}
           </span>
         </div>
@@ -224,26 +224,26 @@ export function StatusAndFlagsCard({
                   )}
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
-                    {/* Thumbnail or icon box mirroring Shopify product thumbnail */}
+                    {/* Thumbnail or icon box with Reonic rounded-[14px] frame */}
                     {photoEv?.url ? (
                       <button
                         type="button"
                         onClick={() => onInspectEvidence(photoEv, flag.title, transcriptEv)}
-                        className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#F5F5F5] cursor-pointer"
+                        className="group relative h-13 w-13 shrink-0 overflow-hidden rounded-[14px] border border-[#E6E3DC] bg-[#F7F5EF] ring-1 ring-black/5 cursor-pointer"
                         title="Belegfoto vergrößern"
                       >
                         <img
                           src={photoEv.url}
                           alt={flag.title}
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-106"
                         />
                       </button>
                     ) : (
                       <div
                         className={cn(
-                          'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border',
+                          'flex h-13 w-13 shrink-0 items-center justify-center rounded-[14px] border',
                           flag.kind === 'missing'
-                            ? 'border-dashed border-[#D4D4D4] bg-[#F8F8F8] text-[#616161]'
+                            ? 'border-dashed border-[#D5D1C8] bg-[#FBFAF7] text-[#1C71EF]'
                             : 'border-[#FEE2E2] bg-[#FEF2F2] text-[#B91C1C]',
                         )}
                       >
