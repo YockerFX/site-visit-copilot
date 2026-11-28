@@ -1,0 +1,2256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Site Visit Copilot — Hackathon Decision Board</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-muted: #f0f2f5;
+      --surface-hover: #e8ecf1;
+      --border: #dfe3ea;
+      --border-strong: #c6cdd8;
+      --text: #161b22;
+      --text-secondary: #525d6d;
+      --text-muted: #6e7785;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --accent-text: #1d4ed8;
+      --green: #15803d;
+      --green-soft: #ecfdf5;
+      --green-border: #a7f3d0;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --red-border: #fecaca;
+      --slate-soft: #f1f5f9;
+      --slate-border: #cbd5e1;
+      --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+      --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --surface-muted: #1f2630;
+        --surface-hover: #28313e;
+        --border: #2c3543;
+        --border-strong: #3d4859;
+        --text: #e6edf3;
+        --text-secondary: #a8b3c2;
+        --text-muted: #8490a0;
+        --accent: #3b82f6;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --accent-border: rgba(59, 130, 246, 0.4);
+        --accent-text: #93c5fd;
+        --green: #4ade80;
+        --green-soft: rgba(34, 197, 94, 0.13);
+        --green-border: rgba(74, 222, 128, 0.35);
+        --amber: #fbbf24;
+        --amber-soft: rgba(245, 158, 11, 0.14);
+        --amber-border: rgba(251, 191, 36, 0.35);
+        --red: #f87171;
+        --red-soft: rgba(239, 68, 68, 0.14);
+        --red-border: rgba(248, 113, 113, 0.35);
+        --slate-soft: rgba(148, 163, 184, 0.12);
+        --slate-border: rgba(148, 163, 184, 0.28);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+        --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.36);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px 16px 0;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+    }
+
+    .brand {
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .counters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-right: 4px;
+    }
+
+    .counter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .counter-pill.complete {
+      background: var(--green-soft);
+      border-color: var(--green-border);
+      color: var(--green);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+      touch-action: manipulation;
+    }
+
+    .btn:hover {
+      background: var(--surface-muted);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.06);
+      background: var(--accent);
+    }
+
+    .btn-danger {
+      color: var(--red);
+      border-color: var(--red-border);
+      background: var(--red-soft);
+    }
+
+    .btn-danger:hover {
+      filter: brightness(0.97);
+    }
+
+    .btn-sm {
+      min-height: 38px;
+      padding: 6px 11px;
+      font-size: 13px;
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      margin: 0 -16px;
+      padding: 0 16px;
+    }
+
+    .tab-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 10px 14px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      color: var(--accent-text);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--text-secondary);
+    }
+
+    .tab-btn.active .tab-badge {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .main-wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+    }
+
+    .section-intro {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .section-desc {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .card.is-decided {
+      border-color: var(--green-border);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .card-question {
+      margin: 4px 0 0;
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .toggle-decided {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      touch-action: manipulation;
+    }
+
+    .toggle-decided.active {
+      background: var(--green-soft);
+      border-color: var(--green-border);
+      color: var(--green);
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .option-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      text-align: left;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1.35;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      touch-action: manipulation;
+    }
+
+    .option-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    .option-btn.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .rec-badge {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green-border);
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+
+    @media (max-width: 600px) {
+      .field-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .select-input, .text-input, .textarea-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 14px;
+    }
+
+    .textarea-input {
+      min-height: 44px;
+      resize: vertical;
+      line-height: 1.4;
+    }
+
+    .select-input:focus, .text-input:focus, .textarea-input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    /* Conflicts */
+    .conflict-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .conflict-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .conflict-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .conflict-topic {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .segmented {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .seg-btn {
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .seg-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    .seg-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .conflict-cols {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 860px) {
+      .conflict-cols {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .conflict-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .conflict-box.rec {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .conflict-box-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    /* Settings bar on Scope Board */
+    .settings-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .settings-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin: 0 0 10px;
+    }
+
+    .owners-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 900px) {
+      .owners-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 500px) {
+      .owners-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Scope Kanban */
+    .board-columns {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .board-columns {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .board-col {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      min-height: 200px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .board-col.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .col-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 4px 12px;
+    }
+
+    .col-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .col-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .col-dot.must { background: var(--red); }
+    .col-dot.should { background: var(--amber); }
+    .col-dot.cut { background: var(--text-muted); }
+
+    .col-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .col-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .col-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .issue-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: grab;
+    }
+
+    .issue-card:active {
+      cursor: grabbing;
+    }
+
+    .issue-card.dragging {
+      opacity: 0.45;
+    }
+
+    .issue-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .issue-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .issue-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--slate-soft);
+      border: 1px solid var(--slate-border);
+      color: var(--text-secondary);
+    }
+
+    .chip.status-ready {
+      background: var(--green-soft);
+      border-color: var(--green-border);
+      color: var(--green);
+    }
+
+    .chip.parking {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    .issue-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 420px) {
+      .issue-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .move-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .move-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-right: auto;
+    }
+
+    .move-btn {
+      min-height: 36px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .move-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    .move-btn.current {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    /* Timeline */
+    .waves-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .wave-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .wave-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .wave-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .wave-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .wave-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+      gap: 10px;
+    }
+
+    .wave-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .wave-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .col-pill {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .col-pill.must { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
+    .col-pill.should { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+    .col-pill.cut { background: var(--slate-soft); color: var(--text-secondary); border: 1px solid var(--slate-border); }
+
+    .wave-empty {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-style: italic;
+      margin: 0;
+    }
+
+    /* Demo Run of Show & Tables */
+    .panel-box {
+      margin-top: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .panel-box h3 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .panel-sub {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Risks */
+    .risk-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .risk-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+
+    .risk-card.mitigated {
+      opacity: 0.72;
+      border-color: var(--green-border);
+    }
+
+    .risk-check-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .risk-check {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--green);
+      cursor: pointer;
+    }
+
+    .risk-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .risk-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .risk-title {
+      margin: 0 0 4px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .risk-card.mitigated .risk-title {
+      text-decoration: line-through;
+    }
+
+    .risk-detail {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .prob-badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .prob-high { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
+    .prob-med { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-top">
+        <div class="brand">
+          <h1 class="brand-title">Site Visit Copilot — Decision Board</h1>
+          <p class="brand-sub">Big Berlin Hack 2026 · Reonic Track · Deadline Sun 14:00 (2 min live demo: Lindenweg 7)</p>
+        </div>
+        <div class="header-controls">
+          <div class="counters">
+            <span id="counter-decisions" class="counter-pill">Decisions: 0/8</span>
+            <span id="counter-must-owners" class="counter-pill">Must w/ owner: 0/10</span>
+          </div>
+          <button id="btn-export-copy" type="button" class="btn btn-primary">Export MD</button>
+          <button id="btn-export-download" type="button" class="btn">Download .md</button>
+          <button id="btn-reset" type="button" class="btn btn-danger">Reset</button>
+        </div>
+      </div>
+      <nav class="tab-bar" role="tablist" aria-label="Board sections">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="decisions">
+          1. Decisions <span class="tab-badge" id="badge-decisions">0/8</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="conflicts">
+          2. Conflicts <span class="tab-badge" id="badge-conflicts">0/8</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="scope">
+          3. Scope Board <span class="tab-badge" id="badge-scope">17</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="timeline">
+          4. Timeline
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="risks">
+          5. Risks <span class="tab-badge" id="badge-risks">0/10</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- TAB 1: DECISIONS -->
+    <section id="tab-decisions" class="tab-panel" role="tabpanel">
+      <div class="section-intro">
+        <div>
+          <h2 class="section-title">Open Questions &amp; Decisions</h2>
+          <p class="section-desc">8 critical human decisions from Synthesis §4. Pick an option, assign an owner, and toggle Decided once locked.</p>
+        </div>
+      </div>
+      <div id="decisions-grid" class="grid-cards"></div>
+    </section>
+
+    <!-- TAB 2: CONFLICTS -->
+    <section id="tab-conflicts" class="tab-panel hidden" role="tabpanel">
+      <div class="section-intro">
+        <div>
+          <h2 class="section-title">Conflicts (Team KB vs. Our Docs)</h2>
+          <p class="section-desc">Resolve the 8 spec conflicts from Synthesis §1 by picking Team KB, Our docs, or Hybrid.</p>
+        </div>
+      </div>
+      <div id="conflicts-list" class="conflict-list"></div>
+    </section>
+
+    <!-- TAB 3: SCOPE BOARD -->
+    <section id="tab-scope" class="tab-panel hidden" role="tabpanel">
+      <div class="section-intro">
+        <div>
+          <h2 class="section-title">Scope Board (#1–#17)</h2>
+          <p class="section-desc">Drag cards between Must / Should / Cut on desktop, or use the quick move buttons on mobile. Initial columns from Synthesis §5.</p>
+        </div>
+      </div>
+
+      <div class="settings-bar">
+        <p class="settings-title">Team Owners (editable — updates all dropdowns &amp; timeline)</p>
+        <div id="owners-settings" class="owners-grid"></div>
+      </div>
+
+      <div class="board-columns">
+        <div class="board-col" data-col="must">
+          <div class="col-header">
+            <div class="col-title-wrap">
+              <span class="col-dot must"></span>
+              <h3 class="col-title">Must</h3>
+            </div>
+            <span class="col-count" id="count-must">0</span>
+          </div>
+          <div class="col-cards" id="col-must"></div>
+        </div>
+
+        <div class="board-col" data-col="should">
+          <div class="col-header">
+            <div class="col-title-wrap">
+              <span class="col-dot should"></span>
+              <h3 class="col-title">Should</h3>
+            </div>
+            <span class="col-count" id="count-should">0</span>
+          </div>
+          <div class="col-cards" id="col-should"></div>
+        </div>
+
+        <div class="board-col" data-col="cut">
+          <div class="col-header">
+            <div class="col-title-wrap">
+              <span class="col-dot cut"></span>
+              <h3 class="col-title">Cut</h3>
+            </div>
+            <span class="col-count" id="count-cut">0</span>
+          </div>
+          <div class="col-cards" id="col-cut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TIMELINE -->
+    <section id="tab-timeline" class="tab-panel hidden" role="tabpanel">
+      <div class="section-intro">
+        <div>
+          <h2 class="section-title">Execution Waves &amp; Demo Run of Show</h2>
+          <p class="section-desc">Waves live-update from the Scope Board. Demo run of show &amp; traps below come from <code>docs/DEMO.md</code>.</p>
+        </div>
+      </div>
+      <div id="waves-list" class="waves-list"></div>
+
+      <div class="panel-box">
+        <h3>Demo Run of Show — "Lindenweg 7" (2 min live, no slides)</h3>
+        <p class="panel-sub">1968 house, PV + battery + heat pump. Bundled demo photos + <code>MOCK_GEMINI=1</code> cache + recorded video fallback.</p>
+        <div class="table-scroll">
+          <table id="demo-run-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>iPhone (QuickTime)</th>
+                <th>Laptop Backoffice</th>
+                <th>Spoken Cue</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Lindenweg 7 Built-in Traps &amp; 5 Eval Visits</h3>
+        <div class="table-scroll">
+          <table id="demo-traps-table">
+            <thead>
+              <tr>
+                <th>Trap</th>
+                <th>Source</th>
+                <th>Expected Reaction</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: RISKS -->
+    <section id="tab-risks" class="tab-panel hidden" role="tabpanel">
+      <div class="section-intro">
+        <div>
+          <h2 class="section-title">Top 10 Risks &amp; Mitigations</h2>
+          <p class="section-desc">Highest-impact technical &amp; demo pitfalls from <code>09-stolpersteine-sidetracks.md</code>. Check off as mitigated.</p>
+        </div>
+      </div>
+      <div id="risks-list" class="risk-list"></div>
+
+      <div class="panel-box">
+        <h3>Side Challenge Strategy (Effort vs. Jury Value)</h3>
+        <p class="panel-sub">Embedded from <code>09-stolpersteine-sidetracks.md</code> Part B.</p>
+        <div class="table-scroll">
+          <table id="side-challenges-table">
+            <thead>
+              <tr>
+                <th>Challenge</th>
+                <th>Jury Sees / Requirement</th>
+                <th>Effort</th>
+                <th>Recommendation</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "siteVisitCopilot_decisionBoard_v2";
+
+      const DEFAULT_OWNERS = [
+        "@YockerFX",
+        "@Matteomio16",
+        "@r00tnomade",
+        "@8dorik",
+        "AI agent (agy)"
+      ];
+
+      const WAVES = [
+        { id: "W1 Sat 15-18", label: "W1 Sat 15-18", hint: "Skeleton, contracts, security & hardware smoke tests" },
+        { id: "W2 Sat 18-23", label: "W2 Sat 18-23", hint: "Parallel agents: triage, voice facts, backoffice & mobile" },
+        { id: "W3 night", label: "W3 night", hint: "Schema fill, cross-check, evals + ClickHouse & Gradium" },
+        { id: "W4 Sun 06-11", label: "W4 Sun 06-11", hint: "E2E integration, polish, model docs & rehearsal" },
+        { id: "Freeze", label: "Freeze", hint: "Sun 12:30+ code freeze, Aikido final scan, demo video & submit" }
+      ];
+
+      const DECISIONS_DATA = [
+        {
+          id: "q1",
+          num: "Q1",
+          question: "Where is the Reonic challenge bundle (schema.json, images/, transcripts/) to place in data/reonic/ and lock item IDs?",
+          options: [
+            { id: "o1", label: "Download from Reonic challenge portal into data/reonic/ now", recommended: true },
+            { id: "o2", label: "Get bundle directly from Reonic booth / mentors", recommended: false },
+            { id: "o3", label: "Stub mock schema.json from KB specs until bundle arrives", recommended: false }
+          ]
+        },
+        {
+          id: "q2",
+          num: "Q2",
+          question: "Which mobile client do we build for #6: SwiftUI (CLAUDE.md), Expo Go (02-mobile-stack.md), or AI Vision Duo PWA (RESEARCH_HANDOFF.md)?",
+          options: [
+            { id: "o1", label: "AI Vision Duo PWA (zero Xcode/signing risk, instant iPhone Safari)", recommended: true },
+            { id: "o2", label: "Expo Go SDK 58 (native camera/audio, USB/hotspot fallback)", recommended: false },
+            { id: "o3", label: "SwiftUI native iOS app (only if already compiling on device)", recommended: false }
+          ]
+        },
+        {
+          id: "q3",
+          num: "Q3",
+          question: "What did Reonic mentors answer on schema.json conditional syntax, DE vs. EN transcripts, and blank-vs-prefill policy?",
+          options: [
+            { id: "o1", label: "Confirm with Reonic mentors now & lock rules in #4/#5", recommended: true },
+            { id: "o2", label: "Assume DE+EN transcripts & strict abstention (blank if uncertain)", recommended: false },
+            { id: "o3", label: "Prefill low-confidence answers with needs_human flag", recommended: false }
+          ]
+        },
+        {
+          id: "q4",
+          num: "Q4",
+          question: "Are live API keys/credits in .env ready for ClickHouse Cloud, Gradium EU, Aikido (app.aikido.dev), and (if used) Vonage?",
+          options: [
+            { id: "o1", label: "Core keys ready in .env (Gemini, ClickHouse, Gradium, Aikido)", recommended: true },
+            { id: "o2", label: "Partial keys — run missing services with MOCK_<SERVICE>=1", recommended: false },
+            { id: "o3", label: "Still need accounts/credits redeemed in Hour 1", recommended: false }
+          ]
+        },
+        {
+          id: "q5",
+          num: "Q5",
+          question: "Do we integrate @Matteomio16's live-copilot/ (AI Vision Duo) or build #2-#7 from scratch against docs/API.md?",
+          options: [
+            { id: "o1", label: "Integrate live-copilot/ & adapt backend contract to docs/API.md", recommended: true },
+            { id: "o2", label: "Build #2-#7 from scratch cleanly against docs/API.md", recommended: false },
+            { id: "o3", label: "Reuse live-copilot/ UI only, build FastAPI pipeline fresh", recommended: false }
+          ]
+        },
+        {
+          id: "q6",
+          num: "Q6",
+          question: "Which Gemini model IDs should app/config.py lock (gemini-4-neon/3.8-flash vs. gemini-decision-1/4-hydrogen/4-carbon)?",
+          options: [
+            { id: "o1", label: "Verify via scripts/gemini_check.py & lock decision-1 / 4-hydrogen / 4-carbon", recommended: true },
+            { id: "o2", label: "Lock gemini-4-neon + gemini-3.8-flash", recommended: false },
+            { id: "o3", label: "4-hydrogen primary + 3.8-flash fallback on 503", recommended: false }
+          ]
+        },
+        {
+          id: "q7",
+          num: "Q7",
+          question: "Do #13-#17 stay in parking, or do we promote #15 (Homeowner SMS photo link) if time allows after core freeze?",
+          options: [
+            { id: "o1", label: "Keep #13-#17 in parking; promote only if Core + Should green before freeze", recommended: true },
+            { id: "o2", label: "Promote #15 (Homeowner SMS photo link) to Should", recommended: false },
+            { id: "o3", label: "Promote #13 (Tavily flag sources) post-core", recommended: false },
+            { id: "o4", label: "Hard cut all parking issues (#13-#17)", recommended: false }
+          ]
+        },
+        {
+          id: "q8",
+          num: "Q8",
+          question: "Which physical phone/hotspot setup will run on stage Sunday, and who owns the fallback video + submission pitch deck?",
+          options: [
+            { id: "o1", label: "iPhone + QuickTime mirror + private phone hotspot + named video/deck owner", recommended: true },
+            { id: "o2", label: "iPhone via USB Reverse Internet Sharing to Mac", recommended: false },
+            { id: "o3", label: "Play pre-recorded iPhone clip + live backoffice on stage", recommended: false }
+          ]
+        }
+      ];
+
+      const CONFLICTS_DATA = [
+        {
+          id: "c1",
+          topic: "Mobile stack",
+          kb: "Mobile pre-departure check (06 Pitch/UX Concept.md); framework unspecified.",
+          ours: "3-way split: SwiftUI (CLAUDE.md, DECISIONS.md), Expo Go SDK 58 (02-mobile-stack.md), AI Vision Duo PWA (RESEARCH_HANDOFF.md §7.3).",
+          rec: "Pick 1 client in hour 1: AI Vision Duo PWA or Expo Go (zero Xcode/signing risk); drop SwiftUI unless already compiling."
+        },
+        {
+          id: "c2",
+          topic: "Backoffice UI",
+          kb: "Simple React/Next or Streamlit (04 Architecture/Tech Stack & Partners.md).",
+          ours: "React + Vite + TS + shadcn/ui (DECISIONS.md, 07-backoffice-ux.md); RESEARCH_HANDOFF.md §4.3 adds @xyflow/react, react-konva, wavesurfer.js.",
+          rec: "Ship Vite + React + shadcn/ui (/visits, /visits/:id) first; defer Spatial Twin / DIN ruler / waveform to post-core."
+        },
+        {
+          id: "c3",
+          topic: "Pipeline & state",
+          kb: "Shared domain-keyed Fact Layer + Source Priority Rules + needs human (04 Architecture/Fact Layer.md, Status Logic.md).",
+          ours: "item_ids-tagged facts + segment fill (docs/API.md, #2-#4); RESEARCH_HANDOFF.md adds 6-pass compiler, 4-way NLI, EVPI.",
+          rec: "Keep docs/API.md (fact_id grounding) for parallel agents; implement KB's Source Priority Rules & needs_human in #5."
+        },
+        {
+          id: "c4",
+          topic: "Quality & models",
+          kb: "CV blur/glare/dark + LLM check; Flash + stronger reconcile (Pipeline Overview.md, Tech Stack & Partners.md).",
+          ours: "DECISIONS.md bans OpenCV; app/config.py uses gemini-4-neon + 3.8-flash; 05-gemini.md uses decision-1/hydrogen/carbon; RESEARCH_HANDOFF.md uses NumPy VideoGate.",
+          rec: "Verify live IDs via scripts/gemini_check.py, lock app/config.py once, use pure-NumPy blur gate (0 OpenCV) only if needed."
+        },
+        {
+          id: "c5",
+          topic: "ClickHouse & data",
+          kb: "ClickHouse optional; SQLite/JSON fine (Tech Stack & Partners.md).",
+          ours: "DECISIONS.md bans SQLite; CLAUDE.md/DEMO.md require ClickHouse visit_events + eval_runs; RESEARCH_HANDOFF.md §6.2 adds 5-loop Zensus/TABULA/HNSW.",
+          rec: "JSON on disk (#1) + ClickHouse visit_events & eval_runs (#9); cut Zensus/TABULA/HNSW loops for 20h scope."
+        },
+        {
+          id: "c6",
+          topic: "Demo format",
+          kb: "5-min demo, Visit B (1972) + C + 2nd template (Demo Script.md); pitch deck required (CONTEXT.md).",
+          ours: "2-min live demo, no slides, single 'Lindenweg 7' (1968, 6 traps) + 5-visit eval bar (DEMO.md, CLAUDE.md).",
+          rec: "Run DEMO.md 2-min Lindenweg 7 flow live; still deliver a short pitch deck + backup video per Timeline & Submission.md."
+        },
+        {
+          id: "c7",
+          topic: "Side challenges & security",
+          kb: "Voice, photo quality, Vonage, any-checklist are stretch; Tavily optional (Challenge Brief.md).",
+          ours: "Core: Gemini, ClickHouse, Aikido, Gradium (DEMO.md); 09-stolpersteine cuts Vonage; RESEARCH_HANDOFF.md adds aikido_zen RASP, EgoBlur/Presidio, Vonage.",
+          rec: "Keep Gemini, ClickHouse, Aikido (scan/hygiene), Gradium (decoupled) core; cut Vonage/Tavily/PII-blurring unless core finishes early."
+        },
+        {
+          id: "c8",
+          topic: "Pitch & ROI claims",
+          kb: "'Reliable data layer under Reonic agents'; unknown visit duration/revisit rate (Reonic Company.md, Business Impact.md).",
+          ours: "White-space pitch + REST v3 export (08-reonic.md); modeled 4.0h -> 1.75h ROI + Destatis/BWP baselines (RESEARCH_HANDOFF.md §1.3).",
+          rec: "Pitch Consultation Checklist data layer + REST v3 export button; clearly label modeled vs. cited industry numbers."
+        }
+      ];
+
+      const ISSUES_RAW = [
+        { n: 1, t: "P-00 Backend walking skeleton + API contract", l: ["plan", "status:ready", "backend"], col: "must", wave: "W1 Sat 15-18" },
+        { n: 11, t: "P-10 Security hygiene + Aikido report", l: ["plan", "status:ready", "infra", "aikido"], col: "must", wave: "W1 Sat 15-18" },
+        { n: 2, t: "P-01 Pipeline: photo triage (Gemini vision + quality)", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W2 Sat 18-23" },
+        { n: 3, t: "P-02 Pipeline: facts from voice notes / transcript", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W2 Sat 18-23" },
+        { n: 8, t: "P-07 Backoffice: visit list + visit page (Shopify-order layout)", l: ["plan", "status:draft", "backoffice"], col: "must", wave: "W2 Sat 18-23" },
+        { n: 6, t: "P-05 iOS: project + guided capture for Uwe", l: ["plan", "status:draft", "ios"], col: "must", wave: "W2 Sat 18-23" },
+        { n: 4, t: "P-03 Pipeline: schema-driven fill + grounding check", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W3 night" },
+        { n: 5, t: "P-04 Pipeline: cross-check + flag rules", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W3 night" },
+        { n: 10, t: "P-09 Eval: synthetic test visits + eval.py", l: ["plan", "status:draft", "eval", "gemini"], col: "must", wave: "W3 night" },
+        { n: 12, t: "P-11 Release: README, model docs, public repo, demo video", l: ["plan", "status:draft", "infra", "gemini"], col: "must", wave: "Freeze" },
+        { n: 9, t: "P-08 ClickHouse: visit_events + eval_runs + live feed", l: ["plan", "status:draft", "backend", "clickhouse"], col: "should", wave: "W3 night" },
+        { n: 7, t: "P-06 Voice: push-to-talk notes + copilot answers (Gradium)", l: ["plan", "status:draft", "ios", "backend", "gradium"], col: "should", wave: "W3 night" },
+        { n: 13, t: "Tavily: sources on flags (asbestos, grid operator rules)", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" },
+        { n: 14, t: "Vonage: 2FA login for backoffice", l: ["parking"], col: "cut", wave: "Freeze" },
+        { n: 15, t: "Ask homeowner for missing photo via SMS", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" },
+        { n: 16, t: "Time-based photo/voice linking (EXIF, capture time)", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" },
+        { n: 17, t: "Homeowner sends photos before the visit (pre-visit mode)", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" }
+      ];
+
+      const DEMO_RUN_OF_SHOW = [
+        { time: "0:00", phone: "Home: today's visit 'Lindenweg 7', one big button", office: "—", cue: "\"This is Uwe, 60. One button.\"" },
+        { time: "0:10", phone: "Guided capture: 'Next: meter cabinet' with outline overlay, torch button; snap 2 photos (demo set)", office: "Visit appears live, photos drop into slots", cue: "\"The app knows the Reonic checklist and walks him through it.\"" },
+        { time: "0:30", phone: "Push-to-talk: 'Customer wants a heat pump, hot water from a small heater.' Copilot voice: 'Noted. Still missing: house connection box.'", office: "Transcript + facts appear in the timeline", cue: "\"Gradium for voice, Gemini for understanding.\"" },
+        { time: "0:50", phone: "—", office: "Pipeline bar: triage -> facts -> fill -> cross-check", cue: "\"Four separate steps. No answer without evidence.\"" },
+        { time: "1:05", phone: "—", office: "Visit page: checklist with evidence (click -> photo / quote), flags: asbestos, meter cabinet, hot-water conflict", cue: "\"Exactly what otherwise surfaces on installation day.\"" },
+        { time: "1:30", phone: "Uwe adds the missing house-connection-box photo", office: "Planner clicks 'photo is right' on the conflict; both update live, flags disappear", cue: "\"Correct or add: only the affected steps rerun.\"" },
+        { time: "1:50", phone: "—", office: "Eval bar (from ClickHouse): 5 test visits, field accuracy, flag recall, known failures", cue: "\"Our own test cases, including where it still fails.\"" }
+      ];
+
+      const DEMO_TRAPS = [
+        { trap: "Garage roof of corrugated fibre cement", source: "Photo", reaction: "HIGH flag: 'possible asbestos, check before mounting'" },
+        { trap: "Meter cabinet with wooden board + screw fuses", source: "Photo", reaction: "'Meter cabinet replacement needed?' = yes, HIGH flag" },
+        { trap: "Customer: 'hot water comes from a small heater', photo shows gas boiler with tank", source: "Photo vs. Voice", reaction: "Status: conflict; both pieces of evidence side by side" },
+        { trap: "No photo of the house connection box", source: "Missing", reaction: "App asks Uwe for it by voice; backoffice shows missing" },
+        { trap: "Blurry basement photo", source: "Photo", reaction: "Quality flag; app asks for a retake" },
+        { trap: "Customer: 'ideally before summer'", source: "Voice", reaction: "Timeline field filled; quote attached as evidence" }
+      ];
+
+      const RISKS_DATA = [
+        {
+          id: "r1",
+          title: "API key accidentally pushed to public repo (Gitleaks scans Git history)",
+          area: "Backend / Mobile / Aikido",
+          prob: "High",
+          impact: "DeepMind disqualification & immediate critical Aikido finding.",
+          mitigation: "Add .env* to .gitignore before first commit, install global Aikido Secrets pre-commit hook, keep .env.example strictly to placeholder strings (your_key_here)."
+        },
+        {
+          id: "r2",
+          title: "Gemini 503 UNAVAILABLE ('high demand') mid-demo",
+          area: "Gemini / Backend",
+          prob: "High",
+          impact: "Photo triage pipeline aborts live on stage (common on 3.8-flash / free tier).",
+          mitigation: "Exponential backoff with jitter (1s, 2s, 4s) + model fallback (gemini-4-hydrogen -> gemini-3.8-flash -> gemini-3.5-flash-lite) + MOCK_GEMINI=1 hash cache."
+        },
+        {
+          id: "r3",
+          title: "Aikido SAST/SCA findings from missing lockfiles & f-string SQL",
+          area: "Backend / Backoffice / Aikido",
+          prob: "High",
+          impact: "Loss of 'Most Secure Build' points from unlocked deps or SQL injection flags.",
+          mitigation: "Commit uv.lock + package-lock.json immediately, strictly parameterize ClickHouse queries ({id:String}), enable @aikidosec/mcp@latest for agents."
+        },
+        {
+          id: "r4",
+          title: "Mobile offline upload stalls on event Wi-Fi during 2-min live demo",
+          area: "Demo / Mobile",
+          prob: "High",
+          impact: "14 photos take 60+ seconds to upload, burning the entire live demo slot.",
+          mitigation: "Compress photos to max 1280px / quality 0.7, keep local demo-preload button for offline queue, and run backoffice demo against cached/preloaded photos."
+        },
+        {
+          id: "r5",
+          title: "Time loss from scope creep & running too many side tracks at once",
+          area: "Schedule (23h left)",
+          prob: "High",
+          impact: "Neither core product (Mobile + Backoffice) nor side challenges finish by Sun 14:00.",
+          mitigation: "Strict timeboxing: finish core first; decouple voice from upload path; keep Tavily/Vonage as isolated post-freeze extras only."
+        },
+        {
+          id: "r6",
+          title: "Unofficial audio packages break Expo Go (forces Xcode / custom Dev Build)",
+          area: "Mobile",
+          prob: "High",
+          impact: "App crashes or fails to launch in Expo Go (e.g. react-native-audio-api).",
+          mitigation: "Either pick AI Vision Duo PWA, or restrict Expo Go to SDK-58 built-ins only (expo-audio useAudioStream, expo-camera, expo-sqlite) and smoke-test in Hour 1."
+        },
+        {
+          id: "r7",
+          title: "Expo Go --tunnel (ngrok) blocked by event Wi-Fi",
+          area: "Mobile",
+          prob: "High",
+          impact: "Phone hangs on loading screen ('Failed to download remote update').",
+          mitigation: "Test Plan B immediately: USB cable to Mac + Reverse Internet Sharing (192.168.2.1) or dedicated phone hotspot for laptop + demo iPhone."
+        },
+        {
+          id: "r8",
+          title: "Expo useAudioStream outputs 48 kHz instead of 16 kHz",
+          area: "Mobile / Gradium",
+          prob: "High",
+          impact: "iOS/Android hardware ignores target rate; Gradium STT hears chipmunk audio or errors.",
+          mitigation: "Read buffer.sampleRate on first audio frame, send in WS handshake to backend, and pass explicit input_format=f'pcm_{sr}' (e.g. pcm_48000) to Gradium."
+        },
+        {
+          id: "r9",
+          title: "Gradium audio format & chunk-size mismatch (24 kHz STT / 48 kHz TTS defaults)",
+          area: "Backend / Gradium",
+          prob: "High",
+          impact: "Garbled TTS playback on phone or chopped transcription.",
+          mitigation: "Request TTS with output_format='pcm_16000' (or 'wav'), stream STT in 80 ms frames, call send_flush() at turn end, and mute mic during TTS playback."
+        },
+        {
+          id: "r10",
+          title: "ClickHouse Cloud TLS/Port mismatch (9440 vs 8443) or IP access block",
+          area: "ClickHouse / Backend",
+          prob: "Medium",
+          impact: "SSL_ERROR_SYSCALL or connection reset breaks live eval bar & event stream.",
+          mitigation: "Set IP Access List to 'Allow from anywhere' in Cloud Console; always configure clickhouse-connect with HTTP port 8443 + secure=True (9440 is Native only)."
+        }
+      ];
+
+      const SIDE_CHALLENGES = [
+        { name: "Google DeepMind — Best use of Gemini", jury: "Gemini 4 (Neon/Carbon/Hydrogen), Decision 1, multimodality in live core path; public repo, model docs, zero leaked keys.", effort: "~0.5-1h on core", rec: "Core (Mandatory)" },
+        { name: "Aikido — Most Secure Build", jury: "Screenshot of final Aikido security report; fewest findings wins.", effort: "~1-1.5h spread", rec: "Core (High ROI)" },
+        { name: "ClickHouse — Best Build on ClickHouse", jury: "Meaningful real-time/analytics use: append-only visit_events, eval_runs, mv_visit_flag_stats powering live UI.", effort: "~1.5-2h", rec: "Core / Should" },
+        { name: "Gradium — Best use of voice", jury: "Real-time voice agent: Uwe speaks DE notes, app answers missing slots ('Ronja', keywords, send_flush).", effort: "~2.5-3.5h", rec: "Should (Decoupled)" },
+        { name: "Tavily — Best use of Tavily", jury: "Async live rule check (KfW 458 / TRGS 519) with source links logged as source_type='tavily'.", effort: "~1-1.5h", rec: "Cut (Only if time)" },
+        { name: "Vonage — Lock It Down with 2FA", jury: "Trigger -> OTP via Vonage Verify v2 -> verification. Trial whitelist & UX conflict for Uwe.", effort: "~1.5-2.5h", rec: "Cut (Skip)" }
+      ];
+
+      function createDefaultState() {
+        const decisions = {};
+        for (const d of DECISIONS_DATA) {
+          decisions[d.id] = {
+            optionId: "",
+            decided: false,
+            ownerIdx: "",
+            notes: ""
+          };
+        }
+
+        const conflicts = {};
+        for (const c of CONFLICTS_DATA) {
+          conflicts[c.id] = {
+            pick: "",
+            notes: ""
+          };
+        }
+
+        const issues = {};
+        for (const iss of ISSUES_RAW) {
+          issues[iss.n] = {
+            col: iss.col,
+            ownerIdx: "",
+            wave: iss.wave
+          };
+        }
+
+        const risks = {};
+        for (const r of RISKS_DATA) {
+          risks[r.id] = false;
+        }
+
+        return {
+          activeTab: "decisions",
+          owners: DEFAULT_OWNERS.slice(),
+          decisions,
+          conflicts,
+          issues,
+          risks
+        };
+      }
+
+      function loadState() {
+        const fallback = createDefaultState();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object") return fallback;
+
+          const state = createDefaultState();
+          if (typeof parsed.activeTab === "string") state.activeTab = parsed.activeTab;
+          if (Array.isArray(parsed.owners) && parsed.owners.length === 5) {
+            state.owners = parsed.owners.map((v, i) => (typeof v === "string" && v.trim() ? v.trim() : DEFAULT_OWNERS[i]));
+          }
+          if (parsed.decisions) {
+            for (const d of DECISIONS_DATA) {
+              if (parsed.decisions[d.id]) {
+                state.decisions[d.id] = {
+                  optionId: String(parsed.decisions[d.id].optionId || ""),
+                  decided: Boolean(parsed.decisions[d.id].decided),
+                  ownerIdx: String(parsed.decisions[d.id].ownerIdx ?? ""),
+                  notes: String(parsed.decisions[d.id].notes || "")
+                };
+              }
+            }
+          }
+          if (parsed.conflicts) {
+            for (const c of CONFLICTS_DATA) {
+              if (parsed.conflicts[c.id]) {
+                state.conflicts[c.id] = {
+                  pick: String(parsed.conflicts[c.id].pick || ""),
+                  notes: String(parsed.conflicts[c.id].notes || "")
+                };
+              }
+            }
+          }
+          if (parsed.issues) {
+            for (const iss of ISSUES_RAW) {
+              if (parsed.issues[iss.n]) {
+                const col = parsed.issues[iss.n].col;
+                const wave = parsed.issues[iss.n].wave;
+                state.issues[iss.n] = {
+                  col: ["must", "should", "cut"].includes(col) ? col : iss.col,
+                  ownerIdx: String(parsed.issues[iss.n].ownerIdx ?? ""),
+                  wave: WAVES.some((w) => w.id === wave) ? wave : iss.wave
+                };
+              }
+            }
+          }
+          if (parsed.risks) {
+            for (const r of RISKS_DATA) {
+              state.risks[r.id] = Boolean(parsed.risks[r.id]);
+            }
+          }
+          return state;
+        } catch (err) {
+          return fallback;
+        }
+      }
+
+      let state = loadState();
+      let draggedIssueNum = null;
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          // Ignore storage quota errors in restricted browsing contexts
+        }
+      }
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function ownerName(ownerIdx) {
+        if (ownerIdx === "" || ownerIdx === null || ownerIdx === undefined) return "Unassigned";
+        const idx = Number(ownerIdx);
+        return Number.isInteger(idx) && state.owners[idx] ? state.owners[idx] : "Unassigned";
+      }
+
+      function buildOwnerOptions(selectedIdx) {
+        let html = `<option value="">-- Owner --</option>`;
+        state.owners.forEach((name, idx) => {
+          const sel = String(idx) === String(selectedIdx) ? " selected" : "";
+          html += `<option value="${idx}"${sel}>${esc(name)}</option>`;
+        });
+        return html;
+      }
+
+      function buildWaveOptions(selectedWave) {
+        return WAVES.map((w) => {
+          const sel = w.id === selectedWave ? " selected" : "";
+          return `<option value="${esc(w.id)}"${sel}>${esc(w.label)}</option>`;
+        }).join("");
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          el.classList.remove("show");
+        }, 2400);
+      }
+
+      function updateCounters() {
+        const decidedCount = DECISIONS_DATA.filter((d) => state.decisions[d.id].decided).length;
+        const totalDecisions = DECISIONS_DATA.length;
+
+        const mustIssues = ISSUES_RAW.filter((i) => state.issues[i.n].col === "must");
+        const mustWithOwner = mustIssues.filter((i) => state.issues[i.n].ownerIdx !== "").length;
+
+        const conflictsPicked = CONFLICTS_DATA.filter((c) => state.conflicts[c.id].pick !== "").length;
+        const risksMitigated = RISKS_DATA.filter((r) => state.risks[r.id]).length;
+
+        const decPill = document.getElementById("counter-decisions");
+        decPill.textContent = `Decisions: ${decidedCount}/${totalDecisions}`;
+        decPill.classList.toggle("complete", decidedCount === totalDecisions);
+
+        const mustPill = document.getElementById("counter-must-owners");
+        mustPill.textContent = `Must w/ owner: ${mustWithOwner}/${mustIssues.length}`;
+        mustPill.classList.toggle("complete", mustIssues.length > 0 && mustWithOwner === mustIssues.length);
+
+        document.getElementById("badge-decisions").textContent = `${decidedCount}/${totalDecisions}`;
+        document.getElementById("badge-conflicts").textContent = `${conflictsPicked}/${CONFLICTS_DATA.length}`;
+        document.getElementById("badge-risks").textContent = `${risksMitigated}/${RISKS_DATA.length}`;
+      }
+
+      function renderDecisions() {
+        const grid = document.getElementById("decisions-grid");
+        grid.innerHTML = DECISIONS_DATA.map((d) => {
+          const st = state.decisions[d.id];
+          const optionsHtml = d.options.map((opt) => {
+            const selected = st.optionId === opt.id ? " selected" : "";
+            const rec = opt.recommended ? `<span class="rec-badge">Recommended</span>` : "";
+            return `
+              <button type="button" class="option-btn${selected}" data-action="pick-decision-opt" data-qid="${d.id}" data-oid="${opt.id}">
+                <span>${esc(opt.label)}</span>
+                ${rec}
+              </button>
+            `;
+          }).join("");
+
+          return `
+            <article class="card${st.decided ? " is-decided" : ""}">
+              <div class="card-header">
+                <div>
+                  <span class="card-kicker">${esc(d.num)}</span>
+                  <h3 class="card-question">${esc(d.question)}</h3>
+                </div>
+                <button type="button" class="toggle-decided${st.decided ? " active" : ""}" data-action="toggle-decided" data-qid="${d.id}" aria-pressed="${st.decided}">
+                  <span>${st.decided ? "✓ Decided" : "Mark Decided"}</span>
+                </button>
+              </div>
+              <div class="options-list">${optionsHtml}</div>
+              <div class="field-row">
+                <div>
+                  <label class="field-label" for="dec-owner-${d.id}">Owner</label>
+                  <select id="dec-owner-${d.id}" class="select-input" data-action="dec-owner" data-qid="${d.id}">
+                    ${buildOwnerOptions(st.ownerIdx)}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="dec-notes-${d.id}">Notes</label>
+                  <textarea id="dec-notes-${d.id}" class="textarea-input" rows="1" placeholder="Rationale, links, or follow-up..." data-action="dec-notes" data-qid="${d.id}">${esc(st.notes)}</textarea>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      function renderConflicts() {
+        const list = document.getElementById("conflicts-list");
+        const choices = ["Team KB", "Our docs", "Hybrid"];
+        list.innerHTML = CONFLICTS_DATA.map((c, idx) => {
+          const st = state.conflicts[c.id];
+          const btns = choices.map((ch) => {
+            const active = st.pick === ch ? " active" : "";
+            return `<button type="button" class="seg-btn${active}" data-action="pick-conflict" data-cid="${c.id}" data-pick="${esc(ch)}">${esc(ch)}</button>`;
+          }).join("");
+
+          return `
+            <article class="conflict-card">
+              <div class="conflict-top">
+                <h3 class="conflict-topic">${idx + 1}. ${esc(c.topic)}</h3>
+                <div class="segmented" role="group" aria-label="Resolution for ${esc(c.topic)}">${btns}</div>
+              </div>
+              <div class="conflict-cols">
+                <div class="conflict-box">
+                  <span class="conflict-box-label">Team KB says</span>
+                  ${esc(c.kb)}
+                </div>
+                <div class="conflict-box">
+                  <span class="conflict-box-label">Our docs say</span>
+                  ${esc(c.ours)}
+                </div>
+                <div class="conflict-box rec">
+                  <span class="conflict-box-label">Synthesis Recommendation</span>
+                  ${esc(c.rec)}
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="conf-notes-${c.id}">Decision notes</label>
+                <input id="conf-notes-${c.id}" type="text" class="text-input" placeholder="Clarify exact compromise or rule..." value="${esc(st.notes)}" data-action="conf-notes" data-cid="${c.id}" />
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      function renderOwnerSettings() {
+        const wrap = document.getElementById("owners-settings");
+        wrap.innerHTML = state.owners.map((name, idx) => `
+          <div>
+            <label class="field-label" for="owner-slot-${idx}">Owner ${idx + 1}</label>
+            <input id="owner-slot-${idx}" type="text" class="text-input" value="${esc(name)}" data-action="edit-owner-slot" data-slot="${idx}" />
+          </div>
+        `).join("");
+      }
+
+      function renderScopeBoard() {
+        const cols = { must: [], should: [], cut: [] };
+        for (const iss of ISSUES_RAW) {
+          const st = state.issues[iss.n];
+          cols[st.col].push({ ...iss, st });
+        }
+
+        ["must", "should", "cut"].forEach((colKey) => {
+          document.getElementById(`count-${colKey}`).textContent = String(cols[colKey].length);
+          const container = document.getElementById(`col-${colKey}`);
+          container.innerHTML = cols[colKey].map((item) => {
+            const chipsHtml = item.l.map((lbl) => {
+              let cls = "chip";
+              if (lbl === "status:ready") cls += " status-ready";
+              if (lbl === "parking") cls += " parking";
+              return `<span class="${cls}">${esc(lbl)}</span>`;
+            }).join("");
+
+            const moveButtons = [
+              { id: "must", label: "Must" },
+              { id: "should", label: "Should" },
+              { id: "cut", label: "Cut" }
+            ].map((target) => {
+              const isCur = item.st.col === target.id ? " current" : "";
+              return `<button type="button" class="move-btn${isCur}" data-action="move-issue" data-num="${item.n}" data-col="${target.id}">${target.label}</button>`;
+            }).join("");
+
+            return `
+              <div class="issue-card" draggable="true" data-issue-num="${item.n}">
+                <div class="issue-top">
+                  <span class="issue-num">#${item.n}</span>
+                  <p class="issue-title">${esc(item.t)}</p>
+                </div>
+                <div class="chips">${chipsHtml}</div>
+                <div class="issue-controls">
+                  <select class="select-input" aria-label="Owner for issue #${item.n}" data-action="issue-owner" data-num="${item.n}">
+                    ${buildOwnerOptions(item.st.ownerIdx)}
+                  </select>
+                  <select class="select-input" aria-label="Wave for issue #${item.n}" data-action="issue-wave" data-num="${item.n}">
+                    ${buildWaveOptions(item.st.wave)}
+                  </select>
+                </div>
+                <div class="move-bar">
+                  <span class="move-label">Move:</span>
+                  ${moveButtons}
+                </div>
+              </div>
+            `;
+          }).join("");
+        });
+      }
+
+      function renderTimeline() {
+        const list = document.getElementById("waves-list");
+        const colOrder = { must: 0, should: 1, cut: 2 };
+
+        list.innerHTML = WAVES.map((w) => {
+          const assigned = ISSUES_RAW
+            .filter((i) => state.issues[i.n].wave === w.id)
+            .sort((a, b) => colOrder[state.issues[a.n].col] - colOrder[state.issues[b.n].col] || a.n - b.n);
+
+          const mustCount = assigned.filter((i) => state.issues[i.n].col === "must").length;
+          const cardsHtml = assigned.length
+            ? assigned.map((i) => {
+                const st = state.issues[i.n];
+                return `
+                  <div class="wave-item">
+                    <div class="wave-item-top">
+                      <span class="issue-num">#${i.n}</span>
+                      <span class="col-pill ${st.col}">${st.col}</span>
+                    </div>
+                    <strong style="font-size:14px;line-height:1.35;">${esc(i.t)}</strong>
+                    <div style="font-size:12px;color:var(--text-secondary);">
+                      Owner: <strong>${esc(ownerName(st.ownerIdx))}</strong>
+                    </div>
+                  </div>
+                `;
+              }).join("")
+            : `<p class="wave-empty">No issues assigned to this wave.</p>`;
+
+          return `
+            <div class="wave-row">
+              <div class="wave-header">
+                <div>
+                  <h3 class="wave-title">${esc(w.label)}</h3>
+                  <div class="wave-sub">${esc(w.hint)}</div>
+                </div>
+                <span class="col-count">${assigned.length} issues (${mustCount} Must)</span>
+              </div>
+              <div class="wave-cards">${cardsHtml}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function renderDemoTables() {
+        const runBody = document.querySelector("#demo-run-table tbody");
+        runBody.innerHTML = DEMO_RUN_OF_SHOW.map((r) => `
+          <tr>
+            <td><code>${esc(r.time)}</code></td>
+            <td>${esc(r.phone)}</td>
+            <td>${esc(r.office)}</td>
+            <td>${esc(r.cue)}</td>
+          </tr>
+        `).join("");
+
+        const trapBody = document.querySelector("#demo-traps-table tbody");
+        trapBody.innerHTML = DEMO_TRAPS.map((t) => `
+          <tr>
+            <td><strong>${esc(t.trap)}</strong></td>
+            <td>${esc(t.source)}</td>
+            <td>${esc(t.reaction)}</td>
+          </tr>
+        `).join("");
+      }
+
+      function renderRisks() {
+        const list = document.getElementById("risks-list");
+        list.innerHTML = RISKS_DATA.map((r, idx) => {
+          const checked = Boolean(state.risks[r.id]);
+          const probCls = r.prob === "High" ? "prob-high" : "prob-med";
+          return `
+            <article class="risk-card${checked ? " mitigated" : ""}">
+              <label class="risk-check-label" aria-label="Mark risk ${idx + 1} mitigated">
+                <input type="checkbox" class="risk-check" data-action="toggle-risk" data-rid="${r.id}"${checked ? " checked" : ""} />
+              </label>
+              <div class="risk-body">
+                <div class="risk-meta">
+                  <span class="issue-num">R${idx + 1}</span>
+                  <span class="prob-badge ${probCls}">${esc(r.prob)}</span>
+                  <span class="chip">${esc(r.area)}</span>
+                </div>
+                <h3 class="risk-title">${esc(r.title)}</h3>
+                <p class="risk-detail"><strong>Impact:</strong> ${esc(r.impact)}<br /><strong>Mitigation:</strong> ${esc(r.mitigation)}</p>
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        const sideBody = document.querySelector("#side-challenges-table tbody");
+        sideBody.innerHTML = SIDE_CHALLENGES.map((s) => `
+          <tr>
+            <td><strong>${esc(s.name)}</strong></td>
+            <td>${esc(s.jury)}</td>
+            <td>${esc(s.effort)}</td>
+            <td><span class="chip">${esc(s.rec)}</span></td>
+          </tr>
+        `).join("");
+      }
+
+      function setActiveTab(tabId) {
+        const validTabs = ["decisions", "conflicts", "scope", "timeline", "risks"];
+        if (!validTabs.includes(tabId)) tabId = "decisions";
+        state.activeTab = tabId;
+        saveState();
+
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          const active = btn.dataset.tab === tabId;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("hidden", panel.id !== `tab-${tabId}`);
+        });
+
+        if (tabId === "timeline") {
+          renderTimeline();
+        }
+      }
+
+      function refreshOwnerDropdowns() {
+        document.querySelectorAll("select[data-action='dec-owner']").forEach((sel) => {
+          const qid = sel.dataset.qid;
+          sel.innerHTML = buildOwnerOptions(state.decisions[qid].ownerIdx);
+        });
+        document.querySelectorAll("select[data-action='issue-owner']").forEach((sel) => {
+          const num = Number(sel.dataset.num);
+          sel.innerHTML = buildOwnerOptions(state.issues[num].ownerIdx);
+        });
+        if (state.activeTab === "timeline") {
+          renderTimeline();
+        }
+      }
+
+      function generateMarkdown() {
+        const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+        const decidedCount = DECISIONS_DATA.filter((d) => state.decisions[d.id].decided).length;
+        const mustIssues = ISSUES_RAW.filter((i) => state.issues[i.n].col === "must");
+        const mustOwned = mustIssues.filter((i) => state.issues[i.n].ownerIdx !== "").length;
+        const risksMit = RISKS_DATA.filter((r) => state.risks[r.id]).length;
+
+        const lines = [];
+        lines.push(`# Site Visit Copilot — Decision Board Export`);
+        lines.push(`Exported: ${now} | Decisions: ${decidedCount}/${DECISIONS_DATA.length} | Must w/ owner: ${mustOwned}/${mustIssues.length} | Risks mitigated: ${risksMit}/${RISKS_DATA.length}`);
+        lines.push(`Team Owners: ${state.owners.join(", ")}`);
+        lines.push("");
+
+        lines.push("## 1. Decisions");
+        for (const d of DECISIONS_DATA) {
+          const st = state.decisions[d.id];
+          const chosen = d.options.find((o) => o.id === st.optionId);
+          const status = st.decided ? "DECIDED" : "OPEN";
+          lines.push(`- **${d.num} [${status}]** ${d.question}`);
+          lines.push(`  - Pick: ${chosen ? chosen.label : "_None selected_"}`);
+          lines.push(`  - Owner: ${ownerName(st.ownerIdx)}`);
+          if (st.notes.trim()) lines.push(`  - Notes: ${st.notes.trim()}`);
+        }
+        lines.push("");
+
+        lines.push("## 2. Conflicts (Team KB vs. Our Docs)");
+        for (const c of CONFLICTS_DATA) {
+          const st = state.conflicts[c.id];
+          lines.push(`- **${c.topic}**: ${st.pick || "_Unresolved_"}`);
+          if (st.notes.trim()) lines.push(`  - Notes: ${st.notes.trim()}`);
+        }
+        lines.push("");
+
+        lines.push("## 3. Scope Board");
+        for (const colKey of ["must", "should", "cut"]) {
+          const label = colKey.charAt(0).toUpperCase() + colKey.slice(1);
+          const items = ISSUES_RAW.filter((i) => state.issues[i.n].col === colKey);
+          lines.push(`### ${label} (${items.length})`);
+          for (const i of items) {
+            const st = state.issues[i.n];
+            lines.push(`- #${i.n} ${i.t} — Owner: ${ownerName(st.ownerIdx)} | Wave: ${st.wave}`);
+          }
+          lines.push("");
+        }
+
+        lines.push("## 4. Timeline by Wave");
+        for (const w of WAVES) {
+          const items = ISSUES_RAW.filter((i) => state.issues[i.n].wave === w.id);
+          lines.push(`### ${w.label} (${items.length})`);
+          if (!items.length) {
+            lines.push(`- _None_`);
+          } else {
+            for (const i of items) {
+              const st = state.issues[i.n];
+              lines.push(`- [${st.col.toUpperCase()}] #${i.n} ${i.t} — ${ownerName(st.ownerIdx)}`);
+            }
+          }
+          lines.push("");
+        }
+
+        lines.push("## 5. Top 10 Risks");
+        RISKS_DATA.forEach((r, idx) => {
+          const box = state.risks[r.id] ? "x" : " ";
+          lines.push(`- [${box}] **R${idx + 1} (${r.prob}, ${r.area})**: ${r.title}`);
+          lines.push(`  - Mitigation: ${r.mitigation}`);
+        });
+
+        return lines.join("\n");
+      }
+
+      async function copyMarkdownToClipboard() {
+        const md = generateMarkdown();
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(md);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = md;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.left = "-9999px";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          showToast("Markdown copied to clipboard");
+        } catch (err) {
+          showToast("Clipboard blocked — use Download .md");
+        }
+      }
+
+      function downloadMarkdown() {
+        const md = generateMarkdown();
+        const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "decision-board-export.md";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Downloaded decision-board-export.md");
+      }
+
+      function setupEvents() {
+        // Tabs
+        document.querySelector(".tab-bar").addEventListener("click", (e) => {
+          const btn = e.target.closest(".tab-btn");
+          if (!btn) return;
+          setActiveTab(btn.dataset.tab);
+        });
+
+        // Header actions
+        document.getElementById("btn-export-copy").addEventListener("click", copyMarkdownToClipboard);
+        document.getElementById("btn-export-download").addEventListener("click", downloadMarkdown);
+        document.getElementById("btn-reset").addEventListener("click", () => {
+          if (!window.confirm("Reset all decisions, conflict picks, scope assignments, owners, and risk checkboxes?")) {
+            return;
+          }
+          const keepTab = state.activeTab;
+          state = createDefaultState();
+          state.activeTab = keepTab;
+          saveState();
+          renderAll();
+          showToast("Board reset to defaults");
+        });
+
+        // Click delegations
+        document.addEventListener("click", (e) => {
+          const el = e.target.closest("[data-action]");
+          if (!el) return;
+          const action = el.dataset.action;
+
+          if (action === "pick-decision-opt") {
+            const qid = el.dataset.qid;
+            const oid = el.dataset.oid;
+            state.decisions[qid].optionId = state.decisions[qid].optionId === oid ? "" : oid;
+            saveState();
+            renderDecisions();
+            updateCounters();
+          } else if (action === "toggle-decided") {
+            const qid = el.dataset.qid;
+            state.decisions[qid].decided = !state.decisions[qid].decided;
+            saveState();
+            renderDecisions();
+            updateCounters();
+          } else if (action === "pick-conflict") {
+            const cid = el.dataset.cid;
+            const pick = el.dataset.pick;
+            state.conflicts[cid].pick = state.conflicts[cid].pick === pick ? "" : pick;
+            saveState();
+            renderConflicts();
+            updateCounters();
+          } else if (action === "move-issue") {
+            const num = Number(el.dataset.num);
+            const col = el.dataset.col;
+            if (state.issues[num] && state.issues[num].col !== col) {
+              state.issues[num].col = col;
+              saveState();
+              renderScopeBoard();
+              updateCounters();
+            }
+          }
+        });
+
+        // Change / input delegations
+        document.addEventListener("change", (e) => {
+          const el = e.target.closest("[data-action]");
+          if (!el) return;
+          const action = el.dataset.action;
+
+          if (action === "dec-owner") {
+            state.decisions[el.dataset.qid].ownerIdx = el.value;
+            saveState();
+          } else if (action === "issue-owner") {
+            const num = Number(el.dataset.num);
+            state.issues[num].ownerIdx = el.value;
+            saveState();
+            updateCounters();
+            if (state.activeTab === "timeline") renderTimeline();
+          } else if (action === "issue-wave") {
+            const num = Number(el.dataset.num);
+            state.issues[num].wave = el.value;
+            saveState();
+            if (state.activeTab === "timeline") renderTimeline();
+          } else if (action === "toggle-risk") {
+            state.risks[el.dataset.rid] = el.checked;
+            saveState();
+            renderRisks();
+            updateCounters();
+          }
+        });
+
+        document.addEventListener("input", (e) => {
+          const el = e.target.closest("[data-action]");
+          if (!el) return;
+          const action = el.dataset.action;
+
+          if (action === "dec-notes") {
+            state.decisions[el.dataset.qid].notes = el.value;
+            saveState();
+          } else if (action === "conf-notes") {
+            state.conflicts[el.dataset.cid].notes = el.value;
+            saveState();
+          } else if (action === "edit-owner-slot") {
+            const slot = Number(el.dataset.slot);
+            state.owners[slot] = el.value.trim() || DEFAULT_OWNERS[slot];
+            saveState();
+            refreshOwnerDropdowns();
+          }
+        });
+
+        // Drag and Drop on Scope Board
+        document.addEventListener("dragstart", (e) => {
+          const card = e.target.closest(".issue-card");
+          if (!card) return;
+          draggedIssueNum = Number(card.dataset.issueNum);
+          card.classList.add("dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(draggedIssueNum));
+          }
+        });
+
+        document.addEventListener("dragend", (e) => {
+          const card = e.target.closest(".issue-card");
+          if (card) card.classList.remove("dragging");
+          document.querySelectorAll(".board-col").forEach((c) => c.classList.remove("drag-over"));
+          draggedIssueNum = null;
+        });
+
+        document.querySelectorAll(".board-col").forEach((colEl) => {
+          colEl.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+            colEl.classList.add("drag-over");
+          });
+
+          colEl.addEventListener("dragleave", (e) => {
+            if (!colEl.contains(e.relatedTarget)) {
+              colEl.classList.remove("drag-over");
+            }
+          });
+
+          colEl.addEventListener("drop", (e) => {
+            e.preventDefault();
+            colEl.classList.remove("drag-over");
+            const num = draggedIssueNum || Number(e.dataTransfer && e.dataTransfer.getData("text/plain"));
+            const targetCol = colEl.dataset.col;
+            if (num && state.issues[num] && ["must", "should", "cut"].includes(targetCol)) {
+              state.issues[num].col = targetCol;
+              saveState();
+              renderScopeBoard();
+              updateCounters();
+            }
+          });
+        });
+      }
+
+      function renderAll() {
+        renderDecisions();
+        renderConflicts();
+        renderOwnerSettings();
+        renderScopeBoard();
+        renderTimeline();
+        renderDemoTables();
+        renderRisks();
+        updateCounters();
+        setActiveTab(state.activeTab);
+      }
+
+      setupEvents();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

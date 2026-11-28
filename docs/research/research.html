@@ -1,0 +1,1308 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Site Visit Copilot — Research &amp; Entscheidungen</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --bg-elevated: #ffffff;
+      --bg-muted: #f1f5f9;
+      --fg: #0f172a;
+      --fg-muted: #475569;
+      --border: #cbd5e1;
+      --accent: #0f4c81;
+      --accent-fg: #ffffff;
+      --accent-soft: #e0f2fe;
+      --accent-soft-fg: #075985;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --danger: #b91c1c;
+      --danger-soft: #fee2e2;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      --radius: 10px;
+      --font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --bg-elevated: #111827;
+      --bg-muted: #1e293b;
+      --fg: #f1f5f9;
+      --fg-muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --accent-fg: #082f49;
+      --accent-soft: #0c4a6e;
+      --accent-soft-fg: #bae6fd;
+      --ok: #4ade80;
+      --ok-soft: #052e16;
+      --warn: #fbbf24;
+      --warn-soft: #451a03;
+      --danger: #f87171;
+      --danger-soft: #450a0a;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--bg-muted);
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-meta {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--bg-muted);
+      color: var(--fg-muted);
+      border: 1px solid var(--border);
+    }
+    .pill-ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+      border-color: transparent;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button, .btn {
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 8px 13px;
+      min-height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    button:hover { background: var(--bg-muted); }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button.ghost-danger:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .nav-tabs {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 16px 10px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .nav-tab {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--fg-muted);
+      background: transparent;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { background: var(--bg-muted); color: var(--fg); text-decoration: none; }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+    }
+
+    section > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    section > header h2 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .section-sub {
+      color: var(--fg-muted);
+      font-size: 0.88rem;
+      margin-top: 2px;
+    }
+
+    /* Decisions */
+    .decisions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .decision-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .decision-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .decision-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      margin: 0;
+    }
+    .decision-q {
+      font-size: 0.85rem;
+      color: var(--fg-muted);
+      margin: 2px 0 0;
+    }
+    .options-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .opt-btn {
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 10px;
+      min-height: 36px;
+      border-radius: 7px;
+      background: var(--bg-muted);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      text-align: left;
+    }
+    .opt-btn.selected {
+      background: var(--accent-soft);
+      color: var(--accent-soft-fg);
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .note-input {
+      width: 100%;
+      min-height: 56px;
+      resize: vertical;
+      font-family: inherit;
+      font-size: 0.85rem;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+    }
+    .note-input:focus, input[type="text"]:focus, select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    /* Board */
+    .board-add {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .board-add input[type="text"] {
+      flex: 1 1 260px;
+      min-height: 40px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+    .board-add select {
+      min-height: 40px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 0.9rem;
+    }
+    .board-cols {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 860px) {
+      .board-cols { grid-template-columns: 1fr; }
+    }
+    .board-col {
+      background: var(--bg-muted);
+      border: 2px dashed transparent;
+      border-radius: var(--radius);
+      padding: 12px;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .board-col.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .col-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .col-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+    }
+    .col-now .col-badge { background: var(--ok-soft); color: var(--ok); }
+    .col-later .col-badge { background: var(--warn-soft); color: var(--warn); }
+    .col-drop .col-badge { background: var(--danger-soft); color: var(--danger); }
+
+    .idea-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+      cursor: grab;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .idea-card.dragging { opacity: 0.45; }
+    .idea-text { font-size: 0.9rem; font-weight: 500; word-break: break-word; }
+    .idea-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .idea-tag {
+      font-size: 0.72rem;
+      color: var(--fg-muted);
+      background: var(--bg-muted);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .idea-controls {
+      display: flex;
+      gap: 4px;
+    }
+    .mini-btn {
+      padding: 3px 7px;
+      min-height: 26px;
+      font-size: 0.74rem;
+      border-radius: 5px;
+    }
+
+    /* Topics */
+    .topics-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .topics-toolbar input[type="text"] {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      font-family: inherit;
+      width: 220px;
+    }
+    .topics-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    details.topic-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    details.topic-card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1rem;
+      user-select: none;
+    }
+    details.topic-card summary::-webkit-details-marker { display: none; }
+    details.topic-card summary:hover { background: var(--bg-muted); }
+    .summary-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .topic-num {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-fg);
+    }
+    .chev {
+      font-size: 0.85rem;
+      color: var(--fg-muted);
+      transition: transform 0.15s;
+    }
+    details[open] .chev { transform: rotate(90deg); }
+    .topic-body {
+      padding: 4px 16px 18px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) {
+      .topic-body { grid-template-columns: 1fr; }
+    }
+    .topic-block h4 {
+      margin: 12px 0 6px;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--fg-muted);
+    }
+    .topic-block ul {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.9rem;
+    }
+    .rec-box {
+      background: var(--bg-muted);
+      border-left: 4px solid var(--accent);
+      padding: 10px 12px;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.9rem;
+    }
+    .sources-wrap {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-size: 0.82rem;
+    }
+    .source-link {
+      background: var(--bg-muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--fg);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 100;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 90;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 720px;
+      width: 100%;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal textarea {
+      width: 100%;
+      min-height: 280px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Site Visit Copilot — Research &amp; Entscheidungen</h1>
+        <div class="brand-meta">
+          <span>Big Berlin Hack · Reonic-Track · Deadline So 29.11. 14:00</span>
+          <span id="decisionProgress" class="pill pill-ok">0 / 8 entschieden</span>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="themeToggle" type="button" title="Hell / Dunkel umschalten">Design: Auto</button>
+        <button id="resetBtn" type="button" class="ghost-danger" title="Entscheidungen und Board zurücksetzen">Reset</button>
+        <button id="exportBtn" type="button" class="primary">Markdown kopieren</button>
+      </div>
+    </div>
+    <nav class="nav-tabs" aria-label="Bereiche">
+      <a class="nav-tab" href="#decisions">1. Offene Entscheidungen</a>
+      <a class="nav-tab" href="#board">2. Board: Jetzt / Später / Verworfen</a>
+      <a class="nav-tab" href="#topics">3. Research-Karten (01–08)</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- SECTION 1: DECISIONS -->
+    <section id="decisions">
+      <header>
+        <div>
+          <h2>Offene Entscheidungen</h2>
+          <div class="section-sub">Option wählen &amp; kurze Begründung/To-do notieren (wird lokal im Browser gespeichert).</div>
+        </div>
+      </header>
+      <div id="decisionsGrid" class="decisions-grid"></div>
+    </section>
+
+    <!-- SECTION 2: BOARD -->
+    <section id="board">
+      <header>
+        <div>
+          <h2>Prioritäten-Board</h2>
+          <div class="section-sub">Ideen per Drag &amp; Drop oder Pfeil-Buttons zwischen <strong>Jetzt</strong>, <strong>Später</strong> und <strong>Verworfen</strong> verschieben.</div>
+        </div>
+      </header>
+      <form id="boardForm" class="board-add">
+        <input id="newIdeaInput" type="text" placeholder="Neue Idee / Aufgabe hinzufügen (z. B. Foto-Watermark mit Zeitstempel)..." required />
+        <select id="newIdeaCol" aria-label="Zielspalte">
+          <option value="now">Jetzt</option>
+          <option value="later">Später</option>
+          <option value="drop">Verworfen</option>
+        </select>
+        <button type="submit" class="primary">+ Hinzufügen</button>
+      </form>
+      <div class="board-cols">
+        <div class="board-col col-now" data-col="now">
+          <div class="col-header">
+            <span>Jetzt (24h Scope)</span>
+            <span class="col-badge" id="count-now">0</span>
+          </div>
+          <div class="col-items" id="col-now"></div>
+        </div>
+        <div class="board-col col-later" data-col="later">
+          <div class="col-header">
+            <span>Später (Bonus / nach Core)</span>
+            <span class="col-badge" id="count-later">0</span>
+          </div>
+          <div class="col-items" id="col-later"></div>
+        </div>
+        <div class="board-col col-drop" data-col="drop">
+          <div class="col-header">
+            <span>Verworfen (No-Go)</span>
+            <span class="col-badge" id="count-drop">0</span>
+          </div>
+          <div class="col-items" id="col-drop"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: TOPICS -->
+    <section id="topics">
+      <header>
+        <div>
+          <h2>Research-Ergebnisse (01–08)</h2>
+          <div class="section-sub">Kernaussagen, konkrete 24h-Empfehlung und Quellen je Thema.</div>
+        </div>
+        <div class="topics-toolbar">
+          <input id="topicSearch" type="text" placeholder="Themen filtern..." />
+          <button id="expandAllBtn" type="button">Alle aufklappen</button>
+          <button id="collapseAllBtn" type="button">Alle zuklappen</button>
+        </div>
+      </header>
+      <div id="topicsList" class="topics-list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="exportModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="exportModalTitle">Markdown-Export</strong>
+        <button id="closeModalBtn" type="button">Schließen</button>
+      </div>
+      <textarea id="exportTextarea" readonly></textarea>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "svc_research_board_v1";
+
+    const TOPICS = [
+      {
+        id: "01",
+        title: "Mobile-UX für ältere, wenig technikaffine Nutzer im Außendienst",
+        badge: "Uwe (60), Handschuhe, Sonne",
+        points: [
+          "<strong>Touch-Ziele:</strong> Mind. 48–64 px Standard-Buttons bzw. 64–72 px für Primäraktionen (Auslöser, Voice) mit >= 12 px Abstand in den unteren 40–50 % (Daumenzone).",
+          "<strong>Outdoor-Lesbarkeit:</strong> >= 7:1 Kontrast (WCAG AAA) für direktes Sonnenlicht, Basis-Schrift 18 px, matte Farbflächen statt Transparenz, Status immer als Icon + Textlabel.",
+          "<strong>Bedienung & Feedback:</strong> Keine versteckten Gesten (kein Swipe/Long-Press ohne Button); jeder Tipp braucht Haptik + Farbinversion + Klickton wegen Arbeitshandschuhen.",
+          "<strong>Geführter Kamera-Ablauf:</strong> Dedizierte In-App-Kamera mit fixem Slot-Banner ('Schritt 3/6: Zählerschrank'), Taschenlampen-Toggle für Keller und weicher Qualitätswarnung.",
+          "<strong>Voice-First & Onboarding:</strong> Tap-to-Start/Stop (Einrasten) statt Always-Listening; < 1 Min Einstieg per QR-Code / 1-Tap ohne Passwort; sichtbare lokale Upload-Queue mit Client-UUID."
+        ],
+        recs: [
+          "4-Screen-Design hart verdrahten: (1) 1-Tap-Auftragsstart, (2) Geführte Vollbild-Kamera mit 'Passt, weiter / Nochmal', (3) Voice-Screen mit riesigem 72px-PTT-Button + Tipp-Fallback, (4) Ampel-Abschluss vor Abfahrt.",
+          "Tokens: #0F172A auf #FFFFFF (>15:1), Sicherheitsgelb #FFD60A für Sucher-Overlays, 18px Body, 20px Bold Buttons.",
+          "In 24 h weglassen: On-Device-Unschärfeprüfung (macht Gemini), Swipe-Gesten, Bild-Annotationen, Multi-Step-Profile."
+        ],
+        sources: [
+          { label: "WCAG 2.2 Target Size (2.5.8)", url: "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html" },
+          { label: "W3C WAI Older Users", url: "https://www.w3.org/WAI/older-users/" },
+          { label: "Apple HIG Buttons", url: "https://developer.apple.com/design/human-interface-guidelines/buttons" },
+          { label: "Material Design 3 Spacing", url: "https://m3.material.io/styles/spacing" },
+          { label: "NN/g Voice Audio Signifiers", url: "https://www.nngroup.com/articles/audio-signifiers-voice-interaction/" },
+          { label: "Field Photo Capture Guide", url: "https://vortyk.com/blog/complete-guide-field-photo-documentation" }
+        ]
+      },
+      {
+        id: "02",
+        title: "Mobile Stack (PWA vs. Expo/React Native vs. Flutter)",
+        badge: "Expo SDK 58 + Expo Go",
+        points: [
+          "<strong>Kamera + Overlay:</strong> <code>expo-camera</code> (<code>CameraView</code>) liefert echtes Live-Overlay, Taschenlampe und <code>takePictureAsync</code> direkt in Expo Go. iOS-PWAs leiden im Standalone-Modus teils unter <code>getUserMedia</code>-Hängern.",
+          "<strong>Streaming-Audio:</strong> <code>expo-audio</code> (~58.0.12) bietet <code>useAudioStream()</code> für 16-kHz-Mono-PCM in Echtzeit auf iOS/Android innerhalb von Expo Go (Web nicht unterstützt).",
+          "<strong>Offline-Queue:</strong> <code>expo-file-system</code> + <code>expo-sqlite</code> + <code>netinfo</code> sind in Expo Go enthalten. Safari/iOS unterstützt die Web Background Sync API nicht.",
+          "<strong>Demo ohne App-Store:</strong> Expo Go + <code>npx expo start --tunnel</code> läuft per QR-Code sofort auf Test-Handys (auf iOS gleichen Expo-Account nutzen). Flutter braucht für iOS lokal macOS/Xcode.",
+          "<strong>Achtung Native-Packages:</strong> Pakete wie <code>react-native-audio-api</code> erfordern einen Custom Dev Build – im 24h-Sprint strikt meiden."
+        ],
+        recs: [
+          "<strong>Wahl: Expo (SDK 58) mit Expo Go (TypeScript)</strong> – deckt Kamera-Overlay, 16-kHz-PCM-Streaming und lokale SQLite-Queue ohne nativen Build ab und teilt TS-Schemas mit dem Web-Backoffice.",
+          "In Stunde 1 Hardware-Smoke-Test auf echtem Demo-Handy via <code>--tunnel</code> durchführen (Kamera + Mikro).",
+          "Pragmatische Foreground-Queue (Auto-Retry bei App-Start & NetInfo-Reconnect). Plan B bei WLAN-Blockade: Android-PWA."
+        ],
+        sources: [
+          { label: "Expo Docs: expo-camera", url: "https://docs.expo.dev/versions/latest/sdk/camera/" },
+          { label: "Expo Docs: expo-audio", url: "https://docs.expo.dev/versions/latest/sdk/audio/" },
+          { label: "Expo Docs: expo-sqlite", url: "https://docs.expo.dev/versions/latest/sdk/sqlite/" },
+          { label: "Expo CLI (--tunnel)", url: "https://docs.expo.dev/more/expo-cli/" },
+          { label: "CanIUse: Background Sync", url: "https://caniuse.com/background-sync" },
+          { label: "WebKit Bug #252465 (iOS PWA Camera)", url: "https://bugs.webkit.org/show_bug.cgi?id=252465" }
+        ]
+      },
+      {
+        id: "03",
+        title: "Gradium Realtime Voice API",
+        badge: "Side Challenge: Best use of voice",
+        points: [
+          "<strong>Endpunkte & EU-Residenz:</strong> STT <code>wss://eu.api.gradium.ai/api/speech/asr</code> (24 kHz PCM, 80ms Chunks) & TTS <code>.../tts</code> (48 kHz PCM) mit EU-Datenresidenz.",
+          "<strong>Latenz & Qualität:</strong> TTS TTFA ab ~50 ms (155 ms P50 im Coval-Benchmark); STT 2,4 % WER.",
+          "<strong>Deutsch & Fachbegriffe:</strong> Offizieller DE-Support, 13 Flagship-Stimmen (z. B. <code>Ronja</code> ID <code>6XwZeudK_gn719g5</code>), <code>rewrite_rules: 'de'</code> für Zahlen/Einheiten sowie STT-Keyword-Boosting (bis 500 Tokens, z. B. <code>Hausanschlusskasten</code>, <code>Zählerschrank</code>, <code>Faserzement</code>).",
+          "<strong>Semantic VAD:</strong> STT sendet alle 80 ms <code>vad[-1]['inactivity_prob']</code>; per <code>send_flush()</code> am Zugende sofortige Antwort.",
+          "<strong>SDKs & Credits:</strong> Offizielles Python-SDK (<code>pip install gradium</code>) + <code>gradbot</code> (Rust/Python). Kein offizielles JS-SDK (Browser/App nutzt WebSocket + kurzlebiges Token). Free Tier 20k–45k Credits + Hackathon-Credits vor Ort (<code>gradium.link/big-berlin-hack</code> nicht indexiert)."
+        ],
+        recs: [
+          "<strong>Architektur:</strong> FastAPI-WebSocket-Proxy mit <code>gradium</code> Python-SDK (<code>stt_realtime</code> + <code>tts_realtime</code>), statt <code>gradbot</code>-Build-Risiko. Speichert gleichzeitig Transkript mit Zeitstempel und prüft fehlende Checklisten-Slots.",
+          "Stimme <code>Ronja</code> + <code>rewrite_rules: 'de'</code> + Keyword-Boost (+3) auf Baustellen-Begriffe + <code>delay_in_frames: 12</code> für laute Keller/WLAN.",
+          "Voice als eigenes Side-Challenge-Feature entkoppeln, damit die 2-Min-Reonic-Hauptdemo deterministisch bleibt."
+        ],
+        sources: [
+          { label: "Gradium Hackathon Link", url: "https://gradium.link/big-berlin-hack" },
+          { label: "Gradium Docs", url: "https://docs.gradium.ai" },
+          { label: "Gradium TTS WebSocket Ref", url: "https://docs.gradium.ai/api-reference/endpoint/tts-websocket#setup" },
+          { label: "Gradium Pricing", url: "https://gradium.ai/pricing" },
+          { label: "Gradbot (GitHub)", url: "https://github.com/gradium-ai/gradbot" }
+        ]
+      },
+      {
+        id: "04",
+        title: "ClickHouse: Evidence-Store, Real-Time Analytics, Evals & MCP",
+        badge: "Side Challenge: Best Build on ClickHouse",
+        points: [
+          "<strong>Jury-Fit:</strong> Append-Only Evidence- & Audit-Store (<code>visit_events</code> ohne <code>UPDATE</code>s), Echtzeit-Materialized-Views (<code>mv_visit_flag_stats</code>) für Backoffice-Flags sowie Live-Eval-Leiste (<code>eval_runs</code>).",
+          "<strong>Cloud Setup:</strong> $300 Free-Trial-Credits, <code>eu-central-1</code>, TLS Port 8443, in < 5 Min via <code>clickhousectl cloud service create --dotenv .env.local</code>.",
+          "<strong>FastAPI-Driver:</strong> <code>clickhouse-connect[async]</code> (<code>AsyncClient</code>), Batch-Inserts pro Pipeline-Schritt und strikt parametrisierte Queries (<code>{param:Type}</code>).",
+          "<strong>Agent Skills & MCP:</strong> <code>ClickHouse/agent-skills</code> (36 Best-Practice-Regeln) + Managed Remote MCP (<code>https://mcp.clickhouse.cloud/mcp</code>, Read-Only) für Coding-Agents oder 'Frag die Baustellen-DB'.",
+          "<strong>Langfuse Observability:</strong> Langfuse läuft intern auf ClickHouse; Langfuse Cloud (EU) + <code>GoogleGenAIInstrumentor</code> dauert 10 Min statt 2–4h Docker-Self-Hosting."
+        ],
+        recs: [
+          "ClickHouse Cloud als einzige analytische Wahrheit für <code>visit_events</code>, <code>visit_flag_stats</code> (SummingMergeTree) und <code>eval_runs</code> anlegen.",
+          "Sofort <code>npx skills add clickhouse/agent-skills</code> + Remote MCP im Coding-Agent aktivieren; keine <code>Nullable</code> Strings, keine <code>ALTER UPDATE</code>s (Overrides als neues Event).",
+          "Langfuse Cloud (EU) für Token-/Latenz-Belege nutzen, kein Self-Hosting."
+        ],
+        sources: [
+          { label: "ClickHouse Agent Skills", url: "https://github.com/ClickHouse/agent-skills" },
+          { label: "ClickHouse MCP Server", url: "https://github.com/ClickHouse/mcp-clickhouse" },
+          { label: "ClickHouse Remote MCP", url: "https://mcp.clickhouse.cloud/mcp" },
+          { label: "ClickHouse CLI (clickhousectl)", url: "https://github.com/ClickHouse/clickhousectl" },
+          { label: "clickhouse-connect (Python)", url: "https://github.com/ClickHouse/clickhouse-connect" },
+          { label: "Langfuse Docs", url: "https://langfuse.com/docs" }
+        ]
+      },
+      {
+        id: "05",
+        title: "Gemini-Ökosystem & Modellwahl (Stand Nov 2026)",
+        badge: "Side Challenge: Google DeepMind",
+        points: [
+          "<strong>Gemini 4 Familie:</strong> 1M Kontext, 64K Sync-Output, Implicit Caching (95% Rabatt). <code>temperature</code>/<code>top_p</code> werden ignoriert – Steuerung über <code>thinking_level</code>.",
+          "<strong>Preise & Stärken:</strong> <code>gemini-4-carbon</code> ($2/$10 Intro bis 30.11., danach $4/$20; deckt Diskrepanzen auf), <code>gemini-4-neon</code> ($3/$15), <code>gemini-4-hydrogen</code> ($1.50/$7.50, Free Tier, >5x weniger Halluzinationen als 3.8-flash), <code>gemini-4-argon</code> ($2/$10).",
+          "<strong>Decision 1 (<code>gemini-decision-1</code>):</strong> 150–250 ms End-to-End, $0.10/1M Input, $0 Output – bewertet bis zu 1.000 geschlossene Fragen (<code>noul</code>/<code>choice</code>/<code>score</code>) in einem Forward-Pass.",
+          "<strong>Structured Output (Breaking Change):</strong> In <code>client.interactions.create</code> wird <code>response_format={type:'text', mime_type:'application/json', schema:...}</code> genutzt (<code>google-genai >= 2.3.0</code>, Decision 1 <code>>= 3.2</code>).",
+          "<strong>Managed Agents & Live API:</strong> Antigravity für < 25s Live-Pipeline zu langsam (Sandbox-Boot). <code>gemini-3.8-live</code> hat Barge-in & Speech Biasing, aber kein Structured Output – gutes Backup zu Gradium."
+        ],
+        recs: [
+          "<strong>3-Stufen-Routing im Live-Kernpfad:</strong> (0) <code>gemini-decision-1</code> (150–250 ms) für Qualitäts-/Slot-/Asbest-Pre-Gate; (1) <code>gemini-4-hydrogen</code> (<code>thinking_level='low'</code>) parallel über 14 Fotos; (2) <code>gemini-4-carbon</code> (<code>'medium'</code>) für Checklisten-Grounding & Cross-Modal-Konflikte.",
+          "<code>npx skills add google-gemini/gemini-skills</code> + Docs-MCP für Coding-Agents aktivieren; <code>MOCK_GEMINI=1</code> Bild-Hash-Cache & saubere Modell-Doku im öffentlichen Repo pflegen."
+        ],
+        sources: [
+          { label: "AI Studio Models", url: "https://aistudio.google.com/docs/models" },
+          { label: "AI Studio Pricing", url: "https://aistudio.google.com/docs/pricing" },
+          { label: "Gemini Decisions API", url: "https://aistudio.google.com/docs/decisions-api" },
+          { label: "Structured Outputs (Interactions API)", url: "https://aistudio.google.com/docs/structured-outputs" },
+          { label: "Gemini Live API", url: "https://aistudio.google.com/docs/live-api" },
+          { label: "google-gemini/gemini-skills", url: "https://github.com/google-gemini/gemini-skills" }
+        ]
+      },
+      {
+        id: "06",
+        title: "Aikido Security (\"Most Secure Build\")",
+        badge: "Side Challenge: Wenigste Findings",
+        points: [
+          "<strong>Was Aikido scannt:</strong> 6 Standard-Repo-Scans (SAST via Opengrep mit Cross-File-Taint, SCA über Lockfiles, Secrets via Gitleaks, IaC/Dockerfile, Licenses, Malware) plus optional Container & Domain Quick Scan (Security-Header).",
+          "<strong>Free Developer Plan ($0):</strong> 2 User, 10 Repos, 2 Container, 1 Domain, 10 AI AutoFixes/Monat; Push/PR-Scans sofort, geplanter Re-Scan alle 3 Tage.",
+          "<strong>Typische FastAPI-Findings:</strong> Hardcoded Keys in Configs/Git-History, f-Strings in ClickHouse/SQL-Queries (Injection), unsichere Upload-Dateipfade (Path Traversal), fehlendes <code>uv.lock</code>.",
+          "<strong>Typische JS/Expo-Findings:</strong> Secret Keys in <code>EXPO_PUBLIC_*</code>, Wildcard-CORS (<code>*</code> mit Credentials), <code>dangerouslySetInnerHTML</code>, fehlende Lockfiles/<code>engines</code>-Pins.",
+          "<strong>KI-Absicherung:</strong> <code>@aikidosec/mcp@latest</code> lässt Coding-Agents neuen Code direkt über <code>aikido_scan_paths</code> prüfen; Pre-Commit-Hook verhindert Secret-Commits."
+        ],
+        recs: [
+          "GitHub-Repo <strong>jetzt</strong> mit Aikido verbinden + Secrets Pre-Commit-Hook + Aikido MCP für alle Agents installieren.",
+          "Backend konsequent mit <code>uv</code> (<code>pyproject.toml</code> + <code>uv.lock</code>), Frontend/Mobile mit <code>package-lock.json</code>/<code>pnpm-lock.yaml</code>; parametrisierte ClickHouse-Queries, UUID-Upload-Namen, enge CORS & Security-Header.",
+          "Kein unnötiges <code>Dockerfile</code> committen; Sonntag 12:30 Code-Freeze, manueller Re-Scan & 0-Findings-Screenshot sichern."
+        ],
+        sources: [
+          { label: "Aikido App", url: "https://app.aikido.dev/" },
+          { label: "Aikido Help Docs", url: "https://help.aikido.dev" },
+          { label: "Aikido Pricing", url: "https://www.aikido.dev/pricing" },
+          { label: "Aikido MCP Server", url: "https://help.aikido.dev/ide-plugins/aikido-mcp" },
+          { label: "Secrets Pre-Commit Hook", url: "https://help.aikido.dev/code-scanning/local-code-scanning/aikido-secrets-pre-commit-hook" }
+        ]
+      },
+      {
+        id: "07",
+        title: "Backoffice-UX (Planer-Portal)",
+        badge: "Shopify Order-Detail + shadcn/ui",
+        points: [
+          "<strong>Shopify Order-Detail-Muster:</strong> 2/3 (operativ) + 1/3 (Kontext) Grid; Header mit ID, Status-Badges und Aktions-Buttons; alles in klaren Cards auf 4px-Grid.",
+          "<strong>Übertragung auf Besuch:</strong> Sticky Eval-Leiste ganz oben; links Flags/Konflikte (Diff Foto vs. Zitat), Checklisten-Sektionen mit Inline-Beleg, Slot-Galerie & Verlauf; rechts Hausbesitzer-Karte, Notizen/Transkript & Tags.",
+          "<strong>Shopify-Fehler vermeiden:</strong> Timeline 2026 nicht ans untere Seitenende verbannen, sondern in der linken Spalte als Tab (<code>Checkliste</code> | <code>Fotos</code> | <code>Verlauf</code>) halten.",
+          "<strong>Polaris Status:</strong> <code>@shopify/polaris</code> React ist seit 01.10.2025 deprecated (kein React 19); Nachfolger Polaris Web Components v2.0 nutzt Shopify-CDN-Lock-in – für uns ungeeignet.",
+          "<strong>shadcn/ui & Templates:</strong> Tailwind v4 + React 19 + <code>shadcn/ui</code> (<code>card</code>, <code>badge</code>, <code>tabs</code>, <code>sheet</code>, <code>attachment</code>) oder <code>satnaing/shadcn-admin</code> (Vite + TS + TanStack Router)."
+        ],
+        recs: [
+          "Stack: <code>React 19 + Vite + TypeScript + Tailwind CSS v4 + shadcn/ui</code> (optional <code>satnaing/shadcn-admin</code> als Shell). Kein Polaris, kein Next.js-SSR-Overhead.",
+          "Nur 2 Views bauen: <code>/visits</code> (Liste) und <code>/visits/:id</code> (Detailseite als Demo-Kern).",
+          "Konflikt-Diff + Dropzone zum Nachladen von <code>Hausanschlusskasten.jpg</code> ganz oben links; Klick auf belegtes Feld öffnet <code>Sheet</code> ohne Seitenwechsel."
+        ],
+        sources: [
+          { label: "Shopify Order Management", url: "https://help.shopify.com/en/manual/orders/manage-orders/managing-orders" },
+          { label: "Shopify Polaris v2.0", url: "https://shopify.dev/docs/api/app-home/v2.0" },
+          { label: "shadcn/ui CLI & Components", url: "https://ui.shadcn.com/docs/cli" },
+          { label: "satnaing/shadcn-admin (GitHub)", url: "https://github.com/satnaing/shadcn-admin" }
+        ]
+      },
+      {
+        id: "08",
+        title: "Reonic: Produkt, Zielkunden & Abgrenzung",
+        badge: "Consultation Checklist + REST API v3",
+        points: [
+          "<strong>Plattform:</strong> 'KI-Betriebssystem für Installateure erneuerbarer Energien' (>4.500 Kunden: Solarteure, SHK/WP-Betriebe, Stadtwerke); End-to-End für PV, Speicher, WP, Wallbox.",
+          "<strong>Bereits vorhanden (NICHT nachbauen):</strong> Offline-Mobile-App inkl. Foto-Doku, LiDAR-Raumscan, Meeting-Aufnahmen, 3-Phasen-Checklisten (Qualification, Consultation, Site Documentation), WhatsApp KI-Assistent, passive KI-Terminzusammenfassung, Angebots-Validierung gegen Wiki-Regeln.",
+          "<strong>Unsere klare Lücke:</strong> (1) Aktiver Echtzeit-Voice-Copilot <em>während</em> des Termins (warnt bei fehlenden Pflichtfotos), (2) automatische Multi-Foto-Triage & Qualitätsprüfung in Consultation-Slots, (3) harter Beleg-Zwang pro Feld, (4) Cross-Modal-Widerspruchscheck vor Angebotsplanung.",
+          "<strong>API & Webhooks:</strong> Öffentliche REST API v3 unter <code>https://api.reonic.com/rest/v3/docs</code> mit Header <code>X-Authorization</code> (Tags: <code>Residential Projects</code>, <code>Checklists</code>, <code>Files</code>, <code>Notes</code>, <code>Webhooks</code>). Konkrete Endpoint-Schemas nicht im Webindex."
+        ],
+        recs: [
+          "Kein CRM, keine 3D-Dachplanung, keine Heizlastberechnung, keinen WhatsApp-Bot bauen. Fokus rein auf den Übergang <strong>Technischer Vor-Ort-Termin → belegte Consultation Checklist</strong>.",
+          "In Reonic-Sprache pitchen (<em>Consultation Checklist</em>, <em>Haushaltsprojekt</em>, <em>AC-Installation / Zählerschrank</em>, <em>Validierung</em>).",
+          "Im Backoffice sichtbaren Button <em>'An Reonic übergeben (REST API v3)'</em> integrieren."
+        ],
+        sources: [
+          { label: "Reonic Checklists (3 Phasen)", url: "https://docs.reonic.com/" },
+          { label: "Reonic REST API v3 Docs", url: "https://api.reonic.com/rest/v3/docs" },
+          { label: "Reonic Website", url: "https://reonic.com" }
+        ]
+      }
+    ];
+
+    const DECISIONS = [
+      {
+        id: "d1",
+        title: "1. Mobile-Zielgerät",
+        question: "Worauf demonstrieren wir Uwe's App in Stunde 1 bis Sonntag?",
+        options: [
+          "Android + Expo Go (--tunnel)",
+          "iOS + Expo Go (--tunnel)",
+          "Plan B: Android-PWA (nur Fallback)"
+        ]
+      },
+      {
+        id: "d2",
+        title: "2. Audio-Architektur",
+        question: "Wie verbinden wir Mobile-Mikrofon mit Gradium STT/TTS?",
+        options: [
+          "FastAPI-WS-Proxy + gradium Python-SDK (Empfohlen)",
+          "Direktes Client-WS via Gradium-Token",
+          "Gemini Live API (gemini-3.8-live) als Backup"
+        ]
+      },
+      {
+        id: "d3",
+        title: "3. Demo-Pfad vs. Voice",
+        question: "Wie trennen wir Reonic-Hauptdemo und Gradium-Challenge?",
+        options: [
+          "Strikt entkoppelt (deterministische 2-Min-Demo + eigener Voice-Flow)",
+          "Voice direkt in Hauptdemo integriert"
+        ]
+      },
+      {
+        id: "d4",
+        title: "4. Gemini-Stufen & Caching",
+        question: "Welche Modelle laufen im Kernpfad?",
+        options: [
+          "3-Stufen: Decision 1 + Hydrogen + Carbon + MOCK_GEMINI=1",
+          "2-Stufen: Hydrogen + Carbon + Cache",
+          "Nur Carbon (langsamer)"
+        ]
+      },
+      {
+        id: "d5",
+        title: "5. ClickHouse-Umfang",
+        question: "Wie tief binden wir ClickHouse & MCP ins Produkt ein?",
+        options: [
+          "Core: visit_events + eval_runs + Eval-Leiste/Flags",
+          "Core + 1h Bonus: 'Ask your Visits' via ClickHouse MCP"
+        ]
+      },
+      {
+        id: "d6",
+        title: "6. Backoffice-Start",
+        question: "Mit welchem Frontend-Gerüst starten wir?",
+        options: [
+          "satnaing/shadcn-admin (Vite + Tailwind v4) klonen",
+          "Minimales Vite + shadcn/ui (nur /visits & /visits/:id)"
+        ]
+      },
+      {
+        id: "d7",
+        title: "7. Reonic API-Zugang",
+        question: "Haben wir einen echten API-Key oder simulieren wir den Export?",
+        options: [
+          "Echter Reonic Sandbox Key (api.reonic.com/rest/v3)",
+          "Simulierter REST-v3-Export (JSON-Payload + UI-Status)"
+        ]
+      },
+      {
+        id: "d8",
+        title: "8. Security-Workflow (Aikido)",
+        question: "Wer hält den Report auf 0 Findings?",
+        options: [
+          "Sofort: Aikido + uv.lock + MCP + Pre-Commit + Freeze So 12:30",
+          "Pragmatisch: Lockfiles + Aikido-Check ab So 11:00"
+        ]
+      }
+    ];
+
+    const DEFAULT_IDEAS = [
+      { id: "i1", col: "now", tag: "Mobile", text: "Expo Go + CameraView + useAudioStream Smoke-Test auf Demo-Handy (--tunnel)" },
+      { id: "i2", col: "now", tag: "Security", text: "Repo in Aikido verbinden, uv.lock + JS-Lockfile committen, Pre-Commit-Hook & MCP aktivieren" },
+      { id: "i3", col: "now", tag: "Gemini", text: "3-Stufen-Pipeline (decision-1 → hydrogen → carbon) + MOCK_GEMINI=1 Hash-Cache" },
+      { id: "i4", col: "now", tag: "ClickHouse", text: "ClickHouse Cloud (eu-central-1): visit_events, mv_visit_flag_stats & eval_runs" },
+      { id: "i5", col: "now", tag: "Backoffice", text: "Visit-Detailseite im Shopify 2/3+1/3-Grid: Sticky Eval-Leiste, Konflikt-Diff, Sheet-Beleg" },
+      { id: "i6", col: "now", tag: "Voice", text: "Gradium Proxy (Ronja DE + Keyword-Boost) als eigenes Side-Challenge-Feature" },
+      { id: "i7", col: "later", tag: "ClickHouse", text: "'Ask your Visits' Planer-Suche via ClickHouse Remote MCP" },
+      { id: "i8", col: "later", tag: "Observability", text: "Langfuse Cloud (EU) + GoogleGenAIInstrumentor für Latenz-/Kosten-Nachweise" },
+      { id: "i9", col: "later", tag: "Onboarding", text: "1-Tap QR-Code-Login vom Backoffice aufs Berater-Handy" },
+      { id: "i10", col: "drop", tag: "Reonic", text: "Kein eigenes CRM, 3D-Dach, Heizlast oder WhatsApp-Bot nachbauen" },
+      { id: "i11", col: "drop", tag: "Infra", text: "Kein Self-Hosted Langfuse & kein unnötiges Dockerfile" },
+      { id: "i12", col: "drop", tag: "Frontend", text: "Kein deprecated Shopify Polaris React & kein Next.js SSR" },
+      { id: "i13", col: "drop", tag: "Gemini", text: "Keine Managed Agents (Antigravity) im <25s Live-Kernpfad" }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            theme: parsed.theme || "auto",
+            decisions: parsed.decisions || {},
+            ideas: Array.isArray(parsed.ideas) ? parsed.ideas : DEFAULT_IDEAS
+          };
+        }
+      } catch (e) {}
+      return { theme: "auto", decisions: {}, ideas: JSON.parse(JSON.stringify(DEFAULT_IDEAS)) };
+    }
+
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    // Theme handling
+    const themeBtn = document.getElementById("themeToggle");
+    function applyTheme() {
+      const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const effective = state.theme === "auto" ? (sysDark ? "dark" : "light") : state.theme;
+      document.documentElement.setAttribute("data-theme", effective);
+      const labelMap = { auto: "Design: Auto", light: "Design: Hell", dark: "Design: Dunkel" };
+      themeBtn.textContent = labelMap[state.theme] || "Design: Auto";
+    }
+    themeBtn.addEventListener("click", () => {
+      const order = ["auto", "light", "dark"];
+      state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
+      saveState();
+      applyTheme();
+    });
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+    }
+    applyTheme();
+
+    // Toast
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    // Render Decisions
+    const decisionsGrid = document.getElementById("decisionsGrid");
+    function updateDecisionProgress() {
+      const count = DECISIONS.filter(d => state.decisions[d.id]?.choice).length;
+      document.getElementById("decisionProgress").textContent = `${count} / ${DECISIONS.length} entschieden`;
+    }
+
+    function renderDecisions() {
+      decisionsGrid.innerHTML = "";
+      DECISIONS.forEach(dec => {
+        const saved = state.decisions[dec.id] || { choice: "", note: "" };
+        const card = document.createElement("div");
+        card.className = "card decision-card";
+
+        const head = document.createElement("div");
+        head.className = "decision-head";
+        head.innerHTML = `<div><h3 class="decision-title">${dec.title}</h3><p class="decision-q">${dec.question}</p></div>`;
+        const statusPill = document.createElement("span");
+        statusPill.className = saved.choice ? "pill pill-ok" : "pill";
+        statusPill.textContent = saved.choice ? "Gewählt" : "Offen";
+        head.appendChild(statusPill);
+
+        const opts = document.createElement("div");
+        opts.className = "options-wrap";
+        dec.options.forEach(opt => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "opt-btn" + (saved.choice === opt ? " selected" : "");
+          btn.textContent = opt;
+          btn.addEventListener("click", () => {
+            if (!state.decisions[dec.id]) state.decisions[dec.id] = { choice: "", note: "" };
+            state.decisions[dec.id].choice = state.decisions[dec.id].choice === opt ? "" : opt;
+            saveState();
+            renderDecisions();
+          });
+          opts.appendChild(btn);
+        });
+
+        const note = document.createElement("textarea");
+        note.className = "note-input";
+        note.placeholder = "Notiz / Verantwortlich / offener Punkt...";
+        note.value = saved.note || "";
+        note.addEventListener("input", (e) => {
+          if (!state.decisions[dec.id]) state.decisions[dec.id] = { choice: "", note: "" };
+          state.decisions[dec.id].note = e.target.value;
+          saveState();
+        });
+
+        card.appendChild(head);
+        card.appendChild(opts);
+        card.appendChild(note);
+        decisionsGrid.appendChild(card);
+      });
+      updateDecisionProgress();
+    }
+
+    // Render Board
+    const COL_ORDER = ["now", "later", "drop"];
+    let draggedId = null;
+
+    function moveIdea(id, targetCol) {
+      const item = state.ideas.find(i => i.id === id);
+      if (item) {
+        item.col = targetCol;
+        saveState();
+        renderBoard();
+      }
+    }
+
+    function deleteIdea(id) {
+      state.ideas = state.ideas.filter(i => i.id !== id);
+      saveState();
+      renderBoard();
+    }
+
+    function renderBoard() {
+      COL_ORDER.forEach(col => {
+        const container = document.getElementById(`col-${col}`);
+        container.innerHTML = "";
+        const items = state.ideas.filter(i => i.col === col);
+        document.getElementById(`count-${col}`).textContent = String(items.length);
+
+        items.forEach(item => {
+          const card = document.createElement("div");
+          card.className = "idea-card";
+          card.draggable = true;
+          card.dataset.id = item.id;
+
+          card.addEventListener("dragstart", (e) => {
+            draggedId = item.id;
+            card.classList.add("dragging");
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", item.id);
+          });
+          card.addEventListener("dragend", () => {
+            card.classList.remove("dragging");
+            draggedId = null;
+          });
+
+          const textEl = document.createElement("div");
+          textEl.className = "idea-text";
+          textEl.textContent = item.text;
+
+          const meta = document.createElement("div");
+          meta.className = "idea-meta";
+
+          const tag = document.createElement("span");
+          tag.className = "idea-tag";
+          tag.textContent = item.tag || "Idee";
+
+          const ctrls = document.createElement("div");
+          ctrls.className = "idea-controls";
+
+          const idx = COL_ORDER.indexOf(col);
+          if (idx > 0) {
+            const leftBtn = document.createElement("button");
+            leftBtn.type = "button";
+            leftBtn.className = "mini-btn";
+            leftBtn.title = "Nach links verschieben";
+            leftBtn.textContent = "←";
+            leftBtn.addEventListener("click", () => moveIdea(item.id, COL_ORDER[idx - 1]));
+            ctrls.appendChild(leftBtn);
+          }
+          if (idx < COL_ORDER.length - 1) {
+            const rightBtn = document.createElement("button");
+            rightBtn.type = "button";
+            rightBtn.className = "mini-btn";
+            rightBtn.title = "Nach rechts verschieben";
+            rightBtn.textContent = "→";
+            rightBtn.addEventListener("click", () => moveIdea(item.id, COL_ORDER[idx + 1]));
+            ctrls.appendChild(rightBtn);
+          }
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "mini-btn ghost-danger";
+          delBtn.title = "Löschen";
+          delBtn.textContent = "×";
+          delBtn.addEventListener("click", () => deleteIdea(item.id));
+          ctrls.appendChild(delBtn);
+
+          meta.appendChild(tag);
+          meta.appendChild(ctrls);
+          card.appendChild(textEl);
+          card.appendChild(meta);
+          container.appendChild(card);
+        });
+      });
+    }
+
+    document.querySelectorAll(".board-col").forEach(colEl => {
+      colEl.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        colEl.classList.add("drag-over");
+      });
+      colEl.addEventListener("dragleave", () => {
+        colEl.classList.remove("drag-over");
+      });
+      colEl.addEventListener("drop", (e) => {
+        e.preventDefault();
+        colEl.classList.remove("drag-over");
+        const id = e.dataTransfer.getData("text/plain") || draggedId;
+        if (id) moveIdea(id, colEl.dataset.col);
+      });
+    });
+
+    document.getElementById("boardForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("newIdeaInput");
+      const col = document.getElementById("newIdeaCol").value;
+      const text = input.value.trim();
+      if (!text) return;
+      state.ideas.unshift({
+        id: "u_" + Date.now(),
+        col,
+        tag: "Neu",
+        text
+      });
+      input.value = "";
+      saveState();
+      renderBoard();
+      showToast("Idee hinzugefügt");
+    });
+
+    // Render Topics
+    const topicsList = document.getElementById("topicsList");
+    function renderTopics(filter = "") {
+      const q = filter.trim().toLowerCase();
+      topicsList.innerHTML = "";
+      TOPICS.forEach((t, idx) => {
+        const hay = [t.id, t.title, t.badge, ...t.points, ...t.recs].join(" ").toLowerCase();
+        if (q && !hay.includes(q)) return;
+
+        const details = document.createElement("details");
+        details.className = "topic-card";
+        if (idx === 0 || q) details.open = true;
+
+        const summary = document.createElement("summary");
+        summary.innerHTML = `
+          <div class="summary-left">
+            <span class="topic-num">${t.id}</span>
+            <span>${t.title}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill">${t.badge}</span>
+            <span class="chev">▶</span>
+          </div>
+        `;
+
+        const body = document.createElement("div");
+        body.className = "topic-body";
+
+        const ptsBlock = document.createElement("div");
+        ptsBlock.className = "topic-block";
+        ptsBlock.innerHTML = `<h4>Kernaussagen</h4><ul>${t.points.map(p => `<li>${p}</li>`).join("")}</ul>`;
+
+        const recBlock = document.createElement("div");
+        recBlock.className = "topic-block";
+        recBlock.innerHTML = `<h4>Empfehlung für uns (24h)</h4><div class="rec-box"><ul>${t.recs.map(r => `<li>${r}</li>`).join("")}</ul></div>`;
+
+        const srcWrap = document.createElement("div");
+        srcWrap.className = "sources-wrap";
+        srcWrap.innerHTML = `<strong>Quellen:</strong> ` + t.sources.map(s =>
+          `<a class="source-link" href="${s.url}" target="_blank" rel="noopener noreferrer">${s.label}</a>`
+        ).join("");
+
+        body.appendChild(ptsBlock);
+        body.appendChild(recBlock);
+        body.appendChild(srcWrap);
+        details.appendChild(summary);
+        details.appendChild(body);
+        topicsList.appendChild(details);
+      });
+    }
+
+    document.getElementById("topicSearch").addEventListener("input", (e) => renderTopics(e.target.value));
+    document.getElementById("expandAllBtn").addEventListener("click", () => {
+      topicsList.querySelectorAll("details").forEach(d => d.open = true);
+    });
+    document.getElementById("collapseAllBtn").addEventListener("click", () => {
+      topicsList.querySelectorAll("details").forEach(d => d.open = false);
+    });
+
+    // Markdown Export
+    function buildMarkdown() {
+      const lines = [
+        "# Site Visit Copilot — Entscheidungen & Plan",
+        `_Exportiert: ${new Date().toLocaleString("de-DE")}_`,
+        "",
+        "## Entscheidungen"
+      ];
+      DECISIONS.forEach(d => {
+        const s = state.decisions[d.id] || {};
+        lines.push(`- **${d.title}:** ${s.choice || "_noch offen_"}`);
+        if (s.note && s.note.trim()) {
+          lines.push(`  - Notiz: ${s.note.trim().replace(/\n/g, " / ")}`);
+        }
+      });
+
+      const colTitles = { now: "Jetzt (24h Scope)", later: "Später (Bonus)", drop: "Verworfen (No-Go)" };
+      lines.push("", "## Prioritäten-Board");
+      COL_ORDER.forEach(col => {
+        lines.push(`### ${colTitles[col]}`);
+        const items = state.ideas.filter(i => i.col === col);
+        if (!items.length) lines.push("- _(leer)_");
+        items.forEach(i => lines.push(`- [${i.tag || "Idee"}] ${i.text}`));
+      });
+      return lines.join("\n");
+    }
+
+    const exportModal = document.getElementById("exportModal");
+    const exportTextarea = document.getElementById("exportTextarea");
+    document.getElementById("exportBtn").addEventListener("click", async () => {
+      const md = buildMarkdown();
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast("Markdown in Zwischenablage kopiert!");
+      } catch (err) {
+        exportTextarea.value = md;
+        exportModal.classList.add("open");
+      }
+    });
+    document.getElementById("closeModalBtn").addEventListener("click", () => exportModal.classList.remove("open"));
+    exportModal.addEventListener("click", (e) => { if (e.target === exportModal) exportModal.classList.remove("open"); });
+
+    // Reset
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      if (!confirm("Alle getroffenen Entscheidungen, Notizen und Board-Änderungen zurücksetzen?")) return;
+      state = { theme: state.theme, decisions: {}, ideas: JSON.parse(JSON.stringify(DEFAULT_IDEAS)) };
+      saveState();
+      renderDecisions();
+      renderBoard();
+      showToast("Zurückgesetzt");
+    });
+
+    // Init
+    renderDecisions();
+    renderBoard();
+    renderTopics();
+  </script>
+</body>
+</html>
