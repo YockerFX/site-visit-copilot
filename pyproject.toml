@@ -8,6 +8,7 @@ dependencies = [
   "python-multipart",
   "google-genai",
   "cryptography>=50.0.2",
+  "gradium>=0.6.5",
 ]
 
 [dependency-groups]
