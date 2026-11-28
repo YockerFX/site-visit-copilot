@@ -101,17 +101,19 @@ Set in `app/config.py`, overridable in `.env`:
 - `MODEL_VISION=gemini-4-neon` (photo validation)
 - `MODEL_FAST=gemini-4-hydrogen` (transcript facts). Changed from `gemini-3.8-flash`, which Google's builder guide does not list.
 
-Not verified with a real call yet; #32 does that now (`scripts/gemini_check.py`). The client
+Verified with real calls (#32): both models listed and answering; structured output works unchanged; the meter-cabinet photo gave
+wood board + screw fuses at 0.97-0.98 confidence, 0 facts dropped, 12-16 s; transcript 3 (292 segments, 5 chunks) gave 68 facts over
+31 keys, 0 quote mismatches, 81 s. `THINKING_LEVEL=low` in `.env` cut photo latency from 15.6 s to 12.4 s with identical output. The client
 (`app/clients/gemini.py`) retries 429/500/503, times out after 60 s, caches every response encrypted, and never logs prompts
 or outputs (they can contain customer data).
 
 ## 7. Honest status
 
-Works and is tested (155 tests, no network): every deterministic step; the Lindenweg demo traps (asbestos, old meter cabinet,
+Works and is tested (167 tests, no network): every deterministic step; the Lindenweg demo traps (asbestos, old meter cabinet,
 hot-water conflict, blurry heating photo -> needs human) come out as expected on the real Reonic checklist.
 
 Not proven yet:
-- No real Gemini call has run: model ids, structured output, how many facts survive validation (#32, running).
+- Only one photo and one transcript have been run for real; accuracy over the test visits is not measured yet (`eval/eval.py`).
 - Transcripts have no consultant label; the model guesses speaker roles. Hypotheticals ("if you ever wanted...") may be
   extracted as facts; the prompt says not to, unmeasured.
 - Eval fixtures with transcripts and expected answers do not exist yet (#10).
@@ -134,4 +136,4 @@ the orchestrator reviews evidence and merges into `ai-layer/pipeline`.
   (max 4 at once) and reviews new PRs into `ai-layer/pipeline`.
 - A manual single run: `BASE=ai-layer/pipeline scripts/agy-issue.sh <issue> [model]`.
 
-Open AI-layer issues: #32 real Gemini smoke test, #30 Decisions API spike for photo triage (both need the key, so they run on the Mac).
+Open AI-layer issues: #30 Decisions API spike for photo triage (runs on the Mac, needs the key).
