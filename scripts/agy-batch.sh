@@ -9,6 +9,7 @@ for spec in "$@"; do
   [[ "$N" =~ ^[0-9]+$ ]] || { echo "bad issue: $spec" >&2; exit 1; }
   "$REPO/scripts/agy-issue.sh" "$N" ${M:+"$M"} > "$LOGS/issue-$N.log" 2>&1 &
   echo "issue $N started (pid $!), log: scratch/agy-logs/issue-$N.log"
+  sleep 8  # agy-issue.sh runs git fetch/worktree add; parallel starts collide on git lock files
 done
 wait
 echo "all agents finished; check the PRs: gh pr list"
