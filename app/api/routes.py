@@ -35,10 +35,17 @@ from pydantic import BaseModel, Field
 from app import config, security
 from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
 from app.adapters.visit_store import VisitEvent
+from app.contracts.app_ios import (
+    AppSyncBatch,
+    AppSyncResponse,
+    FollowUpOut,
+    SubmitVisitRequest,
+    SubmitVisitResponse,
+    VisitPacketOut,
+)
 from app.contracts.d2_ingest import (
     PhotoCapturePayload,
     SyncBatchRequest,
-    SyncBatchResponse,
     SyncPackResponse,
 )
 from app.contracts.reonic_schema import Checklist
@@ -55,6 +62,7 @@ from app.contracts.ui_views import (
     SSEEventPayload,
     VisitSummaryView,
 )
+from app.pipeline import app_contract
 from app.pipeline.orchestrator import (
     FlagNotFoundError,
     ItemNotFoundError,
@@ -462,16 +470,95 @@ def get_photo(visit_id: str, photo_id: str, pipeline: PipelineDep) -> Response:
     )
 
 
-@router.post("/visits/{visit_id}/sync", response_model=SyncBatchResponse)
+@router.post("/visits/{visit_id}/sync", response_model=AppSyncResponse)
 async def sync_visit_events(
     visit_id: str,
-    payload: SyncBatchRequest,
+    raw_payload: Annotated[dict[str, Any], Body(...)],
     pipeline: PipelineDep,
-) -> SyncBatchResponse:
-    """Ingest idempotent D2EventEnvelope batches (VisionObservationPayload + pre-transcribed text)."""
+) -> AppSyncResponse:
+    """Ingest a capture batch in either shape.
+
+    ``{events: [...]}`` is the D2 envelope batch; ``{client_batch_id, answers, photos, audio,
+    draft_facts}`` is the iOS app batch. A body that matches neither (or both) is rejected.
+    """
+    from pydantic import ValidationError as PydanticValidationError
+
+    has_events = "events" in raw_payload
+    has_app_shape = "client_batch_id" in raw_payload
+    if has_events == has_app_shape:
+        raise RequestValidationError(
+            [
+                {
+                    "loc": ("body",),
+                    "msg": "Send either `events` (D2 batch) or `client_batch_id` (app batch), not both or neither.",
+                    "type": "value_error",
+                }
+            ]
+        )
+    try:
+        if has_events:
+            legacy = SyncBatchRequest.model_validate(raw_payload)
+        else:
+            app_batch = AppSyncBatch.model_validate(raw_payload)
+    except PydanticValidationError as exc:
+        raise RequestValidationError(exc.errors()) from exc
+
+    async with _per_visit_lock(pipeline, visit_id):
+        if has_events:
+            ack = await anyio.to_thread.run_sync(
+                functools.partial(pipeline.sync_events, visit_id, legacy)
+            )
+            followups = await anyio.to_thread.run_sync(
+                functools.partial(pipeline.get_followups, visit_id)
+            )
+            return AppSyncResponse(
+                **ack.model_dump(),
+                accepted=not ack.rejected_event_ids,
+                followups=followups,
+            )
+        return await anyio.to_thread.run_sync(
+            functools.partial(pipeline.sync_app_batch, visit_id, app_batch)
+        )
+
+
+@router.get("/visits/{visit_id}/packet", response_model=VisitPacketOut)
+def get_packet(
+    visit_id: str,
+    pipeline: PipelineDep,
+    job_types: Annotated[str | None, Query(max_length=128)] = None,
+) -> VisitPacketOut:
+    """Capture form for the iOS app, built from the standard form (comma-separated job types)."""
+    parsed: list[str] = []
+    if job_types:
+        parsed = list(dict.fromkeys(p.strip() for p in job_types.split(",") if p.strip()))
+        bad = [p for p in parsed if p not in app_contract.VALID_JOB_TYPES]
+        if bad:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error_code": "VALIDATION_ERROR",
+                    "message": f"Unknown job type; allowed: {', '.join(app_contract.VALID_JOB_TYPES)}.",
+                },
+            )
+    return pipeline.get_packet(visit_id, parsed)
+
+
+@router.get("/visits/{visit_id}/followups", response_model=list[FollowUpOut])
+def get_followups(visit_id: str, pipeline: PipelineDep) -> list[FollowUpOut]:
+    """Ranked list of what is still missing before the consultant leaves (max 5)."""
+    return pipeline.get_followups(visit_id)
+
+
+@router.post("/visits/{visit_id}/submit", response_model=SubmitVisitResponse)
+async def submit_visit(
+    visit_id: str,
+    payload: SubmitVisitRequest,
+    pipeline: PipelineDep,
+) -> SubmitVisitResponse:
+    """Record the consultant's submission; overridden flags stay open and are marked for the planner."""
     async with _per_visit_lock(pipeline, visit_id):
         return await anyio.to_thread.run_sync(
-            functools.partial(pipeline.sync_events, visit_id, payload)
+            functools.partial(pipeline.submit_visit, visit_id, payload)
         )
 
 

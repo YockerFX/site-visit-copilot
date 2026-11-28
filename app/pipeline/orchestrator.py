@@ -35,6 +35,14 @@ from app.adapters.visit_store import (
     VisitEventType,
     VisitStore,
 )
+from app.contracts.app_ios import (
+    AppSyncBatch,
+    AppSyncResponse,
+    FollowUpOut,
+    SubmitVisitRequest,
+    SubmitVisitResponse,
+    VisitPacketOut,
+)
 from app.contracts.common import utc_now
 from app.contracts.d2_ingest import (
     CopilotFeedView,
@@ -76,7 +84,7 @@ from app.contracts.ui_views import (
     SSEEventPayload,
     VisitSummaryView,
 )
-from app.pipeline import ai_layer_bridge
+from app.pipeline import ai_layer_bridge, app_contract
 from app.pipeline.adjudicator import Decision1Adjudicator
 from app.pipeline.checklist_compiler import (
     DEFAULT_STATIC_MAPPING_PATH,
@@ -575,6 +583,7 @@ class VisitPipeline:
                 }
                 for fid, d in state.flag_dispositions.items()
             },
+            "submission": state.submission,
             "pipeline_traces": [t.model_dump(mode="json") for t in state.pipeline_traces[-50:]],
         }
         state_file = self._state_path(state.visit_id)
@@ -690,6 +699,7 @@ class VisitPipeline:
                 },
                 manual_overrides=dict(raw.get("manual_overrides") or {}),
                 flag_dispositions=flag_disps,
+                submission=raw.get("submission") if isinstance(raw.get("submission"), dict) else None,
                 pipeline_traces=traces,
             )
             # Rehydrate deterministic rules + projection cleanly without bumping visit_revision.
@@ -1094,12 +1104,12 @@ class VisitPipeline:
         *,
         defer_recompute: bool = False,
     ) -> tuple[list[FactCandidate], VisionObservationPayload | None]:
-        """Run AI-layer photo validation + slot routing outside any lock; never raises."""
-        if (
-            defer_recompute
-            or not self._ai_enabled()
-            or mime_type not in _PILLOW_PROCESSABLE_MIMES
-        ):
+        """Run AI-layer photo validation + slot routing outside any lock; never raises.
+
+        ``defer_recompute`` only postpones the recompute; the analysis must still run, otherwise
+        burst uploads would silently lose every fact.
+        """
+        if not self._ai_enabled() or mime_type not in _PILLOW_PROCESSABLE_MIMES:
             return [], None
         try:
             return ai_layer_bridge.analyze_photo(data, photo_id, hint, **self._ai_kwargs())
@@ -1487,6 +1497,187 @@ class VisitPipeline:
                 visit_revision=state.visit_revision,
                 recomputed=recomputed,
                 copilot_feed=copilot_feed,
+            )
+
+    # ------------------------------------------------------------------
+    # iOS app contract (app/contracts/app_ios.py)
+    # ------------------------------------------------------------------
+
+    def get_packet(self, visit_id: str, job_types: list[str] | None = None) -> VisitPacketOut:
+        """Capture form for the phone; job types default to the visit's project scope."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            scope = job_types or [str(getattr(s, "value", s)) for s in state.intake.project_scope]
+            return app_contract.build_packet(
+                visit_id=state.visit_id,
+                checklist_id=state.checklist_id,
+                template_name=getattr(state.compiled.checklist, "name", None),
+                job_types=scope,
+            )
+
+    def get_followups(self, visit_id: str) -> list[FollowUpOut]:
+        """Ranked list (max 5) of what is still missing before the consultant leaves."""
+        with self._lock:
+            checklist_y = self.get_checklist_y(visit_id)
+            feed = self.get_copilot_feed(visit_id)
+            return app_contract.build_followups(checklist_y, feed)
+
+    def sync_app_batch(self, visit_id: str, batch: AppSyncBatch) -> AppSyncResponse:
+        """Ingest the phone's batch: answers, on-device drafts and transcribed notes."""
+        with self._lock:
+            state = self._get_state(visit_id)  # 404 before any work
+            batch_key = f"app-batch:{batch.client_batch_id}"
+            duplicate = batch_key in state.seen_sync_keys
+
+        if duplicate:
+            return AppSyncResponse(
+                visit_id=visit_id,
+                visit_revision=state.visit_revision,
+                duplicate_batch=True,
+                followups=self.get_followups(visit_id),
+            )
+
+        answers = app_contract.answer_candidates(batch.answers)
+        drafts = app_contract.draft_candidates(batch.draft_facts)
+        events = app_contract.transcript_events(visit_id, batch)
+
+        legacy: SyncBatchResponse | None = None
+        if events:
+            # transcripts take the existing D2 path (extraction, dedupe by idempotency key)
+            legacy = self.sync_events(
+                visit_id, SyncBatchRequest(client_id="ios-app", events=events, defer_recompute=True)
+            )
+
+        with self._lock:
+            state = self._get_state(visit_id)
+            for cand in [*answers.candidates, *drafts.candidates]:
+                state.fact_store.add_candidate(cand)
+            state.seen_sync_keys.add(batch_key)
+            _, feed, changed_items = self._recompute_state(
+                state, run_adjudicator=True, bump_revision=True
+            )
+            self._persist_visit(state)
+            if state.last_checklist_y is not None:
+                self._mirror_to_visit_store(
+                    state,
+                    state.last_checklist_y,
+                    event_type="d2_event",
+                    idempotency_key=f"app-batch-{batch.client_batch_id}"[:128],
+                    event_payload={
+                        "kind": "app_sync_batch",
+                        "answers": len(answers.candidates),
+                        "draft_facts": len(drafts.candidates),
+                        "transcripts": len(events),
+                        "photos_meta": len(batch.photos),
+                    },
+                )
+            self.event_bus.publish_sync(
+                SSEEventPayload(
+                    event_type="y_delta",
+                    visit_id=state.visit_id,
+                    visit_revision=state.visit_revision,
+                    changed_item_ids=changed_items,
+                    message="Synced capture batch from the field app.",
+                )
+            )
+            followups = app_contract.build_followups(state.last_checklist_y, feed)
+            log.info(
+                "app_sync visit=%s answers=%d ignored=%d drafts=%d dropped=%d transcripts=%d",
+                state.visit_id,
+                len(answers.candidates),
+                len(answers.ignored_client_ids),
+                len(drafts.candidates),
+                drafts.dropped,
+                len(events),
+            )
+            return AppSyncResponse(
+                visit_id=state.visit_id,
+                accepted_event_ids=legacy.accepted_event_ids if legacy else [],
+                deduped_event_ids=legacy.deduped_event_ids if legacy else [],
+                rejected_event_ids=legacy.rejected_event_ids if legacy else [],
+                visit_revision=state.visit_revision,
+                recomputed=True,
+                copilot_feed=feed,
+                accepted=not (legacy and legacy.rejected_event_ids),
+                followups=followups,
+                ingested_answers=len(answers.candidates),
+                ingested_draft_facts=len(drafts.candidates),
+                ingested_transcripts=len(events),
+                ignored_answer_client_ids=answers.ignored_client_ids,
+                dropped_draft_facts=drafts.dropped,
+            )
+
+    def submit_visit(self, visit_id: str, req: SubmitVisitRequest) -> SubmitVisitResponse:
+        """Record that the consultant is leaving; overridden flags stay open but are marked."""
+        if req.submission_completeness == "exception" and req.exception_reason is None:
+            raise ValidationDomainError(
+                "exception_reason is required for an exception submission.",
+                error_code="VALIDATION_ERROR",
+            )
+        if req.submission_completeness == "complete" and req.overridden_issue_ids:
+            raise ValidationDomainError(
+                "overridden_issue_ids is only allowed for an exception submission.",
+                error_code="VALIDATION_ERROR",
+            )
+        with self._lock:
+            state = self._get_state(visit_id)
+            current = self.get_checklist_y(visit_id)
+            known_flags = {f.flag_id for f in current.flags}
+            flag_ids: list[str] = []
+            other_ids: list[str] = []
+            for issue_id in dict.fromkeys(req.overridden_issue_ids):
+                flag_id = issue_id.removeprefix("flag-") if issue_id.startswith("flag-") else None
+                if flag_id is not None and flag_id in known_flags:
+                    flag_ids.append(flag_id)
+                else:
+                    other_ids.append(issue_id)
+            state.submission = {
+                "completeness": req.submission_completeness,
+                "reason": req.exception_reason,
+                "note": req.exception_note,
+                "overridden_flag_ids": flag_ids,
+                "overridden_other_ids": other_ids,
+                "at": utc_now().isoformat(),
+            }
+            checklist_y, _, _ = self._recompute_state(
+                state,
+                run_adjudicator=bool(state.vision_observations or state.fact_store.all_records()),
+                bump_revision=True,
+            )
+            self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="visit_submitted",
+                event_payload={
+                    "completeness": req.submission_completeness,
+                    "reason": req.exception_reason,
+                    "overridden_flag_count": len(flag_ids),
+                    "overridden_other_count": len(other_ids),
+                },
+            )
+            self.event_bus.publish_sync(
+                SSEEventPayload(
+                    event_type="y_delta",
+                    visit_id=state.visit_id,
+                    visit_revision=state.visit_revision,
+                    changed_flag_ids=flag_ids,
+                    message=f"Visit submitted by the consultant ({req.submission_completeness}).",
+                )
+            )
+            log.info(
+                "visit_submitted visit=%s completeness=%s flags=%d other=%d",
+                state.visit_id,
+                req.submission_completeness,
+                len(flag_ids),
+                len(other_ids),
+            )
+            return SubmitVisitResponse(
+                visit_id=state.visit_id,
+                submission_completeness=req.submission_completeness,
+                overridden_flag_ids=flag_ids,
+                overridden_other_ids=other_ids,
+                visit_revision=state.visit_revision,
             )
 
     def get_checklist_y(self, visit_id: str) -> ChecklistYView:

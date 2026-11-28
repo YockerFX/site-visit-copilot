@@ -76,8 +76,10 @@ export function RightSidebar({
 
   function copyAddress() {
     const full = `${visit.customer.street}, ${visit.customer.postalCode} ${visit.customer.city}`
-    navigator.clipboard?.writeText(full).catch(() => {})
-    onNotify(`Objektadresse kopiert: ${full}`)
+    navigator.clipboard
+      ?.writeText(full)
+      .then(() => onNotify(`Objektadresse kopiert: ${full}`))
+      .catch(() => onNotify('Kopieren fehlgeschlagen: Zwischenablage nicht verfügbar'))
   }
 
   return (

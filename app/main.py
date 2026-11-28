@@ -15,6 +15,8 @@ from app.auth import configure_api_auth
 from app.contracts.common import CONTRACT_VERSION
 from app.pipeline.orchestrator import VisitPipeline
 from app.security import configure_security, maybe_enable_aikido_zen
+from app.voice import health_router as voice_health_router
+from app.voice import router as voice_router
 
 log = logging.getLogger("app.main")
 
@@ -68,6 +70,8 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
     register_exception_handlers(application)
 
     application.include_router(router)
+    application.include_router(voice_router)
+    application.include_router(voice_health_router)
     return application
 
 

@@ -8,6 +8,7 @@ import {
   Plus,
   Upload,
 } from 'lucide-react'
+import { AuthImage } from '@/components/AuthImage'
 import { cn } from '@/lib/utils'
 import type { EvidenceItem, PhotoRecord, PhotoSlotDef } from '@/types/visit'
 
@@ -188,7 +189,7 @@ export function PhotoSlotsCard({
                   }
                   className="relative aspect-[4/3] w-full overflow-hidden rounded-[18px] bg-[#ECE9E1] ring-1 ring-black/6 cursor-pointer"
                 >
-                  <img
+                  <AuthImage
                     src={photo.url}
                     alt={photo.slotLabel}
                     loading="lazy"

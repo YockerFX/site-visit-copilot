@@ -113,3 +113,7 @@ CLICKHOUSE_MODE: str = os.environ.get("CLICKHOUSE_MODE", "auto").strip().lower()
 # Upload size limits
 MAX_IMAGE_UPLOAD_BYTES: int = 15 * 1024 * 1024
 MAX_AUDIO_UPLOAD_BYTES: int = 25 * 1024 * 1024
+
+GRADIUM_REGION = os.environ.get("GRADIUM_REGION", "eu")
+GRADIUM_VOICE_ID = os.environ.get("GRADIUM_VOICE_ID", "6XwZeudK_gn719g5")
+MOCK_GRADIUM = os.environ.get("MOCK_GRADIUM") == "1"

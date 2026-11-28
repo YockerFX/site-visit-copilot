@@ -1,4 +1,5 @@
 import { Camera, CheckCircle2, Mic, ShieldAlert, X } from 'lucide-react'
+import { AuthImage } from '@/components/AuthImage'
 import type { EvidenceItem } from '@/types/visit'
 
 interface EvidenceModalProps {
@@ -6,6 +7,17 @@ interface EvidenceModalProps {
   secondaryEvidence?: EvidenceItem
   title: string
   onClose: () => void
+}
+
+/** bbox is [ymin, xmin, ymax, xmax] on a 0-1000 scale. */
+function bboxStyle(bbox: number[]) {
+  const [ymin, xmin, ymax, xmax] = bbox.map((v) => Math.min(1000, Math.max(0, v)))
+  return {
+    top: `${ymin / 10}%`,
+    left: `${xmin / 10}%`,
+    height: `${(ymax - ymin) / 10}%`,
+    width: `${(xmax - xmin) / 10}%`,
+  }
 }
 
 export function EvidenceModal({
@@ -50,11 +62,21 @@ export function EvidenceModal({
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
             <div className="relative overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
-              <img
-                src={evidence.url}
-                alt={evidence.file ?? title}
-                className="max-h-[52vh] w-full rounded-[15px] object-contain"
-              />
+              {/* The wrapper shrinks to the rendered image so percent boxes line up with it. */}
+              <div className="relative mx-auto w-fit max-w-full">
+                <AuthImage
+                  src={evidence.url}
+                  alt={evidence.file ?? title}
+                  className="block max-h-[52vh] max-w-full rounded-[15px] object-contain"
+                />
+                {evidence.bbox && evidence.bbox.length === 4 && (
+                  <div
+                    data-testid="evidence-bbox"
+                    className="pointer-events-none absolute rounded-sm border-2 border-[#FFDA44] bg-[#FFDA44]/15 shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
+                    style={bboxStyle(evidence.bbox)}
+                  />
+                )}
+              </div>
               {evidence.highlightLabel && (
                 <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#1B1D20]/84 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
                   <ShieldAlert className="h-3.5 w-3.5 text-[#FFDA44]" />
@@ -112,7 +134,7 @@ export function EvidenceModal({
               ) : (
                 <div className="flex items-center gap-3">
                   {secondaryEvidence.url && (
-                    <img
+                    <AuthImage
                       src={secondaryEvidence.url}
                       alt={secondaryEvidence.file ?? 'Gegenbeleg'}
                       className="h-14 w-14 rounded-lg object-cover border border-[#E5E5E5]"

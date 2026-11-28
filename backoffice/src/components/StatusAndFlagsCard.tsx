@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
+import { AuthImage } from '@/components/AuthImage'
 import { cn } from '@/lib/utils'
 import type { EvidenceItem, VisitFlag, VisitRecord, VisitReviewStatus } from '@/types/visit'
 
@@ -232,7 +233,7 @@ export function StatusAndFlagsCard({
                         className="group relative h-13 w-13 shrink-0 overflow-hidden rounded-[14px] border border-[#E6E3DC] bg-[#F7F5EF] ring-1 ring-black/5 cursor-pointer"
                         title="Belegfoto vergrößern"
                       >
-                        <img
+                        <AuthImage
                           src={photoEv.url}
                           alt={flag.title}
                           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-106"
