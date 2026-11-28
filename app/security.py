@@ -22,6 +22,8 @@ SECURITY_HEADERS: dict[str, str] = {
     "Content-Security-Policy": "default-src 'self'",
 }
 
+CSP_EXEMPT_PATHS: frozenset[str] = frozenset({"/docs", "/redoc", "/docs/oauth2-redirect"})
+
 ALLOWED_UPLOAD_SUFFIXES: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".heic", ".m4a", ".wav", ".webm", ".mp3"}
 )
@@ -32,7 +34,7 @@ def get_allowed_origins() -> list[str]:
     raw = os.environ.get("ALLOWED_ORIGINS", "")
     origins = [o.strip() for o in raw.split(",") if o.strip()] or list(DEFAULT_ALLOWED_ORIGINS)
     if "*" in origins:
-        raise ValueError("Wildcard '*' is not allowed in ALLOWED_ORIGINS with credentials enabled.")
+        raise ValueError("Wildcard '*' is not allowed in ALLOWED_ORIGINS.")
     return origins
 
 
@@ -41,7 +43,7 @@ def configure_security(app: FastAPI) -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_allowed_origins(),
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
@@ -49,7 +51,11 @@ def configure_security(app: FastAPI) -> None:
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
+        skip_csp = request.url.path in CSP_EXEMPT_PATHS
         for header, value in SECURITY_HEADERS.items():
+            # Swagger UI and ReDoc load CDN assets and inline scripts that strict CSP blocks.
+            if skip_csp and header == "Content-Security-Policy":
+                continue
             response.headers.setdefault(header, value)
         proto = request.headers.get("x-forwarded-proto", request.url.scheme)
         if proto == "https":

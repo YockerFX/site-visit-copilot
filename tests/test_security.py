@@ -32,6 +32,17 @@ def test_security_headers_present():
     assert "Strict-Transport-Security" not in resp.headers
 
 
+@pytest.mark.parametrize("path", ["/docs", "/redoc"])
+def test_csp_skipped_for_docs_paths(path: str):
+    client = TestClient(_make_app())
+    resp = client.get(path)
+    assert resp.status_code == 200
+    assert "content-security-policy" not in {k.lower() for k in resp.headers}
+    for header, expected in SECURITY_HEADERS.items():
+        if header != "Content-Security-Policy":
+            assert resp.headers[header] == expected
+
+
 def test_hsts_header_added_for_https():
     client = TestClient(_make_app())
     resp = client.get("/health", headers={"x-forwarded-proto": "https"})
@@ -39,12 +50,13 @@ def test_hsts_header_added_for_https():
     assert resp.headers["Strict-Transport-Security"] == "max-age=31536000; includeSubDomains"
 
 
-def test_cors_explicit_origin_only(monkeypatch):
+def test_cors_explicit_origin_only_without_credentials(monkeypatch):
     monkeypatch.setenv("ALLOWED_ORIGINS", "http://localhost:5173")
     client = TestClient(_make_app())
 
     allowed = client.get("/health", headers={"Origin": "http://localhost:5173"})
     assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert "access-control-allow-credentials" not in allowed.headers
 
     blocked = client.get("/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in blocked.headers

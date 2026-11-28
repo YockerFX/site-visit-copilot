@@ -15,5 +15,6 @@ GATE: the gate command for your area from CLAUDE.md section 1. Evidence as requi
 ORDER: test first where logic branches, then implementation, then gate, then commit (English messages, prefix by area). One commit per step. Push the branch (git push -u origin $BR) and open a PR with 'Closes #$N' (gh pr create).
 STOP: per the plan's STOP section. On STOP: commit WIP, comment the finding on issue #$N, add label status:blocked, end.
 FORBIDDEN: files outside the plan's scope; suppressions; secrets in code/logs (never print .env); merging to main.
+SECURITY: before every commit run ~/.local/bin/aikido-local-scanner pre-commit-scan . and uv run ruff check . ; never add a dependency without stating why in the PR.
 TIMEBOX: 60 min.
 REPORT: as a comment on issue #$N: commit SHAs + last lines of gate output, evidence (curl output / screenshot path), HACKs, open points." 
