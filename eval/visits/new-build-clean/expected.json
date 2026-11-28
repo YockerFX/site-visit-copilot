@@ -1,0 +1,96 @@
+{
+  "visit_id": "new-build-clean",
+  "description": "2024 new build with modern meter cabinet and open garden; false-positive test, no high flags expected",
+  "photos": {
+    "01_roof_modern_clean.jpg": "roof_overview_1",
+    "02_meter_cabinet_modern.jpg": "meter_cabinet_open",
+    "03_hp_outdoor_open_garden.jpg": "hp_spot_photo"
+  },
+  "later_photos": {},
+  "items": {
+    "building.year": {
+      "status": "filled",
+      "value": 2024
+    },
+    "building.listed": {
+      "status": "filled",
+      "value": "no"
+    },
+    "customer.owner": {
+      "status": "filled",
+      "value": "owner_resident"
+    },
+    "customer.timeline": {
+      "status": "filled",
+      "value": "asap"
+    },
+    "customer.desired_kwp": {
+      "status": "filled",
+      "value": "max"
+    },
+    "customer.consumption_kwh": {
+      "status": "filled",
+      "value": 6500
+    },
+    "customer.competing_offer": {
+      "status": "filled",
+      "value": true
+    },
+    "customer.wants": {
+      "status": "filled",
+      "value": "both"
+    },
+    "roof.existing_systems": {
+      "status": "filled",
+      "value": [
+        "none"
+      ]
+    },
+    "roof.obstacles": {
+      "status": "filled",
+      "value": [
+        "none"
+      ]
+    },
+    "meter_cabinet.fuse_type": {
+      "status": "filled",
+      "value": "circuit_breaker"
+    },
+    "meter_cabinet.board_material": {
+      "status": "filled",
+      "value": "modern_plastic_metal"
+    },
+    "meter_cabinet.meter_type": {
+      "status": "filled",
+      "value": "smart_meter"
+    },
+    "heat_pump.location_candidate": {
+      "status": "filled",
+      "value": "back_garden"
+    },
+    "heat_pump.distance_to_neighbour_bucket": {
+      "status": "filled",
+      "value": "20_50m"
+    },
+    "photo.roof_overview_1": {
+      "status": "filled"
+    },
+    "photo.meter_cabinet_open": {
+      "status": "filled"
+    },
+    "photo.hp_spot_photo": {
+      "status": "filled"
+    },
+    "photo.hak_photo": {
+      "status": "missing"
+    }
+  },
+  "flags": [],
+  "followups_include": [
+    "hak_photo"
+  ],
+  "known_failures": [
+    "meter_cabinet.meter_type: the meter reads 'eHZ' (electronic), which a model may call electronic_basic instead of smart_meter",
+    "heat_pump.distance_to_neighbour_bucket: the photo shows a hedge and fence, no neighbour; the bucket rests on the spoken 'about twenty metres'"
+  ]
+}

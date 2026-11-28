@@ -1,0 +1,390 @@
+{
+  "meetingName": "Beratung Lindenweg 7",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "So, guten Tag zusammen, ich bin vom Solarbetrieb, wir hatten telefoniert. Das hier ist also der Lindenweg 7?"
+    },
+    {
+      "timeSeconds": 15.2,
+      "speaker": "Speaker 2",
+      "text": "Ja genau, kommen Sie rein. Die Schuhe können Sie anlassen."
+    },
+    {
+      "timeSeconds": 23.7,
+      "speaker": "Speaker 3",
+      "text": "Möchten Sie einen Kaffee? Wir haben gerade frisch aufgesetzt."
+    },
+    {
+      "timeSeconds": 33.1,
+      "speaker": "Speaker 1",
+      "text": "Sehr gerne, danke. Also, ich würde erst mal ums Haus gehen und mir alles anschauen, und wir reden zwischendurch."
+    },
+    {
+      "timeSeconds": 44.6,
+      "speaker": "Speaker 2",
+      "text": "Ja, äh, klar. Fangen wir draußen an?"
+    },
+    {
+      "timeSeconds": 51.5,
+      "speaker": "Speaker 1",
+      "text": "Genau. Erst mal zum Grundsätzlichen. Wie alt ist das Haus ungefähr?"
+    },
+    {
+      "timeSeconds": 61.4,
+      "speaker": "Speaker 2",
+      "text": "Das ist Baujahr 1968, mein Schwiegervater hat das damals gebaut."
+    },
+    {
+      "timeSeconds": 69.4,
+      "speaker": "Speaker 3",
+      "text": "Ja, 68, das stimmt. Wir haben es vor zwölf Jahren übernommen."
+    },
+    {
+      "timeSeconds": 78.1,
+      "speaker": "Speaker 1",
+      "text": "Und Sie wohnen selbst drin, das Haus gehört Ihnen?"
+    },
+    {
+      "timeSeconds": 86.8,
+      "speaker": "Speaker 2",
+      "text": "Ja, wir wohnen hier selbst, das gehört uns beiden."
+    },
+    {
+      "timeSeconds": 93.8,
+      "speaker": "Speaker 1",
+      "text": "Gut. Steht das Haus unter Denkmalschutz? Das fragen wir immer."
+    },
+    {
+      "timeSeconds": 102.6,
+      "speaker": "Speaker 3",
+      "text": "Nein, nein, das ist ein ganz normales Siedlungshaus. Kein Denkmalschutz."
+    },
+    {
+      "timeSeconds": 112.8,
+      "speaker": "Speaker 1",
+      "text": "Prima. Dann zum Dach. Was ist da drauf, wissen Sie das?"
+    },
+    {
+      "timeSeconds": 120.2,
+      "speaker": "Speaker 2",
+      "text": "Das sind, äh, Betondachsteine, glaube ich. Die sind noch original."
+    },
+    {
+      "timeSeconds": 129.3,
+      "speaker": "Speaker 1",
+      "text": "Okay, das sehe ich gleich. Ist da schon irgendwas montiert? Solar, Solarthermie?"
+    },
+    {
+      "timeSeconds": 140.1,
+      "speaker": "Speaker 2",
+      "text": "Nein, bisher nichts. Das Dach ist komplett leer, bis auf den Schornstein und das eine Dachfenster."
+    },
+    {
+      "timeSeconds": 150.6,
+      "speaker": "Speaker 1",
+      "text": "Und die Garage da hinten, gehört die auch dazu?"
+    },
+    {
+      "timeSeconds": 158.2,
+      "speaker": "Speaker 3",
+      "text": "Ja, die Doppelgarage. Die ist, ich glaube, auch aus den Sechzigern. Die Wellplatten sind schon ziemlich grau."
+    },
+    {
+      "timeSeconds": 171.1,
+      "speaker": "Speaker 1",
+      "text": "Hm. Das schaue ich mir nachher noch genauer an. Haben Sie die mal anfassen lassen oder erneuert?"
+    },
+    {
+      "timeSeconds": 181.5,
+      "speaker": "Speaker 2",
+      "text": "Nein, die ist so geblieben, wie sie war."
+    },
+    {
+      "timeSeconds": 188.6,
+      "speaker": "Speaker 1",
+      "text": "Gut. Ich mache da ein paar Fotos."
+    },
+    {
+      "timeSeconds": 196.1,
+      "speaker": "Speaker 2",
+      "text": "Machen Sie nur. Ich halte solange den Hund fest."
+    },
+    {
+      "timeSeconds": 203.0,
+      "speaker": "Speaker 1",
+      "text": "So, wieder da. Dann erzählen Sie mal, was haben Sie sich denn vorgestellt?"
+    },
+    {
+      "timeSeconds": 212.6,
+      "speaker": "Speaker 2",
+      "text": "Also, wir wollen auf jeden Fall eine Photovoltaikanlage. Und dazu einen Speicher, dass wir abends auch was davon haben."
+    },
+    {
+      "timeSeconds": 226.2,
+      "speaker": "Speaker 3",
+      "text": "Und die Gasheizung ist ja auch schon ewig alt, die wollen wir loswerden. Wir wollen eine Wärmepumpe."
+    },
+    {
+      "timeSeconds": 236.8,
+      "speaker": "Speaker 1",
+      "text": "Verstanden. Photovoltaik, Batteriespeicher und Wärmepumpe. Wie groß soll die Anlage denn werden?"
+    },
+    {
+      "timeSeconds": 248.0,
+      "speaker": "Speaker 2",
+      "text": "Ähm, so zehn, zwölf Kilowattpeak, haben wir uns gedacht. Mein Bruder hat zehn und ist zufrieden."
+    },
+    {
+      "timeSeconds": 260.0,
+      "speaker": "Speaker 1",
+      "text": "Das passt von der Dachfläche wahrscheinlich ganz gut. Wie viel Strom verbrauchen Sie im Jahr?"
+    },
+    {
+      "timeSeconds": 270.1,
+      "speaker": "Speaker 3",
+      "text": "Moment, ich hole die Abrechnung. Das waren, ähm, 4.800 Kilowattstunden letztes Jahr."
+    },
+    {
+      "timeSeconds": 280.4,
+      "speaker": "Speaker 2",
+      "text": "Genau, so um die 4.800. Wir sind ja nur zu zweit, die Kinder sind aus dem Haus."
+    },
+    {
+      "timeSeconds": 291.1,
+      "speaker": "Speaker 1",
+      "text": "Alles klar. Und wann soll das Ganze laufen?"
+    },
+    {
+      "timeSeconds": 297.7,
+      "speaker": "Speaker 2",
+      "text": "Am liebsten vor dem Sommer. Wir wollen die Heizung nicht noch einen Winter mitschleppen."
+    },
+    {
+      "timeSeconds": 308.3,
+      "speaker": "Speaker 3",
+      "text": "Ja, so im Mai, Juni wäre schön. Aber wir sind da nicht ganz fest, wenn es nicht anders geht."
+    },
+    {
+      "timeSeconds": 320.0,
+      "speaker": "Speaker 1",
+      "text": "Gut, ich schreibe vor dem Sommer auf. Haben Sie schon ein anderes Angebot eingeholt?"
+    },
+    {
+      "timeSeconds": 329.5,
+      "speaker": "Speaker 3",
+      "text": "Nein, nein, Sie sind der Erste, der bei uns war."
+    },
+    {
+      "timeSeconds": 337.2,
+      "speaker": "Speaker 2",
+      "text": "Ja, wir wollten erst mal hören, was überhaupt geht."
+    },
+    {
+      "timeSeconds": 345.9,
+      "speaker": "Speaker 1",
+      "text": "Sehr gut. Dann gehen wir mal in den Keller, da ist ja vermutlich der Zählerschrank."
+    },
+    {
+      "timeSeconds": 355.4,
+      "speaker": "Speaker 2",
+      "text": "Ja, hier die Treppe runter. Vorsicht, die ist ein bisschen steil. Ich mache das Licht an."
+    },
+    {
+      "timeSeconds": 366.0,
+      "speaker": "Speaker 1",
+      "text": "Danke. Oh, das ist ja ein richtiger Klassiker hier."
+    },
+    {
+      "timeSeconds": 374.8,
+      "speaker": "Speaker 2",
+      "text": "Ja, der Kasten ist von früher. Da hat noch nie jemand was gemacht, glaube ich."
+    },
+    {
+      "timeSeconds": 383.8,
+      "speaker": "Speaker 1",
+      "text": "Ich sehe, da ist noch ein Zähler mit Drehscheibe drin. Ich fotografiere den mal."
+    },
+    {
+      "timeSeconds": 393.9,
+      "speaker": "Speaker 3",
+      "text": "Ist das schlimm? Der läuft ja einwandfrei."
+    },
+    {
+      "timeSeconds": 402.0,
+      "speaker": "Speaker 1",
+      "text": "Das klären wir nachher. Ich nehme erst mal alles auf. Wo ist denn Ihre Heizung?"
+    },
+    {
+      "timeSeconds": 411.1,
+      "speaker": "Speaker 2",
+      "text": "Gleich im Raum nebenan. Das ist eine Gastherme, die hängt da an der Wand."
+    },
+    {
+      "timeSeconds": 420.6,
+      "speaker": "Speaker 1",
+      "text": "Wissen Sie, wie alt die ist?"
+    },
+    {
+      "timeSeconds": 427.7,
+      "speaker": "Speaker 2",
+      "text": "Puh, das weiß ich nicht genau. Älter als zwanzig Jahre bestimmt. Das Typenschild ist hinten irgendwo."
+    },
+    {
+      "timeSeconds": 438.4,
+      "speaker": "Speaker 1",
+      "text": "Okay, dann versuche ich, das Schild zu fotografieren. Und wie machen Sie das Warmwasser?"
+    },
+    {
+      "timeSeconds": 449.0,
+      "speaker": "Speaker 3",
+      "text": "Das Warmwasser kommt bei uns nur aus dem kleinen Boiler, dem Durchlauferhitzer unter der Spüle."
+    },
+    {
+      "timeSeconds": 460.9,
+      "speaker": "Speaker 2",
+      "text": "Ja, einen großen Warmwasserspeicher haben wir nicht. Fürs Duschen läuft das alles über so einen kleinen Erhitzer im Bad."
+    },
+    {
+      "timeSeconds": 473.0,
+      "speaker": "Speaker 1",
+      "text": "Verstehe, also kein Speicher im Haus."
+    },
+    {
+      "timeSeconds": 479.9,
+      "speaker": "Speaker 3",
+      "text": "Genau, kein Speicher."
+    },
+    {
+      "timeSeconds": 486.5,
+      "speaker": "Speaker 1",
+      "text": "Gut. Ich mache hier im Heizungsraum ein paar Fotos, Moment. Es ist ein bisschen dunkel."
+    },
+    {
+      "timeSeconds": 496.2,
+      "speaker": "Speaker 2",
+      "text": "Soll ich die Taschenlampe holen?"
+    },
+    {
+      "timeSeconds": 502.8,
+      "speaker": "Speaker 1",
+      "text": "Ja, bitte. Das Foto von hinten wird sonst nichts. Ich versuche es später nochmal."
+    },
+    {
+      "timeSeconds": 513.7,
+      "speaker": "Speaker 2",
+      "text": "Hier, bitte. Ach so, das Hauptlicht geht nicht, die Lampe ist kaputt."
+    },
+    {
+      "timeSeconds": 522.1,
+      "speaker": "Speaker 1",
+      "text": "Danke. Dann zur Wärmepumpe. Wo könnte denn das Außengerät hin?"
+    },
+    {
+      "timeSeconds": 530.9,
+      "speaker": "Speaker 3",
+      "text": "Wir dachten an die Seite vom Haus, da ist der schmale Weg zum Garten."
+    },
+    {
+      "timeSeconds": 540.9,
+      "speaker": "Speaker 2",
+      "text": "Ja, aber da ist das Nachbarhaus ziemlich dicht dran. Vielleicht drei, vier Meter."
+    },
+    {
+      "timeSeconds": 550.2,
+      "speaker": "Speaker 1",
+      "text": "Das ist eng, wegen dem Schall. Das müssen wir uns genau ansehen, da gibt es Abstandsregeln."
+    },
+    {
+      "timeSeconds": 561.0,
+      "speaker": "Speaker 3",
+      "text": "Hinten im Garten wäre mehr Platz, aber da ist das Schlafzimmerfenster."
+    },
+    {
+      "timeSeconds": 571.1,
+      "speaker": "Speaker 1",
+      "text": "Mhm. Ich schaue mir beide Stellen an."
+    },
+    {
+      "timeSeconds": 577.2,
+      "speaker": "Speaker 2",
+      "text": "Falls wir irgendwann mal ein E-Auto hätten, dann bräuchten wir wohl auch was an der Garage, oder?"
+    },
+    {
+      "timeSeconds": 588.4,
+      "speaker": "Speaker 1",
+      "text": "Dazu kann ich Ihnen später mehr sagen. Heute geht es erst mal nur um die drei Dinge."
+    },
+    {
+      "timeSeconds": 599.5,
+      "speaker": "Speaker 3",
+      "text": "Ja, das ist ja nur so ein Gedanke. Momentan fahren wir beide noch Benziner und das bleibt auch erst mal so."
+    },
+    {
+      "timeSeconds": 610.7,
+      "speaker": "Speaker 1",
+      "text": "Alles klar, dann lassen wir das beiseite. Ich würde Ihnen aber unbedingt ein Energiemanagementsystem empfehlen, das steuert Speicher und Wärmepumpe zusammen."
+    },
+    {
+      "timeSeconds": 626.2,
+      "speaker": "Speaker 2",
+      "text": "Hm, ja, mal sehen. Das müssten Sie uns dann im Angebot erklären."
+    },
+    {
+      "timeSeconds": 635.9,
+      "speaker": "Speaker 3",
+      "text": "Wir wollen erst mal den Preis sehen."
+    },
+    {
+      "timeSeconds": 641.9,
+      "speaker": "Speaker 1",
+      "text": "Natürlich. Ich erkläre Ihnen später in Ruhe, was das bringt."
+    },
+    {
+      "timeSeconds": 650.5,
+      "speaker": "Speaker 1",
+      "text": "Noch eine Frage: Das Gerüst. Kann man rundherum aufstellen?"
+    },
+    {
+      "timeSeconds": 659.8,
+      "speaker": "Speaker 2",
+      "text": "Vorne ja, auf der Seite zur Garage wird es eng, da steht der Zaun."
+    },
+    {
+      "timeSeconds": 668.1,
+      "speaker": "Speaker 1",
+      "text": "Alles klar. Und die Hausanschlusskasten, wo kommt die Leitung von der Straße rein?"
+    },
+    {
+      "timeSeconds": 678.2,
+      "speaker": "Speaker 2",
+      "text": "Der ist, glaube ich, hier im Keller an der Wand. Ich zeige es Ihnen später, ich muss erst nachdenken."
+    },
+    {
+      "timeSeconds": 690.5,
+      "speaker": "Speaker 1",
+      "text": "Kein Problem, das fotografiere ich dann noch."
+    },
+    {
+      "timeSeconds": 697.2,
+      "speaker": "Speaker 3",
+      "text": "Brauchen Sie sonst noch was von uns?"
+    },
+    {
+      "timeSeconds": 704.1,
+      "speaker": "Speaker 1",
+      "text": "Ich denke, ich habe fast alles. Ich gehe noch einmal die Liste durch und melde mich dann mit dem Angebot."
+    },
+    {
+      "timeSeconds": 716.7,
+      "speaker": "Speaker 2",
+      "text": "Super. Dann trinken wir erst mal den Kaffee."
+    },
+    {
+      "timeSeconds": 723.4,
+      "speaker": "Speaker 3",
+      "text": "Ja, kommen Sie, der wird sonst kalt."
+    }
+  ]
+}
