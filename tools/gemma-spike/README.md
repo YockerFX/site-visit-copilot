@@ -6,7 +6,7 @@ short JSON in under 8 s per photo without being killed for memory? Go/no-go for 
 Nothing here was run (written on Linux without Xcode). Every API detail is tagged.
 Tags: [verified: URL] = read in official docs or source. [UNVERIFIED] = not confirmed, test tonight.
 
-Files: `GemmaSpikeApp.swift` (the whole app, one file), this README.
+Files: `GemmaSpike.xcodeproj` (ready to open), `GemmaSpike/GemmaSpikeApp.swift` (the whole app, one file), this README.
 
 ---
 
@@ -56,37 +56,37 @@ Files: `GemmaSpikeApp.swift` (the whole app, one file), this README.
    ```
    [UNVERIFIED] that this file needs no login. If you get an HTML page or 401/403, accept the model terms on the HF page while logged in, then `pip install -U huggingface_hub && huggingface-cli login && huggingface-cli download litert-community/gemma-4-E2B-it-litert-lm gemma-4-E2B-it.litertlm --local-dir .`.
 
-### B. Create the Xcode project
+### B. Open the Xcode project (preconfigured)
 
-2. Xcode > File > New > Project > iOS > App. Product name `GemmaSpike`, Interface SwiftUI, Language Swift. Team: your Personal Team (Apple ID). Bundle id something unique, e.g. `com.yourname.gemmaspike`.
-3. Target > General > Minimum Deployments: iOS 17.0 (or your phone's iOS if lower than 17; then replace the two-parameter `onChange` in the file with the one-parameter form).
-4. Delete the generated `GemmaSpikeApp.swift` and `ContentView.swift` from the project (Move to Trash). Drag in `tools/gemma-spike/GemmaSpikeApp.swift` from this repo (tick "Copy items" and your target). It contains the `@main` entry point.
-5. File > Add Package Dependencies... > paste `https://github.com/google-ai-edge/LiteRT-LM.git`. Dependency rule: start with "Up to Next Major Version" from `0.18.0` as the sample README suggests; if resolution fails or the API differs from the file, pick Branch `main`. Add the **LiteRTLM** product to the GemmaSpike target. [verified: ios_and_mac README above]
-   - If "no such module LiteRTLM": Target > General > Frameworks, Libraries, and Embedded Content > `+` > LiteRTLM. [verified: same README]
-   - If package resolution complains about Git LFS: `GIT_LFS_SKIP_SMUDGE=1 xcodebuild -resolvePackageDependencies -project GemmaSpike.xcodeproj`, then File > Packages > Resolve Package Versions. [verified: same README]
-6. Target > Info > add two rows so the model can be copied in through Finder and Files (standard iOS keys, [UNVERIFIED] by Google, this is plain Apple behaviour):
-   - `Application supports iTunes file sharing` (`UIFileSharingEnabled`) = YES
-   - `Supports opening documents in place` (`LSSupportsOpeningDocumentsInPlace`) = YES
-7. Signing & Capabilities: leave as is. Do not add Increased Memory Limit yet.
-8. Run in Release, not Debug: Product > Scheme > Edit Scheme > Run > Build Configuration = Release. Also turn off Metal API Validation and GPU frame capture (Run > Diagnostics, Options), or the timings are inflated. [general Xcode practice, UNVERIFIED for this library]
-9. Plug in the iPhone, select it as destination, Cmd+R. First time on the phone: Settings > General > VPN & Device Management > trust your developer certificate. Free Apple ID profiles expire after 7 days, which does not matter for tonight.
+`GemmaSpike.xcodeproj` in this folder already has: iOS 17 target, LiteRT-LM package (branch `main`, product **LiteRTLM**),
+Finder file sharing keys (`UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`), and a shared scheme that runs
+in **Release** with Metal API validation and GPU frame capture off. The project was written by hand and parsed with a
+pbxproj parser, but not opened in Xcode yet [UNVERIFIED]. If Xcode refuses it, fall back to a new App project and drag
+`GemmaSpike/GemmaSpikeApp.swift` in (old manual steps: git history of this file).
+
+2. Open `GemmaSpike.xcodeproj`. Wait until "Resolving package graph" finishes (downloads the LiteRT-LM binary, a few minutes).
+   - If package resolution complains about Git LFS: `GIT_LFS_SKIP_SMUDGE=1 xcodebuild -resolvePackageDependencies -project GemmaSpike.xcodeproj`, then File > Packages > Resolve Package Versions. [verified: ios_and_mac README]
+   - If the build fails with "extra argument speculativeDecodingConfig", delete that argument in `GemmaSpikeApp.swift` (see the comment there).
+3. Target GemmaSpike > Signing & Capabilities > Team: your Personal Team (Apple ID). If the bundle id is taken, change `dev.r00tnomade.gemmaspike` to anything unique. Do not add Increased Memory Limit yet.
+4. Plug in the iPhone (or pair it for Wi-Fi debugging), select it as destination, Cmd+R. First time on the phone: Settings > General > VPN & Device Management > trust your developer certificate. If iOS asks, enable Developer Mode (Settings > Privacy & Security). Free Apple ID profiles expire after 7 days, which does not matter for tonight.
 
 ### C. Put the model on the phone
 
 Options, best first (the app looks in the app's Documents folder first, then the bundle):
 
-- **Finder file sharing (recommended).** After the app has been installed once with step 6 in place: connect iPhone, open Finder, select the iPhone in the sidebar, "Files" tab, drag `gemma-4-E2B-it.litertlm` onto GemmaSpike. About 1 to 3 minutes over USB. [standard Apple behaviour, UNVERIFIED for this size]
+- **Download over Wi-Fi in the app.** If no model is found, the app shows "0. Download model over Wi-Fi (2.6 GB)". It fetches the public file from Hugging Face into Documents. Keep the app open with the screen on (iOS suspends foreground downloads in the background). About 5 to 10 minutes on good Wi-Fi.
+- **Finder file sharing (faster if the Mac already has the file).** After the app has been installed once: connect iPhone, open Finder, select the iPhone in the sidebar, "Files" tab, drag `gemma-4-E2B-it.litertlm` onto GemmaSpike. About 1 to 3 minutes over USB. [standard Apple behaviour, UNVERIFIED for this size]
 - **Xcode container upload.** Xcode > Window > Devices and Simulators > your iPhone > select GemmaSpike under Installed Apps > gear icon > Download/Replace Container... or add the file to the `Documents` folder inside the `.xcappdata` package, then Replace Container. Works for dev builds. [UNVERIFIED]
 - **Bundle it.** Drag the file into the Xcode project, tick the target (Build Phases > Copy Bundle Resources if it is not found). This is what Google's sample README does [verified: ios_and_mac README]. Downside: a 2.6 GB app, every rebuild re-copies and re-installs it (slow). Use only if the two above fail.
 - Not recommended: AirDrop / iCloud Drive then a document picker. A 2.6 GB copy into the sandbox doubles storage and the app has no picker.
 
 ### D. Measure
 
-10. Put 3 to 5 test photos in the phone's Photos (AirDrop them): a German meter cabinet (Zaehlerschrank), a main fuse label, a heater nameplate, a roof, plus one junk photo. Real photos of fake/consented sites only (no real customer data, per CLAUDE.md).
-11. In the app: leave MTP off and vision on CPU for the first run. Tap "1. Load model (GPU)". Note `load time`. If it fails, copy the error text verbatim into the table below (that alone is the finding).
-12. Tap "2. Pick photo and run". Do the same photo 3 times. Discard run 1 (shader/cache warm-up), average runs 2 and 3.
-13. Repeat with: MTP on (kill the app, relaunch, load again; the toggle changes the engine config), and Vision GPU (same, relaunch). One variable at a time.
-14. Record the numbers (screen shows all of them; "mem PEAK" is the 100 ms polled maximum of `phys_footprint` [verified: Apple task_vm_info API, standard], "os_proc_available_memory" is the remaining headroom to the app's limit [verified: Apple doc above]).
+5. Put 3 to 5 test photos in the phone's Photos (AirDrop them): a German meter cabinet (Zaehlerschrank), a main fuse label, a heater nameplate, a roof, plus one junk photo. Real photos of fake/consented sites only (no real customer data, per CLAUDE.md).
+6. In the app: leave MTP off and vision on CPU for the first run. Tap "1. Load model (GPU)". Note `load time`. If it fails, copy the error text verbatim into the table below (that alone is the finding).
+7. Tap "2. Pick photo and run". Do the same photo 3 times. Discard run 1 (shader/cache warm-up), average runs 2 and 3.
+8. Repeat with: MTP on (kill the app, relaunch, load again; the toggle changes the engine config), and Vision GPU (same, relaunch). One variable at a time.
+9. Record the numbers (screen shows all of them; "mem PEAK" is the 100 ms polled maximum of `phys_footprint` [verified: Apple task_vm_info API, standard], "os_proc_available_memory" is the remaining headroom to the app's limit [verified: Apple doc above]).
 
 Results table (fill in):
 
