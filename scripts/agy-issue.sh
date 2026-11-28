@@ -12,7 +12,12 @@ SLUG=$(gh issue view $N -R $R --json title -q .title | sed -E 's/^P-([0-9]+).*/p
 [[ "$SLUG" =~ ^p-[0-9]+$ ]] || { echo "issue title must start with P-<number>" >&2; exit 1; }
 WT="$REPO/../svc-wt/$SLUG"; BR="$SLUG-i$N"
 git -C "$REPO" fetch -q origin -- "$BASE"
-[ -d "$WT" ] || git -C "$REPO" worktree add -q "$WT" -b "$BR" "origin/$BASE"
+git -C "$REPO" worktree prune
+# --no-track: parallel launches otherwise race on writing upstream config into .git/config
+if ! git -C "$WT" rev-parse --git-dir >/dev/null 2>&1; then
+  if git -C "$REPO" show-ref -q --verify "refs/heads/$BR"; then git -C "$REPO" worktree add -q "$WT" "$BR"
+  else git -C "$REPO" worktree add -q --no-track -b "$BR" "$WT" "origin/$BASE"; fi
+fi
 # No .env copy into worktrees: gates run without keys (MOCK_GEMINI / cache); real calls use --env-file "$REPO/.env".
 [ -d "$REPO/data" ] && ln -sfn "$REPO/data" "$WT/data"
 gh issue edit $N -R $R --remove-label status:ready --remove-label status:draft --add-label status:in-progress >/dev/null
