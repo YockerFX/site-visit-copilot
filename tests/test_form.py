@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
 
-from app.forms import load_form, load_rules
+from app.forms import load_form, load_reonic_map, load_rules
 
 # Keys supplied by the visit packet (priors), not captured by a slot.
 PRIOR_KEYS = {"building.year"}
@@ -70,9 +70,11 @@ def test_fact_key_catalog_covers_form_and_rules():
 
     cat = load_fact_keys()["keys"]
     form_keys = {k for s in _slots() for k in s["fact_keys"]}
-    assert set(cat) == form_keys
+    assert form_keys <= set(cat)
+    for key in set(cat) - form_keys:
+        assert cat[key].get("capture") == "transcript", key  # no slot, so only the conversation can fill it
     for key, spec in cat.items():
-        assert spec["type"] in {"enum", "list", "bool", "number"}, key
+        assert spec["type"] in {"enum", "list", "bool", "number", "text"}, key
         if spec["type"] in {"enum", "list"}:
             assert spec["values"], key
     for r in load_rules():
@@ -103,3 +105,54 @@ def test_choice_map_matches_slots_and_vocabulary():
     for s in slots.values():
         if s["kind"] == "choice":
             assert s["id"] in cmap, s["id"]
+
+
+def test_reonic_map_references_known_keys_options_and_slots():
+    from app.forms import load_fact_keys
+
+    cat = load_fact_keys()["keys"]
+    photo_slots = {s["id"] for s in _slots() if s["kind"] == "photo"}
+    m = load_reonic_map()
+    for item_id, spec in m["items"].items():
+        kind = spec["kind"]
+        if kind in {"enum", "bool", "text", "number_text"}:
+            assert spec["key"] in cat, item_id
+        if kind == "enum":
+            assert set(spec["options"]) <= set(cat[spec["key"]]["values"]), item_id
+        if kind == "bool":
+            assert cat[spec["key"]]["type"] == "bool", item_id
+        if kind == "text":
+            assert cat[spec["key"]]["type"] == "text", item_id
+        if kind == "number_text":
+            assert cat[spec["key"]]["type"] == "number", item_id
+        if kind == "checkbox":
+            assert all(cat[k]["type"] == "bool" for k in spec["parts"]), item_id
+        if kind == "image":
+            assert set(spec["slots"]) <= photo_slots, item_id
+        if kind == "derived":
+            assert spec["rule"] in m["derived"], item_id
+
+
+def test_reonic_map_covers_checklist_when_available():
+    import json
+
+    import pytest
+
+    path = Path(__file__).parent.parent / "data" / "reonic" / "checklist.example.en.json"
+    if not path.exists():
+        pytest.skip("Reonic checklist is not committed (data/reonic/ is gitignored)")
+    checklist = json.loads(path.read_text(encoding="utf-8"))
+    m = load_reonic_map()["items"]
+    for block in checklist["blocks"][:2]:  # PV and Heat pump; grid registration is office paperwork
+        for seg in block["segments"]:
+            for item in seg["items"]:
+                if item["type"] in {"Title", "Description", "Signature"}:
+                    continue
+                assert item["id"] in m, (item["id"], item["title"])
+                spec = m[item["id"]]
+                if spec["kind"] in {"enum", "derived", "bool"} and item["type"] == "Radio":
+                    texts = {p["text"] for p in item["parts"]}
+                    mapped = set(spec["options"].values()) if "options" in spec else {spec["true"], spec["false"]}
+                    assert mapped <= texts, (item["title"], mapped - texts)
+                if spec["kind"] == "checkbox":
+                    assert set(spec["parts"].values()) <= {p["text"] for p in item["parts"]}, item["title"]

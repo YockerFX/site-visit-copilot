@@ -19,6 +19,9 @@ One line per decision. HACKs with file.
 - 2026-11-28 Cross-check is deterministic: flags from trigger rules (shared with the phone) plus backend-only `app/forms/flag_rules_v1.json`, conflicts from fill, missing/unusable required slots. `needs_human` values (e.g. prior building year) count for rule conditions.
 - 2026-11-28 Phone sends draft fact values as real types (bool, number), not strings: validation compares strictly.
 
+- 2026-11-28 Reonic checklist (example, en) mapped in `app/forms/reonic_map_v1.json`: blocks PV and Heat pump (30 answerable items). Grid operator registration blocks are office paperwork and stay empty. The map holds item ids, titles and option texts only; the checklist file itself stays in gitignored `data/reonic/`.
+- 2026-11-28 Vocabulary v1 aligned to Reonic options (timeline, ownership, tile type, distance buckets) and extended with transcript-only keys (`capture: transcript`) and a `text` type for Freetext items. "Meter cabinet replacement" is derived in code from age class, board material and fuse type.
+
 ## HACKs
 
 (none yet)

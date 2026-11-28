@@ -1,54 +1,465 @@
 {
-  "version": "1",
-  "keys": {
-    "building.type": {"type": "enum", "values": ["detached", "semi_detached", "terraced", "apartment_building", "other"], "desc": "Kind of residential building"},
-    "building.year": {"type": "number", "unit": "year", "min": 1800, "max": 2026, "desc": "Year of construction (estimate is fine)"},
-    "building.listed": {"type": "enum", "values": ["yes", "no", "unknown"], "desc": "Listed building (Denkmalschutz)"},
-    "access.scaffolding_possible": {"type": "bool", "desc": "Scaffolding can be set up along the roof edge"},
-    "access.scaffolding_obstacles": {"type": "list", "values": ["garden", "conservatory", "carport", "power_line", "steep_slope", "narrow_path", "none"], "desc": "What is in the way of scaffolding"},
-    "access.stairs_width": {"type": "number", "unit": "cm", "min": 40, "max": 250, "desc": "Clear width of the basement stairs"},
-    "roof.material": {"type": "enum", "values": ["concrete_tile", "clay_tile", "slate", "fibre_cement", "corrugated_cement", "metal", "bitumen", "other"], "desc": "Roof covering material"},
-    "roof.tile_type": {"type": "enum", "values": ["frankfurt_pan", "beaver_tail", "interlocking", "plain", "other", "not_applicable"], "desc": "Tile shape, only for tiled roofs"},
-    "roof.obstacles": {"type": "list", "values": ["chimney", "dormer", "skylight", "antenna", "vent", "snow_guard", "none"], "desc": "Objects on the roof that block modules"},
-    "roof.existing_systems": {"type": "list", "values": ["pv", "solar_thermal", "none"], "desc": "Systems already mounted on the roof"},
-    "roof.edge_closeup": {"type": "bool", "desc": "A close-up of the roof edge/covering cross-section was captured"},
-    "house_connection.box_present": {"type": "bool", "desc": "House connection box (HAK) is visible"},
-    "house_connection.main_fuse_a": {"type": "number", "unit": "A", "min": 10, "max": 250, "desc": "Rated current printed on the main fuse (NH fuse)"},
-    "house_connection.main_fuse_label_captured": {"type": "bool", "desc": "The fuse label is in frame (readable or not)"},
-    "meter_cabinet.fuse_type": {"type": "enum", "values": ["screw_fuse", "circuit_breaker", "mixed"], "desc": "Screw-in (Diazed/Neozed) fuses or circuit breakers"},
-    "meter_cabinet.board_material": {"type": "enum", "values": ["modern_plastic_metal", "wood", "pertinax", "unknown"], "desc": "Mounting board material (wood/pertinax indicates an old cabinet)"},
-    "meter_cabinet.cover_closed": {"type": "bool", "desc": "Cabinet covers are closed in the photo"},
-    "meter_cabinet.meter_type": {"type": "enum", "values": ["ferraris", "electronic_basic", "smart_meter"], "desc": "Ferraris (rotating disc), basic electronic meter or smart meter gateway"},
-    "meter_cabinet.age_class": {"type": "enum", "values": ["pre_1990", "1990_2007", "post_2007"], "desc": "Estimated age class of the meter cabinet"},
-    "meter_cabinet.has_comm_space": {"type": "bool", "desc": "Free space for a communication module / smart meter gateway"},
-    "meter_cabinet.free_meter_places": {"type": "enum", "values": ["yes", "no", "unknown"], "desc": "Free place for an additional meter"},
-    "heating.type": {"type": "enum", "values": ["gas_boiler", "oil_boiler", "heat_pump", "district", "electric_storage", "wood_pellet", "other"], "desc": "Current heat generator"},
-    "heating.age": {"type": "number", "unit": "year", "min": 1950, "max": 2026, "desc": "Year of manufacture from the nameplate"},
-    "heating.power_kw": {"type": "number", "unit": "kW", "min": 2, "max": 100, "desc": "Rated heat output from the nameplate"},
-    "hot_water.tank_present": {"type": "bool", "desc": "A hot water storage tank exists"},
-    "hot_water.instantaneous_heater": {"type": "bool", "desc": "An electric instantaneous water heater (Durchlauferhitzer) exists"},
-    "hot_water.tank_volume_l": {"type": "number", "unit": "l", "min": 5, "max": 2000, "desc": "Tank volume from the label"},
-    "heat_pump.location_candidate": {"type": "enum", "values": ["side_wall", "back_garden", "front_garden", "flat_roof", "none"], "desc": "Where an outdoor unit could stand"},
-    "heat_pump.wall_opening_possible": {"type": "bool", "desc": "Wall at the spot allows a pipe opening"},
-    "heat_pump.distance_to_neighbour_m": {"type": "number", "unit": "m", "min": 0, "max": 200, "desc": "Distance from the outdoor unit spot to the neighbour's window/property"},
-    "heat_pump.distance_to_neighbour_bucket": {"type": "enum", "values": ["under_3m", "3_to_6m", "over_6m"], "desc": "Distance bucket when no number is given"},
-    "customer.owner": {"type": "enum", "values": ["sole_owner", "co_owner", "tenant", "unknown"], "desc": "Ownership of the building"},
-    "customer.timeline": {"type": "enum", "values": ["asap", "2_3_months", "6_months", "1_year_plus", "open"], "desc": "When the customer wants the installation"},
-    "customer.consumption_kwh": {"type": "number", "unit": "kWh", "min": 500, "max": 50000, "desc": "Annual electricity consumption"},
-    "customer.wants": {"type": "enum", "values": ["ev", "wallbox", "both", "no", "unknown"], "desc": "Interest in EV / wallbox"}
+ "version": "1",
+ "keys": {
+  "building.type": {
+   "type": "enum",
+   "values": [
+    "detached",
+    "semi_detached",
+    "terraced",
+    "apartment_building",
+    "other"
+   ],
+   "desc": "Kind of residential building"
   },
-  "choice_map": {
-    "building_listed": {"ja": {"building.listed": "yes"}, "nein": {"building.listed": "no"}, "weiss nicht": {"building.listed": "unknown"}},
-    "roof_existing_systems": {"nichts": {"roof.existing_systems": ["none"]}, "Photovoltaik": {"roof.existing_systems": ["pv"]}, "Solarthermie": {"roof.existing_systems": ["solar_thermal"]}, "Wallbox": {}, "mehreres": {}, "weiss nicht": {}},
-    "meter_free_space": {"ja": {"meter_cabinet.free_meter_places": "yes"}, "nein": {"meter_cabinet.free_meter_places": "no"}, "weiss nicht": {"meter_cabinet.free_meter_places": "unknown"}},
-    "hot_water_type": {
-      "Warmwasserspeicher": {"hot_water.tank_present": true, "hot_water.instantaneous_heater": false},
-      "Durchlauferhitzer": {"hot_water.tank_present": false, "hot_water.instantaneous_heater": true},
-      "beides": {"hot_water.tank_present": true, "hot_water.instantaneous_heater": true},
-      "weiss nicht": {}
-    },
-    "customer_owner": {"ja, allein": {"customer.owner": "sole_owner"}, "mit anderen zusammen": {"customer.owner": "co_owner"}, "Mieter": {"customer.owner": "tenant"}, "weiss nicht": {"customer.owner": "unknown"}},
-    "customer_timeline": {"so schnell wie möglich": {"customer.timeline": "asap"}, "in 2 bis 3 Monaten": {"customer.timeline": "2_3_months"}, "in 6 Monaten": {"customer.timeline": "6_months"}, "in einem Jahr oder später": {"customer.timeline": "1_year_plus"}, "noch offen": {"customer.timeline": "open"}},
-    "customer_wants": {"ja, Elektroauto": {"customer.wants": "ev"}, "ja, Wallbox": {"customer.wants": "wallbox"}, "beides": {"customer.wants": "both"}, "nein": {"customer.wants": "no"}, "weiss nicht": {"customer.wants": "unknown"}}
+  "building.year": {
+   "type": "number",
+   "unit": "year",
+   "min": 1800,
+   "max": 2026,
+   "desc": "Year of construction (estimate is fine)"
+  },
+  "building.listed": {
+   "type": "enum",
+   "values": [
+    "yes",
+    "no",
+    "unknown"
+   ],
+   "desc": "Listed building (Denkmalschutz)"
+  },
+  "access.scaffolding_possible": {
+   "type": "bool",
+   "desc": "Scaffolding can be set up along the roof edge"
+  },
+  "access.scaffolding_obstacles": {
+   "type": "list",
+   "values": [
+    "garden",
+    "conservatory",
+    "carport",
+    "power_line",
+    "steep_slope",
+    "narrow_path",
+    "none"
+   ],
+   "desc": "What is in the way of scaffolding"
+  },
+  "access.stairs_width": {
+   "type": "number",
+   "unit": "cm",
+   "min": 40,
+   "max": 250,
+   "desc": "Clear width of the basement stairs"
+  },
+  "roof.material": {
+   "type": "enum",
+   "values": [
+    "concrete_tile",
+    "clay_tile",
+    "slate",
+    "fibre_cement",
+    "corrugated_cement",
+    "metal",
+    "bitumen",
+    "other"
+   ],
+   "desc": "Roof covering material"
+  },
+  "roof.tile_type": {
+   "type": "enum",
+   "values": [
+    "beaver_tail",
+    "flat_tile",
+    "pantile",
+    "frankfurt_pan",
+    "other",
+    "not_applicable"
+   ],
+   "desc": "Tile shape, only for tiled roofs"
+  },
+  "roof.obstacles": {
+   "type": "list",
+   "values": [
+    "chimney",
+    "dormer",
+    "skylight",
+    "antenna",
+    "vent",
+    "snow_guard",
+    "none"
+   ],
+   "desc": "Objects on the roof that block modules"
+  },
+  "roof.existing_systems": {
+   "type": "list",
+   "values": [
+    "pv",
+    "solar_thermal",
+    "none"
+   ],
+   "desc": "Systems already mounted on the roof"
+  },
+  "roof.edge_closeup": {
+   "type": "bool",
+   "desc": "A close-up of the roof edge/covering cross-section was captured"
+  },
+  "house_connection.box_present": {
+   "type": "bool",
+   "desc": "House connection box (HAK) is visible"
+  },
+  "house_connection.main_fuse_a": {
+   "type": "number",
+   "unit": "A",
+   "min": 10,
+   "max": 250,
+   "desc": "Rated current printed on the main fuse (NH fuse)"
+  },
+  "house_connection.main_fuse_label_captured": {
+   "type": "bool",
+   "desc": "The fuse label is in frame (readable or not)"
+  },
+  "meter_cabinet.fuse_type": {
+   "type": "enum",
+   "values": [
+    "screw_fuse",
+    "circuit_breaker",
+    "mixed"
+   ],
+   "desc": "Screw-in (Diazed/Neozed) fuses or circuit breakers"
+  },
+  "meter_cabinet.board_material": {
+   "type": "enum",
+   "values": [
+    "modern_plastic_metal",
+    "wood",
+    "pertinax",
+    "unknown"
+   ],
+   "desc": "Mounting board material (wood/pertinax indicates an old cabinet)"
+  },
+  "meter_cabinet.cover_closed": {
+   "type": "bool",
+   "desc": "Cabinet covers are closed in the photo"
+  },
+  "meter_cabinet.meter_type": {
+   "type": "enum",
+   "values": [
+    "ferraris",
+    "electronic_basic",
+    "smart_meter"
+   ],
+   "desc": "Ferraris (rotating disc), basic electronic meter or smart meter gateway"
+  },
+  "meter_cabinet.age_class": {
+   "type": "enum",
+   "values": [
+    "pre_1990",
+    "1990_2007",
+    "post_2007"
+   ],
+   "desc": "Estimated age class of the meter cabinet"
+  },
+  "meter_cabinet.has_comm_space": {
+   "type": "bool",
+   "desc": "Free space for a communication module / smart meter gateway"
+  },
+  "meter_cabinet.free_meter_places": {
+   "type": "enum",
+   "values": [
+    "yes",
+    "no",
+    "unknown"
+   ],
+   "desc": "Free place for an additional meter"
+  },
+  "heating.type": {
+   "type": "enum",
+   "values": [
+    "gas_boiler",
+    "oil_boiler",
+    "heat_pump",
+    "district",
+    "electric_storage",
+    "wood_pellet",
+    "other"
+   ],
+   "desc": "Current heat generator"
+  },
+  "heating.age": {
+   "type": "number",
+   "unit": "year",
+   "min": 1950,
+   "max": 2026,
+   "desc": "Year of manufacture from the nameplate"
+  },
+  "heating.power_kw": {
+   "type": "number",
+   "unit": "kW",
+   "min": 2,
+   "max": 100,
+   "desc": "Rated heat output from the nameplate"
+  },
+  "hot_water.tank_present": {
+   "type": "bool",
+   "desc": "A hot water storage tank exists"
+  },
+  "hot_water.instantaneous_heater": {
+   "type": "bool",
+   "desc": "An electric instantaneous water heater (Durchlauferhitzer) exists"
+  },
+  "hot_water.tank_volume_l": {
+   "type": "number",
+   "unit": "l",
+   "min": 5,
+   "max": 2000,
+   "desc": "Tank volume from the label"
+  },
+  "heat_pump.location_candidate": {
+   "type": "enum",
+   "values": [
+    "side_wall",
+    "back_garden",
+    "front_garden",
+    "flat_roof",
+    "none"
+   ],
+   "desc": "Where an outdoor unit could stand"
+  },
+  "heat_pump.wall_opening_possible": {
+   "type": "bool",
+   "desc": "Wall at the spot allows a pipe opening"
+  },
+  "heat_pump.distance_to_neighbour_m": {
+   "type": "number",
+   "unit": "m",
+   "min": 0,
+   "max": 200,
+   "desc": "Distance from the outdoor unit spot to the neighbour's window/property"
+  },
+  "heat_pump.distance_to_neighbour_bucket": {
+   "type": "enum",
+   "values": [
+    "under_5m",
+    "5_10m",
+    "10_20m",
+    "20_50m",
+    "over_50m"
+   ],
+   "desc": "Distance bucket from the outdoor unit spot to neighbouring buildings"
+  },
+  "customer.owner": {
+   "type": "enum",
+   "values": [
+    "owner_resident",
+    "owner_not_resident",
+    "not_owner",
+    "unknown"
+   ],
+   "desc": "Ownership: owner living in the house, owner not living there, or not the owner"
+  },
+  "customer.timeline": {
+   "type": "enum",
+   "values": [
+    "asap",
+    "2_3_months",
+    "4_6_months",
+    "6_12_months",
+    "later",
+    "open"
+   ],
+   "desc": "When the customer wants the installation"
+  },
+  "customer.consumption_kwh": {
+   "type": "number",
+   "unit": "kWh",
+   "min": 500,
+   "max": 50000,
+   "desc": "Annual electricity consumption"
+  },
+  "customer.wants": {
+   "type": "enum",
+   "values": [
+    "ev",
+    "wallbox",
+    "both",
+    "no",
+    "unknown"
+   ],
+   "desc": "Interest in EV / wallbox"
+  },
+  "customer.desired_kwp": {
+   "type": "enum",
+   "values": [
+    "under_5",
+    "5_7",
+    "7_10",
+    "10_15",
+    "max"
+   ],
+   "desc": "Desired PV system size in kWp ('max' = as much as possible)",
+   "capture": "transcript"
+  },
+  "customer.smart_energy": {
+   "type": "bool",
+   "desc": "Customer wants smart energy management (HEMS)",
+   "capture": "transcript"
+  },
+  "customer.competing_offer": {
+   "type": "bool",
+   "desc": "Customer already received a competing offer",
+   "capture": "transcript"
+  },
+  "customer.other_wishes": {
+   "type": "text",
+   "desc": "Other customer wishes (battery, wallbox, budget, aesthetics), short",
+   "capture": "transcript"
+  },
+  "building.notes": {
+   "type": "text",
+   "desc": "Other relevant facts about the building, short",
+   "capture": "transcript"
+  },
+  "roof.pitch_deg": {
+   "type": "number",
+   "unit": "deg",
+   "min": 0,
+   "max": 90,
+   "desc": "Roof pitch in degrees",
+   "capture": "transcript"
+  },
+  "meter_cabinet.number": {
+   "type": "text",
+   "desc": "Meter number printed on the meter (digits and letters only)",
+   "capture": "transcript"
+  },
+  "hot_water.solar_thermal": {
+   "type": "bool",
+   "desc": "A solar thermal system (collectors) exists",
+   "capture": "transcript"
+  },
+  "hot_water.notes": {
+   "type": "text",
+   "desc": "Other facts about the hot water setup, short",
+   "capture": "transcript"
+  },
+  "heating.notes": {
+   "type": "text",
+   "desc": "Other noticeable facts about the heating room or system, short",
+   "capture": "transcript"
+  },
+  "heat_pump.notes": {
+   "type": "text",
+   "desc": "Other facts about the outdoor area for the heat pump, short",
+   "capture": "transcript"
   }
+ },
+ "choice_map": {
+  "building_listed": {
+   "ja": {
+    "building.listed": "yes"
+   },
+   "nein": {
+    "building.listed": "no"
+   },
+   "weiss nicht": {
+    "building.listed": "unknown"
+   }
+  },
+  "roof_existing_systems": {
+   "nichts": {
+    "roof.existing_systems": [
+     "none"
+    ]
+   },
+   "Photovoltaik": {
+    "roof.existing_systems": [
+     "pv"
+    ]
+   },
+   "Solarthermie": {
+    "roof.existing_systems": [
+     "solar_thermal"
+    ],
+    "hot_water.solar_thermal": true
+   },
+   "Wallbox": {},
+   "mehreres": {},
+   "weiss nicht": {}
+  },
+  "meter_free_space": {
+   "ja": {
+    "meter_cabinet.free_meter_places": "yes"
+   },
+   "nein": {
+    "meter_cabinet.free_meter_places": "no"
+   },
+   "weiss nicht": {
+    "meter_cabinet.free_meter_places": "unknown"
+   }
+  },
+  "hot_water_type": {
+   "Warmwasserspeicher": {
+    "hot_water.tank_present": true,
+    "hot_water.instantaneous_heater": false
+   },
+   "Durchlauferhitzer": {
+    "hot_water.tank_present": false,
+    "hot_water.instantaneous_heater": true
+   },
+   "beides": {
+    "hot_water.tank_present": true,
+    "hot_water.instantaneous_heater": true
+   },
+   "weiss nicht": {}
+  },
+  "customer_owner": {
+   "ja, ich wohne hier": {
+    "customer.owner": "owner_resident"
+   },
+   "ja, aber ich wohne nicht hier": {
+    "customer.owner": "owner_not_resident"
+   },
+   "nein, Mieter": {
+    "customer.owner": "not_owner"
+   },
+   "weiss nicht": {
+    "customer.owner": "unknown"
+   }
+  },
+  "customer_timeline": {
+   "so schnell wie möglich": {
+    "customer.timeline": "asap"
+   },
+   "in 2 bis 3 Monaten": {
+    "customer.timeline": "2_3_months"
+   },
+   "in 4 bis 6 Monaten": {
+    "customer.timeline": "4_6_months"
+   },
+   "in 6 bis 12 Monaten": {
+    "customer.timeline": "6_12_months"
+   },
+   "später oder noch offen": {
+    "customer.timeline": "open"
+   }
+  },
+  "customer_wants": {
+   "ja, Elektroauto": {
+    "customer.wants": "ev"
+   },
+   "ja, Wallbox": {
+    "customer.wants": "wallbox"
+   },
+   "beides": {
+    "customer.wants": "both"
+   },
+   "nein": {
+    "customer.wants": "no"
+   },
+   "weiss nicht": {
+    "customer.wants": "unknown"
+   }
+  }
+ }
 }

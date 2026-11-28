@@ -346,16 +346,16 @@
           "id": "customer_owner",
           "kind": "choice",
           "required": true,
-          "prompt_de": "Gehört Ihnen das Haus allein?",
+          "prompt_de": "Gehört das Haus dem Kunden, und wohnt er selbst hier?",
           "hint_de": "Wichtig, weil bei mehreren Eigentümern alle zustimmen müssen.",
           "fact_keys": [
             "customer.owner"
           ],
           "expects_number": false,
           "choices": [
-            "ja, allein",
-            "mit anderen zusammen",
-            "Mieter",
+            "ja, ich wohne hier",
+            "ja, aber ich wohne nicht hier",
+            "nein, Mieter",
             "weiss nicht"
           ]
         },
@@ -372,9 +372,9 @@
           "choices": [
             "so schnell wie möglich",
             "in 2 bis 3 Monaten",
-            "in 6 Monaten",
-            "in einem Jahr oder später",
-            "noch offen"
+            "in 4 bis 6 Monaten",
+            "in 6 bis 12 Monaten",
+            "später oder noch offen"
           ]
         },
         {
