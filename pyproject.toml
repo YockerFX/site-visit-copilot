@@ -7,6 +7,7 @@ dependencies = [
   "uvicorn",
   "python-multipart",
   "google-genai",
+  "cryptography>=50.0.2",
 ]
 
 [dependency-groups]
