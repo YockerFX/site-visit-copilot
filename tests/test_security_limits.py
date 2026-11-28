@@ -27,7 +27,17 @@ from app.contracts.d2_ingest import (
 from app.contracts.ui_views import D1Intake
 from app.pipeline.orchestrator import VisitPipeline
 
-_MINIMAL_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+def _real_jpeg() -> bytes:
+    # a decodable image: uploads that cannot be re-encoded are rejected (EXIF hygiene)
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (90, 120, 150)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+_MINIMAL_JPEG = _real_jpeg()
 
 
 def _make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
