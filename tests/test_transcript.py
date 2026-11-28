@@ -176,7 +176,6 @@ def test_photo_only_safety_keys_excluded_from_prompt_and_rejected():
         "meter_cabinet.board_material",
         "meter_cabinet.fuse_type",
         "meter_cabinet.cover_closed",
-        "meter_cabinet.meter_type",
         "house_connection.main_fuse_a",
     )
     t = {
@@ -200,7 +199,8 @@ def test_photo_only_safety_keys_excluded_from_prompt_and_rejected():
     res, prompts = run(t, resp(forged_facts))
     for key in excluded:
         assert key not in prompts[0]
-    assert res.facts == []
+    # the spoken meter type is kept; every safety key is dropped
+    assert [x.key for x in res.facts] == ["meter_cabinet.meter_type"]
     assert res.dropped == len(excluded)
 
 

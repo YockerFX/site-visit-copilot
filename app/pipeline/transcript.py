@@ -29,10 +29,11 @@ PHOTO_ONLY_SAFETY_KEYS: frozenset[str] = frozenset(
         "meter_cabinet.board_material",
         "meter_cabinet.fuse_type",
         "meter_cabinet.cover_closed",
-        "meter_cabinet.meter_type",
         "house_connection.main_fuse_a",
     }
 )
+# meter_cabinet.meter_type stays allowed: it hides no hazard (a Ferraris meter only adds a flag),
+# is often only spoken when there is no meter close-up, and photo evidence still wins over speech.
 
 
 class RoleObs(BaseModel):
