@@ -2145,6 +2145,7 @@ class VisitPipeline:
                     "item_id": item_id,
                     "action": patch.action,
                     "actor": patch.actor,
+                    "note": patch.note,
                     "changed_item_ids": all_changed,
                 },
             )

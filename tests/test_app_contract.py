@@ -526,3 +526,21 @@ def test_photo_request_accepts_reonic_part_id_and_closes(env) -> None:
     assert body["slot_id"] == "hak_photo" and body["part_id"] == hak_part
     pipeline.store_photo(vid, jpeg(), "h.jpg", hint_part_id=hak_part)
     assert client.get(f"/api/visits/{vid}/requests").json()[0]["status"] == "received"
+
+
+def test_item_patch_note_reaches_audit_trail(env) -> None:
+    client, pipeline, vid = env
+    y = pipeline.get_checklist_y(vid)
+    item = next(
+        i for b in y.blocks for s in b.segments for i in s.items
+        if i.item_type == "Freetext" and i.visible and i.origin.value == "reonic_template"
+    )
+    r = client.request(
+        "PATCH",
+        f"/api/visits/{vid}/items/{item.item_id}",
+        json={"value": "Gas-Brennwert", "resolved_by": "user", "note": "Foto zeigt Kessel"},
+    )
+    assert r.status_code == 200, r.text
+    events = client.get(f"/api/visits/{vid}/audit-events").json()
+    patched = [e for e in events if e["event_type"] == "item_patched"]
+    assert patched and patched[-1]["payload"]["note"] == "Foto zeigt Kessel"

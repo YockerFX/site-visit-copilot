@@ -171,6 +171,8 @@ class BackofficeItemPatchCompat(BaseModel):
 
     value: str | list[str] | None = None
     resolved_by: str = Field(default="user", max_length=128)
+    # why the planner overrode the pipeline value; lands in the audit trail
+    note: str | None = Field(default=None, max_length=300)
 
 
 class BatchCreateVisitsRequest(BaseModel):
@@ -623,6 +625,8 @@ async def patch_item(
                     resolved_by=compat.resolved_by,
                 )
             )
+            if compat.note and compat.note.strip():
+                parsed_patch = parsed_patch.model_copy(update={"note": compat.note.strip()})
         else:
             from pydantic import ValidationError as PydanticValidationError
 
