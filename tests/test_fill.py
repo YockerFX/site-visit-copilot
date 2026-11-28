@@ -164,3 +164,25 @@ def test_all_keys_and_photo_slots_present():
         f"photo.{s['id']}" for z in load_form()["zones"] for s in z["slots"] if s["kind"] == "photo"
     }
     assert set(items) == expected
+
+
+def test_text_facts_join_without_conflict():
+    facts = [
+        fact("t1", "customer.other_wishes", "wants a wallbox", source="transcript", conf=0.8),
+        fact("c1", "customer.other_wishes", "battery storage", conf=0.6),
+        fact("t2", "customer.other_wishes", " Wants a Wallbox ", source="transcript", conf=0.95),
+    ]
+    it = run(facts)[0]["customer.other_wishes"]
+    assert it.status == "filled"
+    assert it.value == "battery storage; Wants a Wallbox"
+    assert it.confidence == 0.95
+    assert {e.fact_id for e in it.evidence} == {"c1", "t1", "t2"}
+
+
+def test_text_validated_user_still_wins():
+    facts = [
+        fact("t1", "building.notes", "garage left", source="transcript"),
+        fact("u1", "building.notes", "garage right", source="user", conf=1.0, validated=True),
+    ]
+    it = run(facts)[0]["building.notes"]
+    assert it.value == "garage right" and it.source == "user"

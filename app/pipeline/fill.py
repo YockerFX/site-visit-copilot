@@ -96,6 +96,21 @@ def _filled_from(group: list[Fact], source: str = "pipeline") -> Item:
     )
 
 
+def _joined_text(observed: list[Fact]) -> Item:
+    # differently worded notes complement each other, so they never conflict
+    texts: list[str] = []
+    for f in sorted(observed, key=lambda f: (PRIORITY.get(f.source, 9), -f.confidence)):
+        t = str(f.value).strip() if f.value is not None else ""
+        if t and t.lower() not in {x.lower() for x in texts}:
+            texts.append(t)
+    return Item(
+        value="; ".join(texts),
+        status="filled",
+        confidence=max(f.confidence for f in observed),
+        evidence=_evidence(observed),
+    )
+
+
 def _fill_key(key: str, spec: dict, facts: list[Fact]) -> Item:
     on_key = [f for f in facts if f.key == key]
     if not on_key:
@@ -111,6 +126,8 @@ def _fill_key(key: str, spec: dict, facts: list[Fact]) -> Item:
     prior = [f for f in on_key if f.source == "prior"]
     numeric = spec.get("type") == "number"
 
+    if observed and spec.get("type") == "text":
+        return _joined_text(observed)
     if observed:
         if _distinct_values(observed) > 1:
             return _conflict(on_key, observed)
