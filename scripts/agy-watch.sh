@@ -6,6 +6,7 @@
 #  - run scripts/agy-security-review.sh once on each open PR into ai-layer/pipeline that has no review yet
 # Usage: scripts/agy-watch.sh   (leave it running in its own terminal tab; Ctrl-C stops it, agents keep running)
 set -u
+command -v agy >/dev/null || { echo "agy CLI not on PATH (install it from Antigravity first)" >&2; exit 1; }
 REPO=$(git rev-parse --show-toplevel); R=YockerFX/site-visit-copilot; LOGS="$REPO/scratch/agy-logs"; mkdir -p "$LOGS"
 MAX=4; REVIEW_BASE=ai-layer/pipeline
 typeset -A PIDS

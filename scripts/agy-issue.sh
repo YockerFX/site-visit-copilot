@@ -2,6 +2,7 @@
 # Run one plan issue with an agy (Gemini) build agent in its own worktree. Usage: [BASE=<branch>] scripts/agy-issue.sh <issue-number> [model]
 # BASE (default main) is the branch the worktree starts from and the PR targets, e.g. BASE=ai-layer/pipeline.
 set -e
+command -v agy >/dev/null || { echo "agy CLI not on PATH (install it from Antigravity first)" >&2; exit 1; }
 N=$1; MODEL=${2:-gemini-4-hydrogen-high}; REPO=$(git rev-parse --show-toplevel); R=YockerFX/site-visit-copilot
 BASE=${BASE:-main}; [[ "$BASE" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && "$BASE" != *..* ]] || { echo "unsafe BASE" >&2; exit 1; }
 [[ "$N" =~ ^[0-9]+$ ]] || { echo "issue number must be numeric" >&2; exit 1; }
