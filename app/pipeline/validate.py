@@ -13,6 +13,7 @@ from app.clients.gemini import generate_json
 from app.config import MODEL_VISION
 from app.forms import load_fact_keys, load_form
 from app.models import Evidence, Fact, PhotoInfo, PhotoQuality, Scalar
+from app.vocab import describe_key, parse_value, same_value
 
 log = logging.getLogger("validate")
 
@@ -58,20 +59,6 @@ def _photo_slots() -> dict[str, dict]:
     return {s["id"]: s for z in load_form()["zones"] for s in z["slots"] if s["kind"] == "photo"}
 
 
-def _describe_key(key: str, spec: dict) -> str:
-    t = spec["type"]
-    if t == "enum":
-        detail = "one of: " + ", ".join(spec["values"])
-    elif t == "list":
-        detail = "comma-separated, any of: " + ", ".join(spec["values"])
-    elif t == "bool":
-        detail = '"true" or "false"'
-    else:
-        detail = f"number in {spec.get('unit', '')} between {spec.get('min')} and {spec.get('max')}"
-    where = "number field" if t == "number" else "value field"
-    return f"- {key} ({t}, {where}): {detail}. {spec.get('desc', '')}"
-
-
 def _build_prompt(slot_id: str | None, slots: dict[str, dict], catalog: dict) -> str:
     lines = [
         "You inspect one photo taken during a home site visit for a heat pump / PV installation.",
@@ -101,7 +88,7 @@ def _build_prompt(slot_id: str | None, slots: dict[str, dict], catalog: dict) ->
         lines.append(f"- {sid}: {s['prompt_de']} keys: {', '.join(s['fact_keys'])}")
     asked = slots[slot_id]["fact_keys"] if slot_id else sorted({k for s in slots.values() for k in s["fact_keys"]})
     lines.append("Keys you may report (only those of the relevant slot):" if slot_id is None else "Keys to observe:")
-    lines += [_describe_key(k, catalog[k]) for k in asked]
+    lines += [describe_key(k, catalog[k]) for k in asked]
     return "\n".join(lines)
 
 
@@ -120,43 +107,6 @@ def _clean_bbox(bbox: list[int] | None) -> list[int] | None:
         return None
     ymin, xmin, ymax, xmax = bbox
     return list(bbox) if ymin < ymax and xmin < xmax else None
-
-
-def _parse_value(obs: Obs, spec: dict) -> tuple[bool, Scalar]:
-    t = spec["type"]
-    if t == "number":
-        n = obs.number
-        if n is None or not math.isfinite(n):
-            return False, None
-        if n < spec.get("min", -math.inf) or n > spec.get("max", math.inf):
-            return False, None
-        return True, int(n) if float(n).is_integer() else n
-    raw = (obs.value or "").strip().lower()
-    if t == "enum":
-        return (True, raw) if raw in spec["values"] else (False, None)
-    if t == "bool":
-        return (True, raw == "true") if raw in ("true", "false") else (False, None)
-    if t == "list":
-        items = [p.strip().lower() for p in raw.split(",")]
-        kept = list(dict.fromkeys(i for i in items if i in spec["values"]))
-        return (True, kept) if kept else (False, None)
-    return False, None
-
-
-def _norm(v: Scalar) -> object:
-    if isinstance(v, list):
-        return frozenset(str(x).lower() for x in v)
-    if isinstance(v, str):
-        return v.lower()
-    return v
-
-
-def _same(a: Scalar, b: Scalar) -> bool:
-    if isinstance(a, bool) or isinstance(b, bool):
-        return a is b
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return abs(a - b) <= 1e-6
-    return _norm(a) == _norm(b)
 
 
 def validate_photo(
@@ -184,7 +134,7 @@ def validate_photo(
     best: dict[str, tuple[Obs, Scalar]] = {}
     for obs in raw.observations:
         spec = catalog.get(obs.key) if obs.key in asked else None
-        ok, value = _parse_value(obs, spec) if spec else (False, None)
+        ok, value = parse_value(spec, obs.value, obs.number) if spec else (False, None)
         if not ok:
             dropped += 1
             continue
@@ -231,7 +181,7 @@ def validate_photo(
         c = cloud_by_key.get(d.key)
         if c is None:
             continue
-        if _same(d.value, c.value):
+        if same_value(d.value, c.value):
             agreed.append(d.id)
         else:
             disagreements.append(
