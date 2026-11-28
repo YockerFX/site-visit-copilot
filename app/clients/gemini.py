@@ -1,12 +1,16 @@
 """Single entry point to Gemini. Every response is cached by hash: preserves quota
-(hackathon account abuse rule) and serves as demo fallback (MOCK_GEMINI=1)."""
+(hackathon account abuse rule) and serves as demo fallback (MOCK_GEMINI=1).
+Cache entries can contain facts from homeowner conversations, so they are encrypted at rest
+(Fernet, key derived from GEMINI_API_KEY) and logs never contain prompt text."""
 
+import base64
 import hashlib
 import json
 import logging
 import os
 from pathlib import Path
 
+from cryptography.fernet import Fernet, InvalidToken
 from google import genai
 from google.genai import types
 
@@ -29,6 +33,28 @@ def _get_client():
     return _client
 
 
+def _fernet() -> Fernet:
+    # ponytail: key derived from the API key, rotating the key invalidates the cache (it is only a cache)
+    digest = hashlib.sha256(b"svc-cache:" + os.environ["GEMINI_API_KEY"].encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def _cache_read(path: Path) -> dict | None:
+    if not path.exists():
+        return None
+    try:
+        return json.loads(_fernet().decrypt(path.read_bytes()))
+    except InvalidToken:
+        log.warning("gemini cache entry %s unreadable (other key or legacy plaintext), refetching", path.name)
+        return None
+
+
+def _cache_write(path: Path, data: dict) -> None:
+    CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_bytes(_fernet().encrypt(json.dumps(data, ensure_ascii=False).encode()))
+    path.chmod(0o600)
+
+
 def generate_json(model: str, prompt: str, images: list[bytes] = (), schema=None) -> dict:
     """Prompt + optional images -> JSON (according to Pydantic schema, if provided)."""
     h = hashlib.sha256()
@@ -36,9 +62,10 @@ def generate_json(model: str, prompt: str, images: list[bytes] = (), schema=None
         h.update(part.encode())
     for img in images:
         h.update(img)
-    path = CACHE / f"{h.hexdigest()}.json"
-    if path.exists():
-        return json.loads(path.read_text())
+    path = CACHE / f"{h.hexdigest()}.bin"
+    cached = _cache_read(path)
+    if cached is not None:
+        return cached
     if MOCK_GEMINI:
         raise RuntimeError(f"MOCK_GEMINI=1, but no cache entry for this call ({path.name})")
 
@@ -49,8 +76,7 @@ def generate_json(model: str, prompt: str, images: list[bytes] = (), schema=None
         contents=contents,
         config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema),
     )
-    log.info("gemini model=%s prompt=%r images=%d", model, prompt[:80], len(images))
+    log.info("gemini model=%s call=%s images=%d", model, path.stem[:12], len(images))
     data = json.loads(resp.text)
-    CACHE.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False))
+    _cache_write(path, data)
     return data
