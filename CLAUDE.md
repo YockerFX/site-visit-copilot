@@ -137,14 +137,16 @@ Deliberately relaxed. This is a prototype, not a product.
 
 ---
 
-## 9. Model Routing (Short Form, Details WORKFLOW §5)
+## 9. Roles and model routing (AI does all the work, humans steer)
 
-| Role | Model |
-|---|---|
-| Main session: planning, integration, demo evaluation | Opus |
-| Execution of a mini-plan (parallel, worktree) | Opus or Sonnet |
-| Proofreading a plan / review before merge | fresh agent (Sonnet usually suffices) |
-| Codebase search | Explore |
+| Role | Who | How |
+|---|---|---|
+| Orchestrator: cut plans into issues, start agents, review evidence, merge, keep demo path green | Claude Code (main session) | issues + `gh` |
+| Build agent: one issue, one worktree, one PR | agy (Gemini 4 Hydrogen, hackathon project) | `scripts/agy-issue.sh <issue>`; several in parallel |
+| Research / bulk text (translation, test data, summaries) | Gemini via API or `agy -p` | keeps Claude tokens for orchestration |
+| Review before merge | fresh agent (agy or Claude subagent), read-only | on the PR diff |
+
+Max 4 build agents in parallel, only on issues that share no files (WORKFLOW 5.4).
 
 ---
 
