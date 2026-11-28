@@ -259,6 +259,113 @@ _MONTHS: dict[str, int] = {
 }
 
 
+_LLM_MAX_VALUE_LEN = 200
+_LLM_MAX_QUOTE_LEN = 200
+_LLM_MIN_QUOTE_LEN = 8
+
+_LLM_ALLOWED_CANONICAL_KEYS: frozenset[str] = frozenset(
+    {
+        "pv.desired_size_kwp",
+        "pv.smart_energy_management",
+        "pv.target_timeline",
+        "pv.competing_offer_received",
+        "pv.other_customer_wishes",
+        "building.is_listed_heritage",
+        "building.ownership_status",
+        "building.property_type",
+        "pv.scaffolding_possible",
+        "pv.roof_pitch",
+        "pv.roof_tile_type",
+        "electrical.meter_cabinet_replacement",
+        "hp.hot_water_supply",
+        "hp.has_solar_thermal",
+        "hp.narrowest_passage_dimensions",
+        "hp.neighbour_distance_bucket",
+        "grid.customer_dob",
+        "grid.enwg_14a_module",
+        "grid.control_box_connection",
+        "pv_grid.existing_pv_system",
+        "pv_grid.existing_pv_details",
+        "grid.meter_number",
+        "grid.meter_location",
+        "pv_grid.meters_need_merging",
+        "pv_grid.meter_change_needed",
+        "hp_grid.apply_for_meter",
+        "heating.type",
+        "heating.year",
+    }
+)
+
+_LLM_ENUM_VALUES: dict[str, frozenset[str]] = {
+    **{key: frozenset({"Yes", "No"}) for key in _YES_NO_KEYS},
+    "electrical.meter_cabinet_replacement": frozenset({"Yes", "No", "Not sure"}),
+    "pv.roof_tile_type": frozenset(
+        {"Frankfurt pan tile", "Beaver tail", "Flat tile", "Pantile", "Other"}
+    ),
+    "hp.hot_water_supply": frozenset(
+        {"Instantaneous water heater", "Hot water storage tank"}
+    ),
+    "pv.desired_size_kwp": frozenset(
+        {"< 5 kWp", "5-7 kWp", "7-10 kWp", "10-15 kWp", "As much as possible"}
+    ),
+    "pv.target_timeline": frozenset(
+        {"As soon as possible", "In 2-3 months", "In 4-6 months", "In 6-12 months"}
+    ),
+    "building.ownership_status": frozenset(
+        {"Not the owner", "Owner only", "Owner and primary residence"}
+    ),
+    "building.property_type": frozenset(
+        {
+            "Single-family house",
+            "Multi-family house",
+            "Semi-detached house",
+            "Apartment",
+            "Barn",
+            "Garage",
+            "Carport",
+        }
+    ),
+    "hp.neighbour_distance_bucket": frozenset(
+        {"< 5 m", "5-10 m", "10-20 m", "20-50 m", "Detached (> 50 m)"}
+    ),
+    "grid.enwg_14a_module": frozenset({"Module 1", "Module 2"}),
+    "grid.control_box_connection": frozenset({"EEBUS (digital)", "Relay contact"}),
+}
+
+
+def _validate_llm_value(canonical_key: str, raw_value: str) -> Any | None:
+    """Normalize and validate an LLM-extracted value for an allowlisted key."""
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return None
+    capped = cleaned[:_LLM_MAX_VALUE_LEN]
+    norm_val = normalize_value_for_key(canonical_key, capped)
+    if norm_val is None:
+        return None
+
+    allowed_enum = _LLM_ENUM_VALUES.get(canonical_key)
+    if allowed_enum is not None:
+        if isinstance(norm_val, list):
+            if not norm_val or not all(v in allowed_enum for v in norm_val):
+                return None
+            return norm_val
+        if norm_val not in allowed_enum:
+            return None
+        return norm_val
+
+    if canonical_key == "heating.year":
+        try:
+            year = int(str(norm_val).strip())
+        except ValueError:
+            return None
+        return year if 1900 <= year <= 2100 else None
+
+    if isinstance(norm_val, str):
+        norm_str = norm_val.strip()[:_LLM_MAX_VALUE_LEN]
+        return norm_str or None
+    return norm_val
+
+
 class _LLMExtractedFact(BaseModel):
     canonical_key: str
     value: str
@@ -2018,38 +2125,41 @@ class D2Ingestor:
             )
             parsed = _LLMTranscriptExtraction.model_validate(raw)
         except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
-            log.warning("d2_ingest LLM augmentation skipped (%s)", exc)
+            log.warning("d2_ingest LLM augmentation skipped (%s)", type(exc).__name__)
             return []
 
         seg_by_index: dict[int, TranscriptSegmentIn] = {
             (seg.segment_index if seg.segment_index is not None else idx): seg
             for idx, seg in enumerate(segments)
         }
+        if not seg_by_index:
+            return []
+
         verified: list[FactCandidate] = []
         for item in parsed.facts:
-            quote_clean = item.quote.strip()
-            if not quote_clean:
-                continue
-            seg = seg_by_index.get(item.segment_index)
-            if seg is None or quote_clean.lower() not in seg.text.lower():
-                # Strict zero-hallucination gate: try exact substring match before dropping.
-                matched_seg: tuple[int, TranscriptSegmentIn] | None = None
-                for idx, cand_seg in seg_by_index.items():
-                    if quote_clean.lower() in cand_seg.text.lower():
-                        matched_seg = (idx, cand_seg)
-                        break
-                if matched_seg is None:
-                    continue
-                seg_idx, seg = matched_seg
-            else:
-                seg_idx = item.segment_index
-
             canonical_key = CANONICAL_KEY_ALIASES.get(
                 item.canonical_key.strip().lower(), item.canonical_key.strip()
             )
+            if canonical_key not in _LLM_ALLOWED_CANONICAL_KEYS:
+                continue
             if canonical_key in existing_keys:
                 continue
-            norm_val = normalize_value_for_key(canonical_key, item.value)
+
+            seg_idx = item.segment_index
+            seg = seg_by_index.get(seg_idx)
+            if seg is None:
+                continue
+
+            quote_clean = item.quote.strip()[:_LLM_MAX_QUOTE_LEN]
+            if len(quote_clean) < _LLM_MIN_QUOTE_LEN:
+                continue
+            if quote_clean.lower() not in seg.text.lower():
+                continue
+
+            norm_val = _validate_llm_value(canonical_key, item.value)
+            if norm_val is None:
+                continue
+
             role = seg.speaker_role if seg.speaker_role != "unknown" else roles.get(seg.speaker, "unknown")
             verified.append(
                 FactCandidate(
