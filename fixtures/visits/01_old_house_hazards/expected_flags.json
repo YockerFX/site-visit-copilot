@@ -1,0 +1,46 @@
+{
+  "case_id": "01_old_house_hazards",
+  "expected_d3_tiers": [
+    "SUPPOSITION_CHECK",
+    "RISK_PRIOR",
+    "ACOUSTIC_CHECK",
+    "VNB_TAB_PROFILE"
+  ],
+  "flags": [
+    {
+      "reason": "hazard",
+      "rule_code": "TRGS519-CORRUGATED",
+      "item_id": "1aa2942f-cf3c-4dbc-bd41-354d75390a11",
+      "min_severity": "critical",
+      "must_be_present": true
+    },
+    {
+      "reason": "hazard",
+      "rule_code": "VDE4100-SCREW-FUSE",
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "min_severity": "critical",
+      "must_be_present": true
+    },
+    {
+      "reason": "hazard",
+      "rule_code": "VDE4100-APZ-RFZ",
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "min_severity": "warning",
+      "must_be_present": true
+    },
+    {
+      "reason": "hazard",
+      "rule_code": "TALAERM-WA-40DB",
+      "item_id": "a2aa5384-bca5-49f5-8528-3055955fa440",
+      "min_severity": "critical",
+      "must_be_present": true
+    },
+    {
+      "reason": "conflict",
+      "rule_code": "CONFLICT-HP-HOT-WATER-SUPPLY",
+      "item_id": "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a",
+      "min_severity": "warning",
+      "must_be_present": true
+    }
+  ]
+}

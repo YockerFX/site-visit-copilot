@@ -1,0 +1,63 @@
+[
+  {
+    "photo_id": "photo_01_garage_roof",
+    "model_used": "gemini-4-neon",
+    "detected_slot_part_ids": ["842e9534-7f80-452a-b4af-4f8159b44e9a"],
+    "extracted_facts": {
+      "roof.asbestos_suspect": true,
+      "roof.covering_material": "corrugated_fibre_cement",
+      "pv.roof_tile_type": "Frankfurt pan tile"
+    },
+    "quality_scores": {
+      "no_reflections": 0.92,
+      "good_brightness": 0.90,
+      "no_fingers_shadows": 0.95
+    },
+    "hazards_detected": ["corrugated_asbestos"],
+    "door_closed_detected": false,
+    "retake_recommended": false,
+    "confidence": 0.94
+  },
+  {
+    "photo_id": "photo_02_meter_cabinet_open",
+    "model_used": "gemini-4-neon",
+    "detected_slot_part_ids": [
+      "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+      "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f"
+    ],
+    "extracted_facts": {
+      "electrical.meter_cabinet_replacement": "Yes",
+      "meter_cabinet.sls_present": false,
+      "meter_cabinet.apz_status": "replacement_required",
+      "grid.meter_number": "1EMH0015882301",
+      "grid.enwg_14a_module": "Module 1",
+      "grid.control_box_connection": "EEBUS (digital)"
+    },
+    "quality_scores": {
+      "no_reflections": 0.91,
+      "good_brightness": 0.89,
+      "no_fingers_shadows": 0.94
+    },
+    "hazards_detected": ["screw_fuses", "missing_apz_rfz"],
+    "door_closed_detected": false,
+    "retake_recommended": false,
+    "confidence": 0.93
+  },
+  {
+    "photo_id": "photo_03_boiler_room_tank",
+    "model_used": "gemini-4-neon",
+    "detected_slot_part_ids": ["a154952f-5a94-4b6b-b528-904b8e5683f7"],
+    "extracted_facts": {
+      "hp.hot_water_supply": "Hot water storage tank"
+    },
+    "quality_scores": {
+      "no_reflections": 0.90,
+      "good_brightness": 0.88,
+      "no_fingers_shadows": 0.96
+    },
+    "hazards_detected": [],
+    "door_closed_detected": false,
+    "retake_recommended": false,
+    "confidence": 0.92
+  }
+]

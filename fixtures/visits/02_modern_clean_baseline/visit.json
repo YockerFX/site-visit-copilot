@@ -1,0 +1,30 @@
+{
+  "case_id": "02_modern_clean_baseline",
+  "title": "Friedberg 2019 Modern SFH — Silent-by-Default Clean Baseline (LEW Verteilnetz)",
+  "description": "Modern 2019 SFH in Friedberg (86316, LEW Verteilnetz) verifying Silent-by-Default pre-visit suppression, 5-digit PLZ VNB split vs Augsburg, 0 critical flags, 0 conflicts, and 0 false prefills.",
+  "tags": [
+    "friedberg",
+    "lew_verteilnetz",
+    "modern",
+    "silent_by_default",
+    "clean_baseline",
+    "zero_false_positives"
+  ],
+  "intake": {
+    "postal_code": "86316",
+    "construction_year": 2019,
+    "project_scope": ["pv", "heat_pump"],
+    "building_type": "sfh",
+    "city": "Friedberg",
+    "hp_neighbour_distance_m": 15.0,
+    "hp_placement": "free_field",
+    "checklist_id": "reonic_h360_offer_en"
+  },
+  "checklist_template_path": null,
+  "transcript_files": ["transcript.json"],
+  "photo_files": [],
+  "voice_note_files": [],
+  "synthetic_chat_messages": [],
+  "expected_silent_by_default": true,
+  "expected_vnb_name": "LEW Verteilnetz"
+}

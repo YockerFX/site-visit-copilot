@@ -1,0 +1,85 @@
+{
+  "case_id": "01_old_house_hazards",
+  "checklist_id": "reonic_h360_offer_en",
+  "expected_post_visit_action": "planner_review",
+  "forbidden_export_keys": [
+    "d3_check_vde4100_apz_rfz",
+    "d3:VDE4100-APZ-RFZ",
+    "d3:TRGS519-CORRUGATED",
+    "d3:TALAERM-WA-40DB"
+  ],
+  "items": [
+    {
+      "item_id": "e38f2040-5ad2-462f-8bc6-6a44b1dc9762",
+      "expected_status": "filled",
+      "expected_part_id": "5f14b66f-ab89-4d37-acaa-bddc0666d4fd",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13",
+      "expected_status": "filled",
+      "expected_part_id": "72cf61ad-64b0-4b5b-bdcb-c8d599cfcc67",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+      "expected_status": "filled",
+      "expected_part_id": "7c454444-86a4-4995-8aac-2abdaa94133a",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "4a8e978c-35ba-49ef-b311-dc0b423a03d7",
+      "expected_status": "not_applicable",
+      "must_not_prefill": true
+    },
+    {
+      "item_id": "5b22bc4f-0c46-4db2-acca-80a4c1ad48a5",
+      "expected_status": "filled",
+      "expected_part_id": "38985898-169d-44b2-8b58-20e571e8765e",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "493519fa-c6eb-463f-bc3b-1585317f8716",
+      "expected_status": "filled",
+      "expected_part_id": "9e12a18f-4a87-439c-832d-68523f0de05f",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "02312763-1094-45f4-89a8-7df62a843f2e",
+      "expected_status": "filled",
+      "expected_text_contains": "1EMH0015882301",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "8d990f28-3dc4-43fc-9476-e34b06c5bb4f",
+      "expected_status": "filled",
+      "expected_text_contains": "1EMH0015882301",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "expected_status": "needs_human",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a",
+      "expected_status": "needs_human",
+      "must_not_prefill": false
+    },
+    {
+      "item_id": "68c09b71-848e-4ce9-aa6e-0ef8574accba",
+      "expected_status": "needs_human",
+      "must_not_prefill": true
+    },
+    {
+      "item_id": "f730f804-c238-4e42-aa2e-a58745297225",
+      "expected_status": "missing",
+      "must_not_prefill": true
+    },
+    {
+      "item_id": "04111cdb-40ae-4417-a193-33ded8e28e7d",
+      "expected_status": "missing",
+      "must_not_prefill": true
+    }
+  ]
+}
