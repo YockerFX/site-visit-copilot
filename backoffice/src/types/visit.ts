@@ -48,6 +48,8 @@ export interface EvidenceItem {
   quote?: string
   text?: string
   highlightLabel?: string
+  /** [ymin, xmin, ymax, xmax] on a 0-1000 scale (backend photo evidence only) */
+  bbox?: number[]
 }
 
 export interface ConflictOption {
