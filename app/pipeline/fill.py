@@ -111,6 +111,24 @@ def _joined_text(observed: list[Fact]) -> Item:
     )
 
 
+def _self_corrected(observed: list[Fact]) -> Item | None:
+    """Numeric key stated several times by the transcript alone: the later segment is the correction."""
+    if not all(f.source == "transcript" for f in observed):
+        return None
+
+    def seg(f: Fact) -> int:
+        return max((e.segment for e in f.evidence if e.segment is not None), default=-1)
+
+    last = max(observed, key=lambda f: (seg(f), f.confidence))
+    return Item(
+        value=last.value,
+        status="filled",
+        confidence=last.confidence,
+        evidence=_evidence(observed),
+        note="a later statement superseded an earlier one",
+    )
+
+
 def _fill_key(key: str, spec: dict, facts: list[Fact]) -> Item:
     on_key = [f for f in facts if f.key == key]
     if not on_key:
@@ -130,6 +148,8 @@ def _fill_key(key: str, spec: dict, facts: list[Fact]) -> Item:
         return _joined_text(observed)
     if observed:
         if _distinct_values(observed) > 1:
+            if numeric and (corrected := _self_corrected(observed)) is not None:
+                return corrected
             return _conflict(on_key, observed)
         if not numeric or any(f.source == "user" for f in observed) or numeric_confirmed(key, facts):
             return _filled_from(observed)

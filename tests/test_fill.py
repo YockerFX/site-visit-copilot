@@ -186,3 +186,25 @@ def test_text_validated_user_still_wins():
     ]
     it = run(facts)[0]["building.notes"]
     assert it.value == "garage right" and it.source == "user"
+
+
+PITCH = "roof.pitch_deg"
+
+
+def tfact(id, key, value, segment, conf=0.8):
+    return Fact(
+        id=id, key=key, value=value, source="transcript", confidence=conf,
+        evidence=[Evidence(type="transcript", segment=segment, quote="q")],
+    )
+
+
+def test_numeric_self_correction_later_segment_wins():
+    it = run([tfact("t10-1", PITCH, 30.0, 10, 0.9), tfact("t50-1", PITCH, 38.0, 50, 0.6)])[0][PITCH]
+    assert it.status == "filled" and it.value == 38.0 and it.confidence == 0.6
+    assert {e.fact_id for e in it.evidence} == {"t10-1", "t50-1"}
+    assert "later statement superseded" in it.note
+
+
+def test_numeric_cross_source_still_conflict():
+    it = run([tfact("t1", PITCH, 30.0, 10), fact("c1", PITCH, 38.0)])[0][PITCH]
+    assert it.status == "conflict" and it.value is None

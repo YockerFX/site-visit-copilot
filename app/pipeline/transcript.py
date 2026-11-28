@@ -14,7 +14,7 @@ from app.clients.gemini import generate_json
 from app.config import MODEL_FAST
 from app.forms import load_fact_keys
 from app.models import Evidence, Fact, Scalar
-from app.vocab import describe_key, parse_value, same_value
+from app.vocab import describe_key, parse_value
 
 log = logging.getLogger("transcript")
 
@@ -156,14 +156,18 @@ def extract_transcript(
         dropped += chunk_drops
         log.info("transcript chunk=%d/%d kept_total=%d dropped=%d", ci, len(windows), len(kept), chunk_drops)
 
-    # Overlapping chunks can report the same statement twice.
-    unique: list[tuple[int, str, Scalar, float, str]] = []
+    # Overlapping chunks can report the same segment twice, often with differently worded text values:
+    # keep one fact per (segment, key), the most confident (ties: the first reported).
+    best: dict[tuple[int, str], tuple[int, str, Scalar, float, str]] = {}
     for item in kept:
-        dup = next((u for u in unique if u[0] == item[0] and u[1] == item[1] and same_value(u[2], item[2])), None)
-        if dup is not None:
+        cur = best.get((item[0], item[1]))
+        if cur is None:
+            best[(item[0], item[1])] = item
+        else:
             dropped += 1
-            continue
-        unique.append(item)
+            if item[3] > cur[3]:
+                best[(item[0], item[1])] = item
+    unique = list(best.values())
     unique.sort(key=lambda u: u[0])  # stable: model order within a segment
 
     facts: list[Fact] = []
