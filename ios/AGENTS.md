@@ -10,7 +10,8 @@ Run these steps in order for every iOS task:
 
 1. **Preflight** — Run `./ios/cli doctor`.
    - Done when `xcode`, `ios_simulator`, and `project_integrity` report `OK`.
-   - If `xcode` or `ios_simulator` is `MISSING`, treat it as a hard blocker for compilation/simulator runs, report the exact `doctor` output, and still run `./ios/cli check` for offline validation.
+   - When the installed Xcode SDK runtime matches, the CLI uses `xcodebuild`. When only an older iOS Simulator runtime (such as iOS 18.2) is mounted, `--engine auto` uses the direct `swiftc` + `xctest` + `simctl` engine against existing simulators automatically.
+   - If `xcode` is `MISSING`, treat it as a hard blocker for compilation/simulator runs, report the exact `doctor` output, and still run `./ios/cli check` for offline validation.
 2. **Edit code and tests** — Put app code under `ios/SiteVisit/` (`App/`, `Features/<Feature>/`, `DesignSystem/`, `Models/`, `Services/`) and unit tests under `ios/SiteVisitTests/`.
    - Add Info.plist permission strings (camera, microphone, local network) to `info_plist_keys` in `ios/project.config.json`.
    - Done when every new branch of logic has a matching unit test in `ios/SiteVisitTests/`.
@@ -34,7 +35,7 @@ Run these steps in order for every iOS task:
 
 ## iOS Guardrails
 
-- **Target iOS 17.0+:** Keep SwiftUI APIs compatible with iOS 17 (`TabView` + `.tabItem`, `NavigationStack`, `@Observable`); guard iOS 18+ APIs with `#available(iOS 18, *)`.
+- **Target iOS 18.0+:** Keep SwiftUI APIs compatible with iOS 18 (`TabView` + `Tab`, `NavigationStack`, `@Observable`); guard iOS 26+ APIs with `#available(iOS 26, *)`.
 - **Signing hygiene:** Keep `DEVELOPMENT_TEAM` empty in git. For physical iPhone installs, pass `--team <TEAM_ID>` (or `IOS_TEAM_ID`) and optional `--bundle-id` to `./ios/cli device run`.
 - **Field accessibility:** Keep primary action touch targets `>= 60 pt`, high contrast, icon + label together, and zero API keys in the app bundle.
 - **Keep project synced in every commit:** Whenever files are added, renamed, or deleted under `ios/SiteVisit/` or `ios/SiteVisitTests/`, commit the updated `SiteVisit.xcodeproj/` produced by `./ios/cli sync`.

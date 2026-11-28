@@ -6,7 +6,7 @@
   "bundle_id": "com.reonic.sitevisit",
   "test_bundle_id": "com.reonic.sitevisit.tests",
   "display_name": "Site Visit",
-  "deployment_target": "17.0",
+  "deployment_target": "18.0",
   "marketing_version": "0.1.0",
   "current_project_version": "1",
   "swift_version": "5.0",

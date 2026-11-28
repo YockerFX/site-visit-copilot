@@ -5,24 +5,19 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            HomeView()
-                .tag(AppTab.home)
-                .tabItem {
-                    Label(AppTab.home.title, systemImage: AppTab.home.systemImage)
-                }
+            Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: AppTab.home) {
+                HomeView()
+            }
 
-            ScheduleView()
-                .tag(AppTab.schedule)
-                .tabItem {
-                    Label(AppTab.schedule.title, systemImage: AppTab.schedule.systemImage)
-                }
+            Tab(AppTab.schedule.title, systemImage: AppTab.schedule.systemImage, value: AppTab.schedule) {
+                ScheduleView()
+            }
 
-            TestPanelSettingsView()
-                .tag(AppTab.settings)
-                .tabItem {
-                    Label(AppTab.settings.title, systemImage: AppTab.settings.systemImage)
-                }
+            Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
+                TestPanelSettingsView()
+            }
         }
+        .tint(Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255))
     }
 }
 

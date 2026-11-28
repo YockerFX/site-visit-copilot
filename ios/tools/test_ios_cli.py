@@ -9,7 +9,14 @@ import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 
-from tools.ios_cli import parse_simulators, pick_simulator
+from tools.ios_cli import (
+    build_app_info_plist,
+    format_direct_xctest_filter,
+    has_matching_ios_runtime,
+    parse_simulators,
+    pick_simulator,
+    resolve_engine_mode,
+)
 from tools.pbxproj_sync import (
     load_config,
     pbx_quote,
@@ -124,6 +131,43 @@ class SimulatorSelectionTests(unittest.TestCase):
         self.assertEqual(pick_simulator(sims, "iPhone 15").udid, "U-15-SHUT")  # type: ignore[union-attr]
         self.assertEqual(pick_simulator(sims, "16 pro").udid, "U-16-PRO")  # type: ignore[union-attr]
         self.assertIsNone(pick_simulator(sims, "iPhone 99"))
+
+    def test_runtime_matches_sdk_major_minor(self) -> None:
+        self.assertFalse(has_matching_ios_runtime("26.5", ["18.2"]))
+        self.assertTrue(has_matching_ios_runtime("26.5", ["18.2", "26.5"]))
+        self.assertTrue(has_matching_ios_runtime("26.5", ["26.5.1"]))
+        self.assertFalse(has_matching_ios_runtime("26.5", []))
+
+    def test_engine_auto_selects_direct_when_runtime_mismatches_sdk(self) -> None:
+        engine, _ = resolve_engine_mode("auto", "26.5", ["18.2"])
+        self.assertEqual(engine, "direct")
+        engine2, _ = resolve_engine_mode("auto", "26.5", ["18.2", "26.5"])
+        self.assertEqual(engine2, "xcodebuild")
+        engine3, _ = resolve_engine_mode("direct", "26.5", ["26.5"])
+        self.assertEqual(engine3, "direct")
+
+    def test_direct_xctest_filter_normalizes_module_prefix(self) -> None:
+        self.assertEqual(format_direct_xctest_filter("SiteVisitTests", "AppTabTests"), "SiteVisitTests.AppTabTests")
+        self.assertEqual(
+            format_direct_xctest_filter("SiteVisitTests", "AppTabTests/testTabTitles"),
+            "SiteVisitTests.AppTabTests/testTabTitles",
+        )
+        self.assertEqual(
+            format_direct_xctest_filter("SiteVisitTests", "SiteVisitTests/AppTabTests/testTabTitles"),
+            "SiteVisitTests.AppTabTests/testTabTitles",
+        )
+
+    def test_build_app_info_plist_merges_custom_keys(self) -> None:
+        config = load_config(IOS_DIR)
+        config["info_plist_keys"] = {
+            "NSCameraUsageDescription": "Take roof photos.",
+            "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Record voice notes.",
+        }
+        plist = build_app_info_plist(config)
+        self.assertEqual(plist["CFBundleIdentifier"], "com.reonic.sitevisit")
+        self.assertEqual(plist["MinimumOSVersion"], "18.0")
+        self.assertEqual(plist["NSCameraUsageDescription"], "Take roof photos.")
+        self.assertEqual(plist["NSMicrophoneUsageDescription"], "Record voice notes.")
 
 
 if __name__ == "__main__":

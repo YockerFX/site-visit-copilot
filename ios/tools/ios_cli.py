@@ -18,6 +18,8 @@ import argparse
 import glob
 import json
 import os
+import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -27,7 +29,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tools.pbxproj_sync import load_config, sync_project, verify_project
+from tools.pbxproj_sync import (
+    RESOURCE_SUFFIXES,
+    load_config,
+    sync_project,
+    verify_project,
+)
 
 IOS_DIR = Path(__file__).resolve().parent.parent
 BUILD_DIR = IOS_DIR / ".build"
@@ -193,6 +200,408 @@ def list_simulators(dev_dir: str) -> list[SimulatorDevice]:
     return parse_simulators(json.loads(proc.stdout))
 
 
+def get_ios_simulator_sdk_version(dev_dir: str) -> str | None:
+    proc = subprocess.run(
+        ["xcodebuild", "-version", "-sdk", "iphonesimulator", "SDKVersion"],
+        check=False,
+        env=xcode_env(dev_dir),
+        capture_output=True,
+        text=True,
+    )
+    ver = proc.stdout.strip()
+    return ver if proc.returncode == 0 and ver else None
+
+
+def list_ios_runtime_versions(dev_dir: str) -> list[str]:
+    proc = subprocess.run(
+        ["xcrun", "simctl", "list", "runtimes", "--json"],
+        check=False,
+        env=xcode_env(dev_dir),
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return []
+    payload = json.loads(proc.stdout)
+    versions: list[str] = []
+    for item in payload.get("runtimes") or []:
+        if item.get("platform") == "iOS" and item.get("isAvailable", False):
+            ver = str(item.get("version") or "").strip()
+            if ver:
+                versions.append(ver)
+    return versions
+
+
+def has_matching_ios_runtime(sdk_version: str | None, runtime_versions: list[str]) -> bool:
+    if not sdk_version:
+        return bool(runtime_versions)
+    sdk_parts = sdk_version.split(".")[:2]
+    return any(rt.split(".")[:2] == sdk_parts for rt in runtime_versions)
+
+
+def resolve_engine_mode(
+    requested: str,
+    sdk_version: str | None,
+    runtime_versions: list[str],
+) -> tuple[str, str]:
+    if requested in {"xcodebuild", "direct"}:
+        return requested, f"explicit --engine {requested}"
+    if has_matching_ios_runtime(sdk_version, runtime_versions):
+        return "xcodebuild", f"matched SDK iOS {sdk_version}"
+    installed = ", ".join(runtime_versions) if runtime_versions else "none"
+    return (
+        "direct",
+        f"SDK iOS {sdk_version} runtime not installed (available: {installed}); using direct swiftc/xctest on existing simulators",
+    )
+
+
+def format_direct_xctest_filter(test_target: str, only_arg: str) -> str:
+    cleaned = only_arg.strip()
+    if cleaned.startswith(f"{test_target}/"):
+        cleaned = cleaned[len(test_target) + 1 :]
+    if cleaned.startswith(f"{test_target}."):
+        return cleaned
+    return f"{test_target}.{cleaned}"
+
+
+def build_app_info_plist(config: dict[str, Any]) -> dict[str, Any]:
+    plist: dict[str, Any] = {
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleDisplayName": config["display_name"],
+        "CFBundleExecutable": config["app_target"],
+        "CFBundleIdentifier": config["bundle_id"],
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleName": config["app_target"],
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": str(config["marketing_version"]),
+        "CFBundleVersion": str(config["current_project_version"]),
+        "LSRequiresIPhoneOS": True,
+        "MinimumOSVersion": str(config["deployment_target"]),
+        "UIDeviceFamily": [1, 2],
+        "UILaunchScreen": {},
+        "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": True},
+        "UISupportedInterfaceOrientations": [
+            "UIInterfaceOrientationPortrait",
+            "UIInterfaceOrientationLandscapeLeft",
+            "UIInterfaceOrientationLandscapeRight",
+        ],
+    }
+    for raw_key, value in (config.get("info_plist_keys") or {}).items():
+        key = raw_key.removeprefix("INFOPLIST_KEY_")
+        plist[key] = str(value)
+    return plist
+
+
+def _sim_platform_dir(dev_dir: str) -> Path:
+    return Path(dev_dir) / "Platforms" / "iPhoneSimulator.platform"
+
+
+def _sim_sdk_dir(dev_dir: str) -> Path:
+    return _sim_platform_dir(dev_dir) / "Developer" / "SDKs" / "iPhoneSimulator.sdk"
+
+
+def _sim_target_triple(config: dict[str, Any]) -> str:
+    arch = "arm64" if platform.machine() == "arm64" else "x86_64"
+    return f"{arch}-apple-ios{config['deployment_target']}-simulator"
+
+
+def _target_swift_files(target_name: str) -> list[Path]:
+    target_dir = IOS_DIR / target_name
+    if not target_dir.is_dir():
+        return []
+    return sorted(
+        p
+        for p in target_dir.rglob("*.swift")
+        if not any(part.startswith(".") for part in p.relative_to(IOS_DIR).parts)
+    )
+
+
+def _copy_loose_resources(src_dir: Path, dst_bundle: Path) -> None:
+    skip_dirs = {".xcassets", ".bundle", ".lproj", ".framework"}
+    for path in sorted(src_dir.rglob("*")):
+        rel_parts = path.relative_to(src_dir).parts
+        if any(part.startswith(".") or Path(part).suffix.lower() in skip_dirs for part in rel_parts):
+            continue
+        if path.is_file() and path.suffix.lower() in RESOURCE_SUFFIXES and path.suffix.lower() != ".xcassets":
+            shutil.copy2(path, dst_bundle / path.name)
+
+
+def _direct_build_app(
+    dev_dir: str,
+    config: dict[str, Any],
+    configuration: str,
+    verbose: bool,
+) -> tuple[int, str, Path, Path]:
+    """Compile and package SiteVisit.app directly with swiftc for existing iOS simulators."""
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOGS_DIR / "build.log"
+
+    sdk = _sim_sdk_dir(dev_dir)
+    app_target = config["app_target"]
+    swift_files = _target_swift_files(app_target)
+    if not swift_files:
+        msg = f"No Swift files found under {IOS_DIR / app_target}"
+        log_path.write_text(msg, encoding="utf-8")
+        return 1, msg, log_path, Path()
+
+    app_path = (
+        DERIVED_DATA_DIR
+        / "Build"
+        / "Products"
+        / f"{configuration}-iphonesimulator"
+        / f"{app_target}.app"
+    )
+    if app_path.exists():
+        shutil.rmtree(app_path)
+    app_path.mkdir(parents=True, exist_ok=True)
+
+    opt_flags = ["-Onone", "-g", "-DDEBUG"] if configuration == "Debug" else ["-O"]
+    cmd = [
+        "xcrun",
+        "--sdk",
+        "iphonesimulator",
+        "swiftc",
+        "-sdk",
+        str(sdk),
+        "-target",
+        _sim_target_triple(config),
+        "-parse-as-library",
+        "-module-name",
+        app_target,
+        *opt_flags,
+        "-o",
+        str(app_path / app_target),
+        *(str(p) for p in swift_files),
+    ]
+    proc = subprocess.run(
+        cmd,
+        check=False,
+        cwd=str(IOS_DIR),
+        env=xcode_env(dev_dir),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    output = proc.stdout
+    log_path.write_text(output, encoding="utf-8")
+    if verbose and output:
+        print(output, end="")
+    if proc.returncode != 0:
+        return proc.returncode, output, log_path, app_path
+
+    with (app_path / "Info.plist").open("wb") as fh:
+        plistlib.dump(build_app_info_plist(config), fh)
+
+    _copy_loose_resources(IOS_DIR / app_target, app_path)
+
+    sign = subprocess.run(
+        ["codesign", "--force", "--sign", "-", str(app_path)],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    if sign.returncode != 0:
+        output = output + "\n" + sign.stdout
+        log_path.write_text(output, encoding="utf-8")
+        return sign.returncode, output, log_path, app_path
+
+    return 0, output, log_path, app_path
+
+
+def _direct_test(
+    dev_dir: str,
+    config: dict[str, Any],
+    device: SimulatorDevice,
+    only_arg: str | None,
+    verbose: bool,
+) -> tuple[int, str, Path]:
+    """Compile testable app module + XCTest bundle and run directly via simctl spawn xctest."""
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOGS_DIR / "test.log"
+
+    plat = _sim_platform_dir(dev_dir)
+    sdk = _sim_sdk_dir(dev_dir)
+    app_target = config["app_target"]
+    test_target = config["test_target"]
+    triple = _sim_target_triple(config)
+
+    app_files = _target_swift_files(app_target)
+    test_files = _target_swift_files(test_target)
+    if not test_files:
+        msg = f"No test files found under {IOS_DIR / test_target}"
+        log_path.write_text(msg, encoding="utf-8")
+        return 1, msg, log_path
+
+    out_dir = BUILD_DIR / "direct-tests"
+    mod_dir = out_dir / "mod"
+    bundle_dir = out_dir / f"{test_target}.xctest"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    mod_dir.mkdir(parents=True, exist_ok=True)
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+
+    env = xcode_env(dev_dir)
+    dylib_path = mod_dir / f"lib{app_target}.dylib"
+    mod_path = mod_dir / f"{app_target}.swiftmodule"
+
+    # 1. Build app sources as a testable dylib + Swift module
+    app_cmd = [
+        "xcrun",
+        "--sdk",
+        "iphonesimulator",
+        "swiftc",
+        "-sdk",
+        str(sdk),
+        "-target",
+        triple,
+        "-enable-testing",
+        "-parse-as-library",
+        "-DDEBUG",
+        "-emit-module",
+        "-emit-module-path",
+        str(mod_path),
+        "-emit-library",
+        "-module-name",
+        app_target,
+        "-Xlinker",
+        "-install_name",
+        "-Xlinker",
+        f"@rpath/lib{app_target}.dylib",
+        "-o",
+        str(dylib_path),
+        *(str(p) for p in app_files),
+    ]
+    p1 = subprocess.run(
+        app_cmd,
+        check=False,
+        cwd=str(IOS_DIR),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    if p1.returncode != 0:
+        log_path.write_text(p1.stdout, encoding="utf-8")
+        return p1.returncode, p1.stdout, log_path
+
+    # 2. Build XCTest Mach-O bundle linking lib<AppTarget>.dylib + XCTest
+    dev_frameworks = plat / "Developer" / "Library" / "Frameworks"
+    dev_priv_frameworks = plat / "Developer" / "Library" / "PrivateFrameworks"
+    dev_usr_lib = plat / "Developer" / "usr" / "lib"
+
+    test_cmd = [
+        "xcrun",
+        "--sdk",
+        "iphonesimulator",
+        "swiftc",
+        "-sdk",
+        str(sdk),
+        "-target",
+        triple,
+        "-parse-as-library",
+        "-DDEBUG",
+        "-module-name",
+        test_target,
+        "-I",
+        str(mod_dir),
+        "-L",
+        str(mod_dir),
+        f"-l{app_target}",
+        "-F",
+        str(dev_frameworks),
+        "-F",
+        str(dev_priv_frameworks),
+        "-I",
+        str(dev_usr_lib),
+        "-L",
+        str(dev_usr_lib),
+        "-framework",
+        "XCTest",
+        "-Xlinker",
+        "-bundle",
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        str(mod_dir),
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        str(dev_frameworks),
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        str(dev_priv_frameworks),
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        str(dev_usr_lib),
+        "-o",
+        str(bundle_dir / test_target),
+        *(str(p) for p in test_files),
+    ]
+    p2 = subprocess.run(
+        test_cmd,
+        check=False,
+        cwd=str(IOS_DIR),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    if p2.returncode != 0:
+        combined = p1.stdout + p2.stdout
+        log_path.write_text(combined, encoding="utf-8")
+        return p2.returncode, combined, log_path
+
+    with (bundle_dir / "Info.plist").open("wb") as fh:
+        plistlib.dump(
+            {
+                "CFBundleExecutable": test_target,
+                "CFBundleIdentifier": config["test_bundle_id"],
+                "CFBundlePackageType": "BNDL",
+                "CFBundleVersion": str(config["current_project_version"]),
+            },
+            fh,
+        )
+
+    _copy_loose_resources(IOS_DIR / test_target, bundle_dir)
+
+    for artifact in (dylib_path, bundle_dir):
+        subprocess.run(
+            ["codesign", "--force", "--sign", "-", str(artifact)],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+
+    # 3. Execute XCTest bundle inside the booted iOS Simulator
+    spawn_env = env.copy()
+    spawn_env["SIMCTL_CHILD_DYLD_FRAMEWORK_PATH"] = f"{dev_frameworks}:{dev_priv_frameworks}"
+    spawn_env["SIMCTL_CHILD_DYLD_LIBRARY_PATH"] = f"{mod_dir}:{dev_usr_lib}"
+
+    xctest_bin = plat / "Developer" / "Library" / "Xcode" / "Agents" / "xctest"
+    run_cmd = ["xcrun", "simctl", "spawn", device.udid, str(xctest_bin)]
+    if only_arg:
+        run_cmd.extend(["-XCTest", format_direct_xctest_filter(test_target, only_arg)])
+    run_cmd.append(str(bundle_dir))
+
+    p3 = subprocess.run(
+        run_cmd,
+        check=False,
+        cwd=str(IOS_DIR),
+        env=spawn_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    combined_out = p3.stdout
+    log_path.write_text(combined_out, encoding="utf-8")
+    if verbose and combined_out:
+        print(combined_out, end="")
+    return p3.returncode, combined_out, log_path
+
+
 def _print_diagnostic_tail(log_text: str, log_path: Path) -> None:
     lines = log_text.splitlines()
     interesting = [
@@ -332,6 +741,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     if dev_dir:
         try:
+            sdk_ver = get_ios_simulator_sdk_version(dev_dir)
+            rt_vers = list_ios_runtime_versions(dev_dir)
+            engine, engine_note = resolve_engine_mode("auto", sdk_ver, rt_vers)
+            if engine == "xcodebuild":
+                add(
+                    "ios_runtime",
+                    "OK",
+                    f"SDK iOS {sdk_ver} matched (installed runtimes: {', '.join(rt_vers)})",
+                )
+            else:
+                add("ios_runtime", "INFO", engine_note)
+
             sims = list_simulators(dev_dir)
             if sims:
                 best = pick_simulator(sims)
@@ -340,16 +761,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     "OK",
                     f"{len(sims)} available iPhones (default: {best.name} / {best.runtime})" if best else f"{len(sims)} available",
                 )
+                add("build_engine", "OK", f"{engine} ({engine_note})")
             else:
                 add(
                     "ios_simulator",
                     "MISSING",
-                    "No available iPhone simulators. Run: xcodebuild -downloadPlatform iOS",
+                    "No available iPhone simulators. Run: ./ios/cli setup",
                 )
+                add("build_engine", "MISSING", "No available iPhone simulators")
         except (OSError, RuntimeError, json.JSONDecodeError) as exc:
+            add("ios_runtime", "MISSING", str(exc))
             add("ios_simulator", "MISSING", str(exc))
+            add("build_engine", "MISSING", str(exc))
     else:
+        add("ios_runtime", "SKIPPED", "Requires Xcode.app")
         add("ios_simulator", "SKIPPED", "Requires Xcode.app")
+        add("build_engine", "SKIPPED", "Requires Xcode.app")
 
     swift_bin = shutil.which("swiftc")
     if swift_bin:
@@ -368,7 +795,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         "valid pbxproj, xcscheme, and asset catalogs" if not proj_errors else "; ".join(proj_errors),
     )
 
-    ready = all(c["status"] == "OK" for c in checks if c["check"] in {"xcode", "ios_simulator", "project_integrity"})
+    ready = all(
+        c["status"] == "OK"
+        for c in checks
+        if c["check"] in {"xcode", "ios_simulator", "build_engine", "project_integrity"}
+    )
 
     if args.json:
         print(json.dumps({"ready": ready, "checks": checks}, indent=2))
@@ -457,6 +888,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             configuration="Debug",
             sim=None,
             generic=True,
+            engine="auto",
             no_sync=True,
             verbose=args.verbose,
         )
@@ -483,9 +915,24 @@ def cmd_build(args: argparse.Namespace) -> int:
     config = load_config(IOS_DIR)
     _ensure_synced(args.no_sync)
 
+    sdk_ver = get_ios_simulator_sdk_version(dev_dir)
+    rt_vers = list_ios_runtime_versions(dev_dir)
+    engine, engine_note = resolve_engine_mode(args.engine, sdk_ver, rt_vers)
+
+    if engine == "direct":
+        print(f"[build] Engine=direct ({engine_note})")
+        print(f"[build] Target={config['app_target']} Config={args.configuration} Triple={_sim_target_triple(config)}")
+        code, output, log_path, app_path = _direct_build_app(dev_dir, config, args.configuration, args.verbose)
+        if code != 0:
+            print("[build] FAILED")
+            _print_diagnostic_tail(output, log_path)
+            return code
+        print(f"[build] SUCCEEDED -> {app_path}")
+        return 0
+
     destination, sim = _resolve_build_destination(dev_dir, args.sim, args.generic)
     label = f"{sim.name} ({sim.runtime})" if sim else destination
-    print(f"[build] Scheme={config['scheme_name']} Config={args.configuration} Dest={label}")
+    print(f"[build] Engine=xcodebuild Scheme={config['scheme_name']} Config={args.configuration} Dest={label}")
 
     code, output, log_path = _run_xcodebuild(
         dev_dir,
@@ -529,33 +976,41 @@ def cmd_test(args: argparse.Namespace) -> int:
     sims = list_simulators(dev_dir)
     device = pick_simulator(sims, args.sim)
     if not device:
-        print("ERROR: No available iPhone simulator found. Run `xcodebuild -downloadPlatform iOS`.", file=sys.stderr)
+        print("ERROR: No available iPhone simulator found. Run `./ios/cli setup`.", file=sys.stderr)
         return 1
 
+    sdk_ver = get_ios_simulator_sdk_version(dev_dir)
+    rt_vers = list_ios_runtime_versions(dev_dir)
+    engine, engine_note = resolve_engine_mode(args.engine, sdk_ver, rt_vers)
+
     _boot_simulator(dev_dir, device, open_gui=False)
-    print(f"[test] Running {config['test_target']} on {device.name} ({device.runtime})...")
+    print(f"[test] Engine={engine} Target={config['test_target']} Sim={device.name} ({device.runtime})")
+    if engine == "direct":
+        print(f"[test] Note: {engine_note}")
+        code, output, log_path = _direct_test(dev_dir, config, device, args.only, args.verbose)
+    else:
+        xb_args = [
+            "-project",
+            f"{config['project_name']}.xcodeproj",
+            "-scheme",
+            config["scheme_name"],
+            "-destination",
+            f"platform=iOS Simulator,id={device.udid}",
+            "-derivedDataPath",
+            str(DERIVED_DATA_DIR),
+        ]
+        if args.only:
+            filter_spec = args.only if args.only.startswith(config["test_target"]) else f"{config['test_target']}/{args.only}"
+            xb_args.append(f"-only-testing:{filter_spec}")
+        xb_args.append("test")
 
-    xb_args = [
-        "-project",
-        f"{config['project_name']}.xcodeproj",
-        "-scheme",
-        config["scheme_name"],
-        "-destination",
-        f"platform=iOS Simulator,id={device.udid}",
-        "-derivedDataPath",
-        str(DERIVED_DATA_DIR),
-    ]
-    if args.only:
-        filter_spec = args.only if args.only.startswith(config["test_target"]) else f"{config['test_target']}/{args.only}"
-        xb_args.append(f"-only-testing:{filter_spec}")
-    xb_args.append("test")
+        code, output, log_path = _run_xcodebuild(
+            dev_dir,
+            xb_args,
+            log_name="test.log",
+            verbose=args.verbose,
+        )
 
-    code, output, log_path = _run_xcodebuild(
-        dev_dir,
-        xb_args,
-        log_name="test.log",
-        verbose=args.verbose,
-    )
     summary_lines = [
         line.strip()
         for line in output.splitlines()
@@ -580,7 +1035,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     sims = list_simulators(dev_dir)
     device = pick_simulator(sims, args.sim)
     if not device:
-        print("ERROR: No available iPhone simulator found. Run `xcodebuild -downloadPlatform iOS`.", file=sys.stderr)
+        print("ERROR: No available iPhone simulator found. Run `./ios/cli setup`.", file=sys.stderr)
         return 1
 
     print(f"[run] Target simulator: {device.name} ({device.runtime}, {device.udid})")
@@ -589,6 +1044,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             configuration="Debug",
             sim=device.udid,
             generic=False,
+            engine=args.engine,
             no_sync=True,
             verbose=args.verbose,
         )
@@ -793,6 +1249,20 @@ def cmd_device(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    dev_dir = require_xcode()
+    arch_variant = "universal" if args.universal else ("arm64" if platform.machine() == "arm64" else "universal")
+    print(f"[setup] Downloading iOS Simulator runtime ({arch_variant}) using {dev_dir}...")
+    proc = subprocess.run(
+        ["xcodebuild", "-downloadPlatform", "iOS", "-architectureVariant", arch_variant],
+        check=False,
+        env=xcode_env(dev_dir),
+    )
+    if proc.returncode != 0:
+        return proc.returncode
+    return cmd_doctor(argparse.Namespace(json=False))
+
+
 def cmd_clean(_args: argparse.Namespace) -> int:
     if BUILD_DIR.exists():
         shutil.rmtree(BUILD_DIR)
@@ -813,6 +1283,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument("--json", action="store_true", help="Output machine-readable JSON.")
     p_doc.set_defaults(func=cmd_doctor)
 
+    p_set = sub.add_parser("setup", help="Download the matching iOS Simulator runtime for the installed Xcode.")
+    p_set.add_argument("--universal", action="store_true", help="Download universal runtime instead of arm64-only.")
+    p_set.set_defaults(func=cmd_setup)
+
     p_sync = sub.add_parser("sync", help="Regenerate SiteVisit.xcodeproj and shared scheme from disk.")
     p_sync.add_argument("--check", action="store_true", help="Exit non-zero if project files are out of sync.")
     p_sync.set_defaults(func=cmd_sync)
@@ -826,15 +1300,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_bld.add_argument("--configuration", choices=["Debug", "Release"], default="Debug")
     p_bld.add_argument("--sim", help="Simulator name or UDID (defaults to booted or newest iPhone).")
     p_bld.add_argument("--generic", action="store_true", help="Build against generic/platform=iOS Simulator.")
+    p_bld.add_argument("--engine", choices=["auto", "xcodebuild", "direct"], default="auto")
     p_bld.add_argument("--no-sync", action="store_true", help="Skip regenerating SiteVisit.xcodeproj.")
-    p_bld.add_argument("--verbose", action="store_true", help="Stream full xcodebuild output.")
+    p_bld.add_argument("--verbose", action="store_true", help="Stream full build output.")
     p_bld.set_defaults(func=cmd_build)
 
     p_tst = sub.add_parser("test", help="Sync project and run XCTest suite on iOS Simulator.")
     p_tst.add_argument("--sim", help="Simulator name or UDID.")
     p_tst.add_argument("--only", help="Run a single test class or method (e.g. AppTabTests/testTabTitles).")
+    p_tst.add_argument("--engine", choices=["auto", "xcodebuild", "direct"], default="auto")
     p_tst.add_argument("--no-sync", action="store_true", help="Skip regenerating SiteVisit.xcodeproj.")
-    p_tst.add_argument("--verbose", action="store_true", help="Stream full xcodebuild output.")
+    p_tst.add_argument("--verbose", action="store_true", help="Stream full test output.")
     p_tst.set_defaults(func=cmd_test)
 
     p_run = sub.add_parser("run", help="Sync, build, boot Simulator, install, and launch SiteVisit.")
@@ -842,8 +1318,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--headless", action="store_true", help="Do not open Simulator.app GUI window.")
     p_run.add_argument("--screenshot", help="Capture PNG screenshot after launch to this path.")
     p_run.add_argument("--delay", type=float, default=1.5, help="Seconds to wait before taking --screenshot.")
+    p_run.add_argument("--engine", choices=["auto", "xcodebuild", "direct"], default="auto")
     p_run.add_argument("--no-sync", action="store_true", help="Skip regenerating SiteVisit.xcodeproj.")
-    p_run.add_argument("--verbose", action="store_true", help="Stream full xcodebuild output.")
+    p_run.add_argument("--verbose", action="store_true", help="Stream full build output.")
     p_run.set_defaults(func=cmd_run)
 
     p_sim = sub.add_parser("sim", help="Manage iOS Simulators (list, boot, screenshot, logs, reset).")
