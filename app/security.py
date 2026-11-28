@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib
 import logging
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,27 @@ PII_REDACT_KEYS: frozenset[str] = frozenset(
         "email",
     }
 )
+
+PII_KEY_PATTERN: re.Pattern[str] = re.compile(
+    r"(?:name|phone|mail|addr|street|dob|birth|contact|iban)",
+    re.IGNORECASE,
+)
+
+_EMAIL_RE: re.Pattern[str] = re.compile(
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+)
+
+_PHONE_RE: re.Pattern[str] = re.compile(
+    r"(?<!\w)(?:"
+    r"\+\d{1,3}(?:[\s./-]?\(?\d{1,4}\)?){2,5}"
+    r"|\(0?\d{2,5}\)[\s./-]?\d{2,4}(?:[\s./-]?\d{2,6}){1,3}"
+    r"|0\d{1,4}[\s./-]\d{2,4}(?:[\s./-]?\d{2,6}){0,3}"
+    r"|0\d{6,14}"
+    r"|\d{3}[\s.-]\d{3}[\s.-]\d{4}"
+    r")(?!\w)"
+)
+
+_ISO_DATE_RE: re.Pattern[str] = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def get_allowed_origins() -> list[str]:
@@ -217,6 +239,22 @@ def validate_upload_bytes(
     return mime_type
 
 
+def _replace_phone(match: re.Match[str]) -> str:
+    candidate = match.group(0)
+    if _ISO_DATE_RE.match(candidate):
+        return candidate
+    digit_count = sum(ch.isdigit() for ch in candidate)
+    if 7 <= digit_count <= 15:
+        return "[REDACTED]"
+    return candidate
+
+
+def redact_pii_text(text: str) -> str:
+    """Scrub e-mail addresses and phone numbers from free-text values."""
+    scrubbed = _EMAIL_RE.sub("[REDACTED]", text)
+    return _PHONE_RE.sub(_replace_phone, scrubbed)
+
+
 def _redact_value(value: Any) -> Any:
     if isinstance(value, dict):
         return redact_pii_dict(value)
@@ -224,14 +262,16 @@ def _redact_value(value: Any) -> Any:
         return [_redact_value(item) for item in value]
     if isinstance(value, tuple):
         return tuple(_redact_value(item) for item in value)
+    if isinstance(value, str):
+        return redact_pii_text(value)
     return value
 
 
 def redact_pii_dict(payload: dict[str, Any]) -> dict[str, Any]:
-    """Return a deep copy of `payload` with configured PII fields scrubbed before logging/storage."""
+    """Return a deep copy of `payload` with PII keys and free-text contact data scrubbed."""
     redacted: dict[str, Any] = {}
     for key, value in payload.items():
-        if str(key).lower() in PII_REDACT_KEYS:
+        if PII_KEY_PATTERN.search(str(key)):
             redacted[key] = "[REDACTED]" if value not in (None, "") else value
         else:
             redacted[key] = _redact_value(value)

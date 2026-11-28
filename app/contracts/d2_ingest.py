@@ -26,14 +26,14 @@ from app.contracts.ui_views import (
 class PhotoCapturePayload(BaseModel):
     """Metadata payload for a captured site photo or PDF document."""
 
-    photo_id: str
-    filename: str
+    photo_id: str = Field(max_length=128)
+    filename: str = Field(max_length=256)
     mime_type: Literal[
         "image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"
     ] = "image/jpeg"
-    sha256: str | None = None
+    sha256: str | None = Field(default=None, max_length=128)
     byte_size: int | None = Field(default=None, ge=0)
-    hint_part_id: str | None = None
+    hint_part_id: str | None = Field(default=None, max_length=128)
     captured_at: datetime = Field(default_factory=utc_now)
     storage_uri: str | None = None
 
@@ -41,12 +41,12 @@ class PhotoCapturePayload(BaseModel):
 class VisionObservationPayload(BaseModel):
     """Structured multimodal observation emitted by Pass A / Pass 1 vision extractors."""
 
-    photo_id: str
-    model_used: str
-    detected_slot_part_ids: list[str] = Field(default_factory=list)
-    extracted_facts: dict[str, Any] = Field(default_factory=dict)
-    quality_scores: dict[str, float] = Field(default_factory=dict)
-    hazards_detected: list[str] = Field(default_factory=list)
+    photo_id: str = Field(max_length=128)
+    model_used: str = Field(max_length=128)
+    detected_slot_part_ids: list[str] = Field(default_factory=list, max_length=50)
+    extracted_facts: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    quality_scores: dict[str, float] = Field(default_factory=dict, max_length=50)
+    hazards_detected: list[str] = Field(default_factory=list, max_length=50)
     door_closed_detected: bool = False
     retake_recommended: bool = False
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -62,8 +62,8 @@ class TranscriptSegmentIn(BaseModel):
         ge=0.0,
         validation_alias=AliasChoices("time_seconds", "timeSeconds"),
     )
-    speaker: str
-    text: str
+    speaker: str = Field(max_length=128)
+    text: str = Field(max_length=2000)
     speaker_role: Literal["consultant", "homeowner", "other", "unknown"] = "unknown"
 
 
@@ -74,22 +74,23 @@ class TranscriptChunkPayload(BaseModel):
 
     meeting_name: str | None = Field(
         default=None,
+        max_length=256,
         validation_alias=AliasChoices("meeting_name", "meetingName"),
     )
     source: Literal[
         "external_stt", "gradium_stt", "reonic_transcript", "gemini_live", "manual"
     ] = "external_stt"
-    segments: list[TranscriptSegmentIn] = Field(min_length=1)
+    segments: list[TranscriptSegmentIn] = Field(min_length=1, max_length=2000)
     is_final: bool = True
 
 
 class VoiceNotePayload(BaseModel):
     """Pre-transcribed voice note text and optional segments ingested from teammates."""
 
-    voice_note_id: str
-    transcript_text: str = Field(min_length=1)
-    segments: list[TranscriptSegmentIn] = Field(default_factory=list)
-    speaker: str | None = None
+    voice_note_id: str = Field(max_length=128)
+    transcript_text: str = Field(min_length=1, max_length=8000)
+    segments: list[TranscriptSegmentIn] = Field(default_factory=list, max_length=2000)
+    speaker: str | None = Field(default=None, max_length=128)
     duration_seconds: float | None = Field(default=None, ge=0.0)
     captured_at: datetime = Field(default_factory=utc_now)
 
@@ -97,19 +98,19 @@ class VoiceNotePayload(BaseModel):
 class ChatMessagePayload(BaseModel):
     """Field consultant or copilot text message."""
 
-    message_id: str
+    message_id: str = Field(max_length=128)
     sender: Literal["consultant", "copilot", "homeowner", "planner"] = "consultant"
-    text: str = Field(min_length=1)
-    linked_item_id: str | None = None
+    text: str = Field(min_length=1, max_length=8000)
+    linked_item_id: str | None = Field(default=None, max_length=128)
     sent_at: datetime = Field(default_factory=utc_now)
 
 
 class D2EventEnvelope(BaseModel):
     """Idempotent offline-first D2 capture envelope ingested by POST /api/visits/{id}/sync."""
 
-    event_id: str
-    visit_id: str
-    idempotency_key: str
+    event_id: str = Field(max_length=128)
+    visit_id: str = Field(max_length=128)
+    idempotency_key: str = Field(max_length=128)
     client_seq: int = Field(default=0, ge=0)
     sync_state: SyncState = SyncState.CAPTURED_OFFLINE
     captured_at: datetime = Field(default_factory=utc_now)
@@ -192,8 +193,8 @@ class CopilotFeedView(BaseModel):
 class SyncBatchRequest(BaseModel):
     """Batched offline flush payload sent to POST /api/visits/{id}/sync."""
 
-    client_id: str = "field-pwa"
-    events: list[D2EventEnvelope] = Field(default_factory=list)
+    client_id: str = Field(default="field-pwa", max_length=128)
+    events: list[D2EventEnvelope] = Field(default_factory=list, max_length=100)
     defer_recompute: bool = False
 
 

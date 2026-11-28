@@ -853,6 +853,15 @@ class VisitPipeline:
                 return True
             return self._state_path(safe_id).is_file()
 
+    def photo_count(self, visit_id: str) -> int:
+        """Return the number of stored photos for ``visit_id`` (0 if not found)."""
+        try:
+            with self._lock:
+                state = self._get_state(visit_id)
+                return len(state.photos)
+        except (VisitNotFoundError, ValidationDomainError):
+            return 0
+
     def create_visit(
         self,
         d1: D1Intake,
