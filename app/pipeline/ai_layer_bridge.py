@@ -1,16 +1,27 @@
 """Bridge from the AI layer (photo validation, quote-grounded transcript extraction) to the
-canonical fact store. Our fact keys are translated to canonical keys and canonical option labels;
-values without a counterpart are dropped and counted. Model output is untrusted data: it is
-already checked against our key catalog by validate/transcript, and every value is checked again
-against the target's allowed values here. Logs carry counts only, never quotes or values."""
+canonical fact store and VisionObservationPayload pipeline.
+
+Our fact keys are translated to canonical keys and canonical option labels; values without a
+counterpart are dropped and counted. Detected photo slots are translated into real Reonic
+ImagePart UUIDs, and pure-NumPy Laplacian sharpness combines with Gemini quality issues to
+populate VisionObservationPayload quality_scores for Reonic's 4-part photo quality checkbox.
+Model output is untrusted data: it is checked against our key catalog by validate/transcript,
+and every value is checked again against the target's allowed values here. Logs carry counts
+only, never quotes or values."""
 
 from __future__ import annotations
 
+import io
 import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
+import numpy as np
+from PIL import Image, UnidentifiedImageError
+
 from app.clients.gemini import generate_json
+from app.config import MODEL_VISION
+from app.contracts.d2_ingest import VisionObservationPayload
 from app.models import Fact
 from app.pipeline.d2_ingest import distance_meters_to_bucket
 from app.pipeline.facts import FactCandidate, SpeakerRole
@@ -22,6 +33,94 @@ log = logging.getLogger("ai_layer_bridge")
 ID_PREFIX = "ai:"
 
 Converter = Callable[[Any], Any]  # returns the canonical value, or None when there is no counterpart
+
+# Real Reonic ImagePart UUIDs (from app/mappings/reonic_h360_offer_en.json) for each
+# AI-layer photo slot in app/forms/standard_v1.json.
+SOLAR_THERMAL_PART_ID = "755742a1-44b7-4967-87e8-8d4a28a44bd9"
+
+AI_SLOT_TO_REONIC_PART_IDS: dict[str, tuple[str, ...]] = {
+    "access_scaffolding_photo": ("806a352f-7026-44bc-9101-d8dc8f9bd449",),
+    "roof_overview_1": ("842e9534-7f80-452a-b4af-4f8159b44e9a",),
+    "roof_overview_2": ("c917b002-098d-4a22-bc66-b1846b33a641",),
+    "roof_covering_closeup": ("a21f5534-2048-4635-9a47-4786677b58da",),
+    "roof_edge_closeup": ("a21f5534-2048-4635-9a47-4786677b58da",),
+    "meter_cabinet_open": ("fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",),
+    "meter_cabinet_interior": ("fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",),
+    "meter_closeup": (
+        "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f",  # Meter 1.8.0 (projector mirrors Block 2 <-> 3)
+        "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",  # Open meter cabinet
+    ),
+    "hak_photo": ("d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0",),
+    "main_fuse_label": ("d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0",),
+    "heater_photo": ("a154952f-5a94-4b6b-b528-904b8e5683f7",),
+    "heater_nameplate": ("02baa8c8-cfca-40e3-a872-f7e2c1b1221e",),
+    "hot_water_tank_photo": ("a154952f-5a94-4b6b-b528-904b8e5683f7",),
+    "hp_spot_photo": ("1d850399-40ad-4972-ac1e-cdada9ff973c",),
+    "house_front": (),  # general exterior reference, no dedicated Reonic upload slot
+}
+
+# Reverse lookup so Reonic ImagePart UUIDs sent as `hint_part_id` on POST /photos
+# guide validate_photo() instead of falling back to untyped triage.
+REONIC_PART_ID_TO_AI_SLOT: dict[str, str] = {
+    "806a352f-7026-44bc-9101-d8dc8f9bd449": "access_scaffolding_photo",
+    "842e9534-7f80-452a-b4af-4f8159b44e9a": "roof_overview_1",
+    "c917b002-098d-4a22-bc66-b1846b33a641": "roof_overview_2",
+    "a21f5534-2048-4635-9a47-4786677b58da": "roof_covering_closeup",
+    "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5": "meter_cabinet_open",
+    SOLAR_THERMAL_PART_ID: "roof_overview_2",
+    "a154952f-5a94-4b6b-b528-904b8e5683f7": "heater_photo",
+    "02baa8c8-cfca-40e3-a872-f7e2c1b1221e": "heater_nameplate",
+    "1d850399-40ad-4972-ac1e-cdada9ff973c": "hp_spot_photo",
+    "401c890e-5d90-461d-98ee-d9b7073abbb9": "hp_spot_photo",
+    "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f": "meter_closeup",
+    "c2cc9f8f-e808-45d9-aae5-762d7e284408": "meter_closeup",  # Block 3 duplicate Meter 1.8.0
+    "c7fb337b-54fe-4fa1-80a9-39bf2db2740b": "meter_closeup",  # Meter 2.8.0
+    "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0": "hak_photo",
+}
+
+
+def resolve_ai_slot_id(hint_part_id: str | None) -> str | None:
+    """Resolve a Reonic ImagePart UUID (or AI-layer slot string) into an AI-layer slot ID."""
+    if not hint_part_id:
+        return None
+    cleaned = hint_part_id.strip()
+    if not cleaned:
+        return None
+    return REONIC_PART_ID_TO_AI_SLOT.get(cleaned, cleaned)
+
+
+def compute_image_sharpness(photo_bytes: bytes) -> float | None:
+    """Estimate image sharpness via pure-NumPy 2D discrete Laplacian variance, normalized to [0, 1].
+
+    Downsamples large images to ~160px on the short edge so CPU cost stays <1 ms.
+    Returns None when ``photo_bytes`` is not a decodable image (e.g., synthetic test stubs).
+    """
+    if not photo_bytes:
+        return None
+    try:
+        with Image.open(io.BytesIO(photo_bytes)) as img:
+            gray_img = img.convert("L")
+            w, h = gray_img.size
+            if w < 3 or h < 3:
+                return None
+            arr = np.asarray(gray_img, dtype=np.float32)
+    except (OSError, ValueError, UnidentifiedImageError):
+        return None
+
+    step = max(1, min(arr.shape[0], arr.shape[1]) // 160)
+    sub = arr[::step, ::step]
+    if sub.shape[0] < 3 or sub.shape[1] < 3:
+        return None
+
+    lap = (
+        -4.0 * sub[1:-1, 1:-1]
+        + sub[:-2, 1:-1]
+        + sub[2:, 1:-1]
+        + sub[1:-1, :-2]
+        + sub[1:-1, 2:]
+    )
+    variance = float(lap.var())
+    return round(max(0.0, min(1.0, variance / 250.0)), 4)
 
 
 def _enum(table: dict[str, str]) -> Converter:
@@ -233,7 +332,10 @@ KEY_MAP: dict[str, tuple[tuple[str, Converter], ...]] = {
             ),
         ),
     ),
-    "heat_pump.distance_to_neighbour_m": (("hp.neighbour_distance_bucket", _distance_m),),
+    "heat_pump.distance_to_neighbour_m": (
+        ("hp.neighbour_distance_m", _number),
+        ("hp.neighbour_distance_bucket", _distance_m),
+    ),
     "heat_pump.notes": (("hp.outdoor_area_notes", _text),),
     "customer.owner": (
         (
@@ -361,17 +463,50 @@ def _log_counts(kind: str, facts: Iterable[Fact], produced: int, dropped: int, u
     )
 
 
-def facts_from_photo(
+def _build_quality_scores(issues: Iterable[str], sharpness_laplacian: float | None) -> dict[str, float]:
+    issue_set = {i.strip().lower() for i in issues}
+    if "blur" in issue_set:
+        sharpness = min(sharpness_laplacian, 0.30) if sharpness_laplacian is not None else 0.25
+    elif sharpness_laplacian is not None:
+        sharpness = sharpness_laplacian
+    else:
+        sharpness = 0.88
+    return {
+        "sharpness": round(max(0.0, min(1.0, sharpness)), 4),
+        "no_reflections": 0.25 if "reflection" in issue_set else 0.90,
+        "good_brightness": 0.30 if "dark" in issue_set else 0.90,
+        "no_fingers_shadows": 0.25 if ("finger" in issue_set or "cropped" in issue_set) else 0.90,
+    }
+
+
+def _collect_hazards(extracted_facts: dict[str, Any]) -> list[str]:
+    hazards: list[str] = []
+    if extracted_facts.get("roof.asbestos_suspect") is True:
+        hazards.append("asbestos_suspect")
+    board = str(extracted_facts.get("meter_cabinet.board_type") or "").lower()
+    if "wood" in board or "bakelite" in board or "pertinax" in board:
+        hazards.append("wooden_meter_board")
+    fuse = str(extracted_facts.get("electrical.fuse_type") or "").lower()
+    if "screw" in fuse:
+        hazards.append("screw_fuses")
+    return hazards
+
+
+def analyze_photo(
     photo_bytes: bytes,
     photo_id: str,
     slot_id: str | None = None,
     *,
     call: Callable[..., dict] = generate_json,
-) -> list[FactCandidate]:
-    """Run the verified cloud photo validation and return canonical fact candidates."""
-    result = validate_photo(photo_bytes, f"{photo_id}.jpg", slot_id, [], call=call)
-    flags = [_PHOTO_QUALITY_FLAGS[i] for i in dict.fromkeys(result.photo.quality.issues) if i in _PHOTO_QUALITY_FLAGS]
+) -> tuple[list[FactCandidate], VisionObservationPayload]:
+    """Run cloud photo validation + local Laplacian sharpness check and return both
+    canonical FactCandidates and a VisionObservationPayload with Reonic ImagePart routing."""
+    resolved_slot = resolve_ai_slot_id(slot_id)
+    result = validate_photo(photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call)
+    issues = list(dict.fromkeys(result.photo.quality.issues))
+    flags = [_PHOTO_QUALITY_FLAGS[i] for i in issues if i in _PHOTO_QUALITY_FLAGS]
     flags = list(dict.fromkeys(flags))
+
     candidates: list[FactCandidate] = []
     dropped = unmapped = 0
     for fact in result.facts:
@@ -399,8 +534,54 @@ def facts_from_photo(
                 )
             )
     out = _fold_lists(candidates, photo_id)
+
+    # Map detected AI-layer photo slots into real Reonic ImagePart UUIDs.
+    detected_part_ids: list[str] = []
+    for detected_slot in result.photo.slots:
+        for part_id in AI_SLOT_TO_REONIC_PART_IDS.get(detected_slot, ()):
+            if part_id not in detected_part_ids:
+                detected_part_ids.append(part_id)
+    if slot_id and slot_id.strip() in REONIC_PART_ID_TO_AI_SLOT:
+        raw_part = slot_id.strip()
+        if raw_part not in detected_part_ids:
+            detected_part_ids.append(raw_part)
+
+    extracted_facts = {cand.canonical_key: cand.value for cand in out}
+    if extracted_facts.get("hp.has_solar_thermal") == "Yes" and SOLAR_THERMAL_PART_ID not in detected_part_ids:
+        detected_part_ids.append(SOLAR_THERMAL_PART_ID)
+
+    sharpness_lap = compute_image_sharpness(photo_bytes)
+    quality_scores = _build_quality_scores(issues, sharpness_lap)
+    door_closed = extracted_facts.get("electrical.meter_cabinet_door_closed") is True
+    hazards = _collect_hazards(extracted_facts)
+    retake = bool((not result.photo.quality.ok) or door_closed or quality_scores["sharpness"] < 0.35)
+    confidence = round(max((c.confidence for c in out), default=0.85), 4)
+
+    observation = VisionObservationPayload(
+        photo_id=photo_id,
+        model_used=MODEL_VISION,
+        detected_slot_part_ids=detected_part_ids,
+        extracted_facts=extracted_facts,
+        quality_scores=quality_scores,
+        hazards_detected=hazards,
+        door_closed_detected=door_closed,
+        retake_recommended=retake,
+        confidence=confidence,
+    )
     _log_counts("photo", result.facts, len(out), dropped, unmapped)
-    return out
+    return out, observation
+
+
+def facts_from_photo(
+    photo_bytes: bytes,
+    photo_id: str,
+    slot_id: str | None = None,
+    *,
+    call: Callable[..., dict] = generate_json,
+) -> list[FactCandidate]:
+    """Run the verified cloud photo validation and return canonical fact candidates."""
+    candidates, _observation = analyze_photo(photo_bytes, photo_id, slot_id, call=call)
+    return candidates
 
 
 def _segment_role(seg: dict, roles: dict[str, str]) -> SpeakerRole:

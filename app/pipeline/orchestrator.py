@@ -1019,35 +1019,45 @@ class VisitPipeline:
     def _ai_kwargs(self) -> dict[str, Any]:
         return {"call": self.ai_call} if self.ai_call is not None else {}
 
-    def _ai_photo_candidates(
-        self, data: bytes, mime_type: str, photo_id: str, hint: str | None
-    ) -> list[FactCandidate]:
-        """Run the AI layer photo validation outside any lock; never raises."""
-        if config.get_fact_source() != "ai_layer" or mime_type not in _PILLOW_PROCESSABLE_MIMES:
-            return []
+    def _ai_enabled(self) -> bool:
+        if config.get_fact_source() != "ai_layer":
+            return False
+        # Skip live Gemini calls cleanly when MOCK_GEMINI=1 unless a test injected `self.ai_call`.
+        return not (_is_mock_gemini() and self.ai_call is None)
+
+    def _ai_photo_analysis(
+        self,
+        data: bytes,
+        mime_type: str,
+        photo_id: str,
+        hint: str | None,
+        *,
+        defer_recompute: bool = False,
+    ) -> tuple[list[FactCandidate], VisionObservationPayload | None]:
+        """Run AI-layer photo validation + slot routing outside any lock; never raises."""
+        if (
+            defer_recompute
+            or not self._ai_enabled()
+            or mime_type not in _PILLOW_PROCESSABLE_MIMES
+        ):
+            return [], None
         try:
-            return ai_layer_bridge.facts_from_photo(data, photo_id, hint, **self._ai_kwargs())
+            return ai_layer_bridge.analyze_photo(data, photo_id, hint, **self._ai_kwargs())
         except Exception as exc:  # noqa: BLE001 - model step must never break the request
             log.warning("ai_layer photo step skipped (%s)", type(exc).__name__)
-            return []
+            return [], None
 
     def _ai_transcript_candidates(
         self, envelopes: list[D2EventEnvelope]
     ) -> dict[str, list[FactCandidate]]:
         """Run the AI layer transcript extraction per event outside any lock; never raises."""
         out: dict[str, list[FactCandidate]] = {}
-        if config.get_fact_source() != "ai_layer":
+        if not self._ai_enabled():
             return out
         for env in envelopes:
             payload = env.payload
             if isinstance(payload, TranscriptChunkPayload):
-                segs, prefix, stype = payload.segments, env.event_id, "transcript"
-            elif isinstance(payload, VoiceNotePayload) and payload.segments:
-                segs, prefix, stype = payload.segments, payload.voice_note_id, "voice_note"
-            else:
-                continue
-            transcript = {
-                "segments": [
+                raw_segments = [
                     {
                         "segment_index": seg.segment_index if seg.segment_index is not None else i,
                         "time_seconds": seg.time_seconds,
@@ -1055,9 +1065,35 @@ class VisitPipeline:
                         "speaker_role": seg.speaker_role,
                         "text": seg.text,
                     }
-                    for i, seg in enumerate(segs)
+                    for i, seg in enumerate(payload.segments)
                 ]
-            }
+                prefix, stype = env.event_id, "transcript"
+            elif isinstance(payload, VoiceNotePayload):
+                if payload.segments:
+                    raw_segments = [
+                        {
+                            "segment_index": seg.segment_index if seg.segment_index is not None else i,
+                            "time_seconds": seg.time_seconds,
+                            "speaker": seg.speaker,
+                            "speaker_role": seg.speaker_role,
+                            "text": seg.text,
+                        }
+                        for i, seg in enumerate(payload.segments)
+                    ]
+                else:
+                    raw_segments = [
+                        {
+                            "segment_index": 0,
+                            "time_seconds": 0.0,
+                            "speaker": payload.speaker or "Consultant",
+                            "speaker_role": "consultant",
+                            "text": payload.transcript_text,
+                        }
+                    ]
+                prefix, stype = payload.voice_note_id, "voice_note"
+            else:
+                continue
+            transcript = {"segments": raw_segments}
             try:
                 out[env.event_id] = ai_layer_bridge.facts_from_transcript(
                     transcript, source_id=prefix, source_type=stype, **self._ai_kwargs()
@@ -1155,12 +1191,37 @@ class VisitPipeline:
                 )
 
         # Model call runs without the pipeline lock so other requests are not blocked.
-        ai_candidates = self._ai_photo_candidates(clean_bytes, mime_type, photo_id, hint_part_id)
+        ai_candidates, ai_vision_obs = self._ai_photo_analysis(
+            clean_bytes,
+            mime_type,
+            photo_id,
+            hint_part_id,
+            defer_recompute=defer_recompute,
+        )
 
         with self._lock:
             state = self._get_state(visit_id)
             for cand in ai_candidates:
                 state.fact_store.add_candidate(cand)
+            if ai_vision_obs is not None:
+                state.vision_observations.append(ai_vision_obs)
+                # Route detected Reonic ImagePart slots and compute 4-part photo_quality.*
+                # checkboxes without duplicating FactCandidates already added with `ai:` IDs + bbox.
+                has_door_cand = any(
+                    c.canonical_key == "electrical.meter_cabinet_door_closed"
+                    for c in ai_candidates
+                )
+                slot_quality_obs = ai_vision_obs.model_copy(
+                    update={
+                        "extracted_facts": {},
+                        "hazards_detected": [],
+                        "door_closed_detected": (
+                            False if has_door_cand else ai_vision_obs.door_closed_detected
+                        ),
+                    }
+                )
+                self.ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
+                self.ingestor._photo_observations[photo_id] = ai_vision_obs
 
             if not defer_recompute:
                 _, _, changed_items = self._recompute_state(
