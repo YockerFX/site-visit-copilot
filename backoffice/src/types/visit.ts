@@ -5,6 +5,38 @@ export type FlagKind = 'overlooked' | 'missing' | 'conflict' | 'quality'
 export type StepState = 'done' | 'running' | 'pending' | 'error'
 export type VisitReviewStatus = 'needs_review' | 'in_clarification' | 'approved'
 
+export type TeamRole = 'field' | 'support' | 'planner' | 'sales' | 'system'
+export type WorkspaceRoleView = 'overview' | 'planner' | 'support'
+export type WorkflowStageId =
+  | 'onsite_capture'
+  | 'ai_check'
+  | 'cs_clarification'
+  | 'planner_review'
+  | 'offer_ready'
+
+export type SubmissionCompleteness = 'complete' | 'exception'
+
+export interface OwnerOption {
+  id: string
+  name: string
+  role: Exclude<TeamRole, 'system'>
+  roleLabel: string
+  initials: string
+}
+
+export interface HandoffTask {
+  id: string
+  title: string
+  description: string
+  ownerRole: Exclude<TeamRole, 'system'>
+  done: boolean
+  completedBy?: string
+  completedAt?: string
+  linkedFlagId?: string
+  linkedItemId?: string
+  blockingOffer?: boolean
+}
+
 export interface EvidenceItem {
   type: 'photo' | 'transcript'
   fact_id: string
@@ -101,6 +133,7 @@ export interface TimelineEvent {
   dateGroup: string
   time: string
   kind: 'system' | 'voice' | 'photo' | 'flag' | 'comment' | 'action'
+  role: TeamRole
   author?: string
   authorInitials?: string
   text: string
@@ -125,6 +158,7 @@ export interface CustomerInfo {
   buildingType: string
   livingAreaSqm: number
   ownership: string
+  lastContactedLabel: string
 }
 
 export interface ConsultantInfo {
@@ -157,6 +191,13 @@ export interface VisitRecord {
   sourceLabel: string
   scopeSummary: string
   reviewStatus: VisitReviewStatus
+  submissionCompleteness: SubmissionCompleteness
+  exceptionReason?: string
+  workflowStage: WorkflowStageId
+  currentOwnerId: string
+  nextActionSummary: string
+  lastActivityLabel: string
+  handoffTasks: HandoffTask[]
   notes: string
   tags: string[]
   customer: CustomerInfo

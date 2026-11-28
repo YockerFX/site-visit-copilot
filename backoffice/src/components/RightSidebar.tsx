@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Activity,
+  AlertCircle,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -20,14 +21,17 @@ import {
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { TEAM_OWNERS } from '@/data/demoVisits'
 import type { VisitRecord } from '@/types/visit'
 
 interface RightSidebarProps {
   visit: VisitRecord
+  onChangeOwner: (ownerId: string) => void
   onUpdateNotes: (notes: string) => void
   onAddTag: (tag: string) => void
   onRemoveTag: (tag: string) => void
   onOpenFollowUpModal: () => void
+  onSwitchToSupport: () => void
   onExportJson: () => void
   onOpenHouseBrief: () => void
   onNotify: (message: string) => void
@@ -35,10 +39,12 @@ interface RightSidebarProps {
 
 export function RightSidebar({
   visit,
+  onChangeOwner,
   onUpdateNotes,
   onAddTag,
   onRemoveTag,
   onOpenFollowUpModal,
+  onSwitchToSupport,
   onExportJson,
   onOpenHouseBrief,
   onNotify,
@@ -48,6 +54,8 @@ export function RightSidebar({
   const [tagInput, setTagInput] = useState('')
   const [showBriefDetails, setShowBriefDetails] = useState(false)
 
+  const currentOwner =
+    TEAM_OWNERS.find((o) => o.id === visit.currentOwnerId) ?? TEAM_OWNERS[0]
   const openFlags = visit.flags.filter((f) => !f.resolved)
   const highFlags = openFlags.filter((f) => f.level === 'high').length
   const filledCount = visit.items.filter((i) => i.status === 'filled').length
@@ -74,10 +82,81 @@ export function RightSidebar({
 
   return (
     <aside className="space-y-6 lg:pl-2">
-      {/* 1. Notizen (mirrors Shopify top-right "Notizen +") */}
+      {/* 0. Zuständigkeit & Übergabe (Instant clarity on WHO owns this visit & HOW it entered) */}
+      <div className="space-y-2.5 border-b border-[#EAEAEA] pb-5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Zuständigkeit & Stand</h3>
+          {visit.submissionCompleteness === 'exception' ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+              <AlertCircle className="h-3 w-3" />
+              Praxis-Ausnahme
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+              <ShieldCheck className="h-3 w-3" />
+              Vollständig
+            </span>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#EAEAEA] bg-white p-3 space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1A1A1A] text-[11.5px] font-semibold text-white">
+              {currentOwner.initials}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-[#737373]">Aktueller Besitzer</p>
+              <p className="truncate text-[13px] font-semibold text-[#1A1A1A]">
+                {currentOwner.name} · {currentOwner.roleLabel}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#F2F2F2]">
+            <button
+              type="button"
+              onClick={() => onChangeOwner('cs-lisa')}
+              className={cn(
+                'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                visit.currentOwnerId === 'cs-lisa'
+                  ? 'bg-[#F3E8FF] text-[#6B21A8]'
+                  : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]',
+              )}
+            >
+              → CS (Lisa)
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeOwner('planner-christoph')}
+              className={cn(
+                'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                visit.currentOwnerId === 'planner-christoph'
+                  ? 'bg-[#FEF3C7] text-[#92400E]'
+                  : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]',
+              )}
+            >
+              → Planung (Christoph)
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeOwner('sales-jonas')}
+              className={cn(
+                'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                visit.currentOwnerId === 'sales-jonas'
+                  ? 'bg-[#E0F2FE] text-[#075985]'
+                  : 'bg-[#F5F5F5] text-[#4A4A4A] hover:bg-[#EAEAEA]',
+              )}
+            >
+              → Angebot (Jonas)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 1. Notizen */}
       <div className="space-y-2 border-b border-[#EAEAEA] pb-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Notizen</h3>
+          <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Interne Notizen</h3>
           <button
             type="button"
             onClick={() => {
@@ -99,7 +178,7 @@ export function RightSidebar({
               value={draftNotes}
               onChange={(e) => setDraftNotes(e.target.value)}
               className="w-full rounded-xl border border-[#D4D4D4] bg-white p-2.5 text-[13px] text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
-              placeholder="Interne Planer-Notiz..."
+              placeholder="Interne Übergabe-Notiz..."
             />
             <div className="flex justify-end gap-1.5">
               <button
@@ -126,7 +205,7 @@ export function RightSidebar({
         )}
       </div>
 
-      {/* 2. Kunde (mirrors Shopify "Kunde" with blue links) */}
+      {/* 2. Kunde */}
       <div className="space-y-2.5 border-b border-[#EAEAEA] pb-5">
         <div className="flex items-center justify-between">
           <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Kunde</h3>
@@ -167,9 +246,19 @@ export function RightSidebar({
             <Phone className="h-3.5 w-3.5 shrink-0 text-[#616161]" />
             <span>{visit.customer.phone}</span>
           </a>
+          <p className="pt-0.5 text-[12px] text-[#737373]">
+            Letzter Kontakt: <span className="font-medium text-[#303030]">{visit.customer.lastContactedLabel}</span>
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-1.5 pt-1">
+          <button
+            type="button"
+            onClick={onSwitchToSupport}
+            className="rounded-full border border-[#E2E2E2] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#303030] hover:bg-[#F5F5F5] cursor-pointer"
+          >
+            CS-Klärung öffnen
+          </button>
           <button
             type="button"
             onClick={onOpenFollowUpModal}
@@ -177,17 +266,10 @@ export function RightSidebar({
           >
             Foto-Link senden
           </button>
-          <button
-            type="button"
-            onClick={() => onNotify(`Rückruf-Erinnerung für ${visit.customer.name} erstellt.`)}
-            className="rounded-full border border-[#E2E2E2] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#303030] hover:bg-[#F5F5F5] cursor-pointer"
-          >
-            Rückruf planen
-          </button>
         </div>
       </div>
 
-      {/* 3. Objektadresse & Gebäudedaten (mirrors Shopify "Lieferadresse / Rechnungsadresse") */}
+      {/* 3. Objektadresse & Gebäudedaten */}
       <div className="space-y-2 border-b border-[#EAEAEA] pb-5">
         <div className="flex items-center justify-between">
           <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Objektadresse</h3>
@@ -240,7 +322,7 @@ export function RightSidebar({
             </span>
             <div>
               <p className="font-medium text-[#1A1A1A]">{visit.consultant.name}</p>
-              <p className="text-[12px] text-[#616161]">{visit.consultant.device}</p>
+              <p className="text-[12px] text-[#616161]">{visit.consultant.syncStatus}</p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#15803D]">
@@ -250,7 +332,7 @@ export function RightSidebar({
         </div>
       </div>
 
-      {/* 5. Projekt- & Risiko-Übersicht (mirrors Shopify "Conversion" metrics table!) */}
+      {/* 5. Analyse & Qualität */}
       <div className="space-y-3 border-b border-[#EAEAEA] pb-5">
         <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Analyse & Qualität</h3>
 
@@ -344,7 +426,7 @@ export function RightSidebar({
         )}
       </div>
 
-      {/* 6. Tags (mirrors Shopify "Tags" with pencil + input + pills) */}
+      {/* 6. Tags */}
       <div className="space-y-2.5 border-b border-[#EAEAEA] pb-5">
         <div className="flex items-center justify-between">
           <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Tags</h3>
@@ -380,7 +462,7 @@ export function RightSidebar({
         </div>
       </div>
 
-      {/* 7. Dokumente & Exporte (mirrors Shopify "MwSt.-Rechnungen INV-DE-386") */}
+      {/* 7. Dokumente & Exporte */}
       <div className="space-y-2.5">
         <h3 className="text-[13.5px] font-semibold text-[#1A1A1A]">Dokumente & Exporte</h3>
         <ul className="space-y-2 text-[13px]">

@@ -1,8 +1,10 @@
 import { useState, useCallback } from 'react'
-import { CheckCircle2, Circle, Sparkles } from 'lucide-react'
-import { DEFERRED_HAK_PHOTO, INITIAL_VISITS } from '@/data/demoVisits'
+import { AlertCircle, CheckCircle2, Circle, ShieldCheck, Sparkles } from 'lucide-react'
+import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import { buildReonicExportPayload, syncItemPatch } from '@/lib/api'
 import { TopBar } from '@/components/TopBar'
+import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
+import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
 import { StatusAndFlagsCard } from '@/components/StatusAndFlagsCard'
 import { ChecklistCard } from '@/components/ChecklistCard'
 import { PhotoSlotsCard } from '@/components/PhotoSlotsCard'
@@ -22,6 +24,8 @@ import type {
   VisitFlag,
   VisitRecord,
   VisitReviewStatus,
+  WorkflowStageId,
+  WorkspaceRoleView,
 } from '@/types/visit'
 
 function cloneInitialVisits(): VisitRecord[] {
@@ -36,6 +40,7 @@ function nowTimeString(): string {
 export function App() {
   const [visits, setVisits] = useState<VisitRecord[]>(cloneInitialVisits)
   const [activeVisitId, setActiveVisitId] = useState<string>(INITIAL_VISITS[0].id)
+  const [roleView, setRoleView] = useState<WorkspaceRoleView>('overview')
   const [editMode, setEditMode] = useState(false)
   const [isRerunning, setIsRerunning] = useState(false)
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null)
@@ -128,25 +133,164 @@ export function App() {
     setEditMode(false)
   }
 
-  function handleChangeReviewStatus(status: VisitReviewStatus) {
-    const labelMap: Record<VisitReviewStatus, string> = {
-      approved: 'Als „geprüft“ freigegeben',
-      in_clarification: 'In Rückfrage mit Uwe gesetzt',
-      needs_review: 'Wieder auf „Prüfung offen“ gesetzt',
+  function handleChangeOwner(ownerId: string) {
+    const nextOwner = TEAM_OWNERS.find((o) => o.id === ownerId)
+    if (!nextOwner) return
+    const now = nowTimeString()
+
+    updateCurrentVisit((curr) => {
+      const nextStage: WorkflowStageId =
+        nextOwner.role === 'support'
+          ? 'cs_clarification'
+          : nextOwner.role === 'planner'
+            ? 'planner_review'
+            : nextOwner.role === 'sales'
+              ? 'offer_ready'
+              : curr.workflowStage
+      return {
+        ...curr,
+        currentOwnerId: ownerId,
+        workflowStage: nextStage,
+        lastActivityLabel: `Übergabe an ${nextOwner.name} · ${now}`,
+        timeline: [
+          {
+            id: `ev-${Date.now()}`,
+            dateGroup: 'Heute · 28. Nov. 2026',
+            time: now,
+            kind: 'action',
+            role: nextOwner.role,
+            author: 'Backoffice-Übergabe',
+            text: `Fall an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben.`,
+            badge: `→ ${nextOwner.roleLabel}`,
+          },
+          ...curr.timeline,
+        ],
+      }
+    })
+    notify(`Zuständigkeit an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben`)
+  }
+
+  function handleChangeWorkflowStage(stage: WorkflowStageId) {
+    const stageNames: Record<WorkflowStageId, string> = {
+      onsite_capture: 'Vor-Ort-Aufnahme',
+      ai_check: 'KI-Check',
+      cs_clarification: 'Klärung / Customer Support',
+      planner_review: 'Technische Planung',
+      offer_ready: 'Angebots-Übergabe',
     }
+    const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      reviewStatus: status,
+      workflowStage: stage,
+      reviewStatus: stage === 'offer_ready' ? 'approved' : curr.reviewStatus,
+      lastActivityLabel: `Status: ${stageNames[stage]} · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'action',
-          author: 'Christoph (Planung)',
+          role: stage === 'cs_clarification' ? 'support' : 'planner',
+          author: 'Workflow-Update',
+          text: `Bearbeitungsstand auf „${stageNames[stage]}“ gesetzt.`,
+          badge: stageNames[stage],
+        },
+        ...curr.timeline,
+      ],
+    }))
+    notify(`Phase aktualisiert: ${stageNames[stage]}`)
+  }
+
+  function handleToggleTask(taskId: string) {
+    const now = nowTimeString()
+    updateCurrentVisit((curr) => {
+      const target = curr.handoffTasks.find((t) => t.id === taskId)
+      if (!target) return curr
+      const nextDone = !target.done
+      const actor =
+        target.ownerRole === 'support'
+          ? 'Lisa Meier (CS)'
+          : target.ownerRole === 'sales'
+            ? 'Jonas Becker (Angebot)'
+            : 'Christoph Thiel (Planung)'
+
+      return {
+        ...curr,
+        lastActivityLabel: `${actor} · ${now}`,
+        handoffTasks: curr.handoffTasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                done: nextDone,
+                completedBy: nextDone ? actor : undefined,
+                completedAt: nextDone ? `Heute ${now}` : undefined,
+              }
+            : t,
+        ),
+        timeline: [
+          {
+            id: `ev-${Date.now()}`,
+            dateGroup: 'Heute · 28. Nov. 2026',
+            time: now,
+            kind: 'action',
+            role: target.ownerRole,
+            author: actor,
+            text: nextDone
+              ? `Aufgabe abgeschlossen: „${target.title}“.`
+              : `Aufgabe wieder geöffnet: „${target.title}“.`,
+            badge: nextDone ? 'Erledigt' : 'Wieder offen',
+          },
+          ...curr.timeline,
+        ],
+      }
+    })
+  }
+
+  function handleChangeReviewStatus(status: VisitReviewStatus) {
+    const labelMap: Record<VisitReviewStatus, string> = {
+      approved: 'Als „geprüft“ für Angebots-Team freigegeben',
+      in_clarification: 'In Klärung mit Customer Support / Uwe gesetzt',
+      needs_review: 'Wieder auf „Prüfung offen“ gesetzt',
+    }
+    const now = nowTimeString()
+    updateCurrentVisit((curr) => ({
+      ...curr,
+      reviewStatus: status,
+      workflowStage:
+        status === 'approved'
+          ? 'offer_ready'
+          : status === 'in_clarification'
+            ? 'cs_clarification'
+            : 'planner_review',
+      currentOwnerId:
+        status === 'approved'
+          ? 'sales-jonas'
+          : status === 'in_clarification'
+            ? 'cs-lisa'
+            : 'planner-christoph',
+      nextActionSummary:
+        status === 'approved'
+          ? 'Technisch freigegeben — Angebots-Team erstellt und versendet das Angebot in Reonic.'
+          : status === 'in_clarification'
+            ? 'Customer Support fasst offene Punkte beim Hausbesitzer nach.'
+            : 'Technischer Planer prüft offene Hinweise und gibt Checkliste frei.',
+      lastActivityLabel: `Christoph Thiel · ${now}`,
+      timeline: [
+        {
+          id: `ev-${Date.now()}`,
+          dateGroup: 'Heute · 28. Nov. 2026',
+          time: now,
+          kind: 'action',
+          role: 'planner',
+          author: 'Christoph Thiel (Planung)',
           authorInitials: 'CT',
           text: `Besuchsstatus geändert: ${labelMap[status]}.`,
-          badge: status === 'approved' ? 'Freigegeben' : status === 'in_clarification' ? 'Rückfrage' : 'Offen',
+          badge:
+            status === 'approved'
+              ? 'Freigegeben'
+              : status === 'in_clarification'
+                ? 'Klärung'
+                : 'Offen',
         },
         ...curr.timeline,
       ],
@@ -156,11 +300,13 @@ export function App() {
 
   function handleUpdateItem(itemId: string, value: string | string[] | null) {
     void syncItemPatch(visit.id, itemId, value)
+    const now = nowTimeString()
     updateCurrentVisit((curr) => {
       const target = curr.items.find((i) => i.id === itemId)
       const valText = Array.isArray(value) ? value.join(', ') : (value ?? 'leer')
       return {
         ...curr,
+        lastActivityLabel: `Christoph Thiel (Planung) · ${now}`,
         items: curr.items.map((item) =>
           item.id === itemId
             ? {
@@ -176,9 +322,10 @@ export function App() {
           {
             id: `ev-${Date.now()}`,
             dateGroup: 'Heute · 28. Nov. 2026',
-            time: nowTimeString(),
+            time: now,
             kind: 'action',
-            author: 'Christoph (Planung)',
+            role: 'planner',
+            author: 'Christoph Thiel (Planung)',
             text: `Checklisten-Feld „${target?.label ?? itemId}“ manuell auf „${valText}“ gesetzt und gegen KI-Überschreibung gesperrt.`,
             badge: 'Planer-Sperre',
           },
@@ -193,8 +340,10 @@ export function App() {
 
   function handleResolveConflict(itemId: string, value: string | string[], choiceLabel: string) {
     void syncItemPatch(visit.id, itemId, value)
+    const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
+      lastActivityLabel: `Christoph Thiel · Konflikt geklärt (${now})`,
       items: curr.items.map((item) =>
         item.id === itemId
           ? {
@@ -210,13 +359,24 @@ export function App() {
       flags: curr.flags.map((f) =>
         f.itemId === itemId ? { ...f, resolved: true } : f,
       ),
+      handoffTasks: curr.handoffTasks.map((t) =>
+        t.linkedItemId === itemId
+          ? {
+              ...t,
+              done: true,
+              completedBy: 'Christoph Thiel (Planung)',
+              completedAt: `Heute ${now}`,
+            }
+          : t,
+      ),
       timeline: [
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'action',
-          author: 'Christoph (Planung)',
+          role: 'planner',
+          author: 'Christoph Thiel (Planung)',
           text: `Widerspruch Warmwasserbereitung aufgelöst: „${choiceLabel}“.`,
           badge: 'Konflikt geklärt',
         },
@@ -224,7 +384,7 @@ export function App() {
       ],
     }))
     triggerIncrementalPipeline(['crosscheck'], () => {
-      notify('Konflikt gelöst — Cross-Check & Checkliste aktualisiert')
+      notify('Konflikt gelöst — Aufgabe abgehakt & Cross-Check aktualisiert')
     })
   }
 
@@ -238,9 +398,17 @@ export function App() {
 
   function handleSimulateHakPhoto() {
     if (hasHakPhoto) return
+    const now = nowTimeString()
     triggerIncrementalPipeline(['triage', 'fill', 'crosscheck'], () => {
       updateCurrentVisit((curr) => ({
         ...curr,
+        submissionCompleteness: 'complete',
+        exceptionReason: undefined,
+        workflowStage: 'planner_review',
+        currentOwnerId: 'planner-christoph',
+        nextActionSummary:
+          'Praxis-Ausnahme behoben (HAK-Foto 3×63 A eingetroffen) — Ball liegt jetzt bei Techn. Planung zur finalen Freigabe.',
+        lastActivityLabel: `HAK-Foto eingetroffen · ${now}`,
         photos: [DEFERRED_HAK_PHOTO, ...curr.photos],
         items: curr.items.map((item) => {
           if (item.id === 'photo_house_connection_box') {
@@ -249,7 +417,7 @@ export function App() {
               value: [DEFERRED_HAK_PHOTO.file],
               status: 'filled',
               confidence: 0.96,
-              note: 'Nachgereichtes Foto von Uwe automatisch im Slot HAK einsortiert.',
+              note: 'Nachgereichtes HAK-Foto automatisch im Slot einsortiert — Ausnahme geschlossen.',
               evidence: [
                 {
                   type: 'photo',
@@ -286,26 +454,40 @@ export function App() {
         flags: curr.flags.map((f) =>
           f.id === 'flag_hak_missing' ? { ...f, resolved: true } : f,
         ),
+        handoffTasks: curr.handoffTasks.map((t) =>
+          t.id === 'task-hak'
+            ? {
+                ...t,
+                done: true,
+                completedBy: 'Upload-Link / KI-Triage',
+                completedAt: `Heute ${now}`,
+              }
+            : t,
+        ),
         timeline: [
           {
             id: `ev-${Date.now()}`,
             dateGroup: 'Heute · 28. Nov. 2026',
-            time: nowTimeString(),
+            time: now,
             kind: 'photo',
-            text: 'Uwe hat das fehlende HAK-Foto (08_hak_service_connection_box.jpg) nachgereicht. Triage + Fill haben 3×63 A erkannt und das Flag geschlossen.',
-            badge: 'Live-Update · 3×63 A',
+            role: 'support',
+            author: 'Eingang über Upload-Link',
+            text: 'Fehlendes HAK-Foto (08_hak_service_connection_box.jpg) eingetroffen. Triage + Fill haben 3×63 A erkannt, Praxis-Ausnahme geschlossen und Fall an Techn. Planung übergeben.',
+            badge: 'Ausnahme behoben → Planung',
           },
           ...curr.timeline,
         ],
       }))
-      notify('HAK-Foto empfangen: 2 Felder gefüllt & Risiko geschlossen')
+      notify('HAK-Foto empfangen: Ausnahme behoben & an Planung übergeben')
     })
   }
 
   function handleUploadLocalPhoto(file: File) {
     const objectUrl = URL.createObjectURL(file)
+    const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
+      lastActivityLabel: `Foto-Upload · ${now}`,
       photos: [
         {
           file: file.name,
@@ -313,7 +495,7 @@ export function App() {
           slotId: 'slot_basement',
           slotLabel: 'Manueller Upload (Backoffice)',
           category: 'manual_upload',
-          capturedAt: nowTimeString(),
+          capturedAt: now,
           quality: { ok: true, issues: [] },
           aiSummary: 'Manuell im Backoffice hochgeladen — bereit für Triage & Zuordnung.',
           linkedItemIds: [],
@@ -324,9 +506,10 @@ export function App() {
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'photo',
-          author: 'Christoph (Planung)',
+          role: 'planner',
+          author: 'Christoph Thiel (Planung)',
           text: `Foto „${file.name}“ im Backoffice hochgeladen und dem Besuch zugeordnet.`,
           badge: 'Upload',
         },
@@ -336,30 +519,76 @@ export function App() {
     notify(`Foto „${file.name}“ hinzugefügt`)
   }
 
-  function handleRequestRetake(flag: VisitFlag) {
+  function handleLogCustomerOutreach(channel: 'sms' | 'email' | 'phone', message: string) {
+    const now = nowTimeString()
+    const channelLabel =
+      channel === 'sms' ? 'SMS Upload-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
     updateCurrentVisit((curr) => ({
       ...curr,
+      reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
+      lastActivityLabel: `Lisa Meier (CS) · ${channelLabel} (${now})`,
+      customer: {
+        ...curr.customer,
+        lastContactedLabel: `${channelLabel} heute ${now} (Lisa Meier)`,
+      },
       timeline: [
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'action',
-          author: 'Christoph (Planung)',
-          text: `Neuaufnahme-Auftrag zu „${flag.title}“ an Uwe (iOS Vor-Ort-App) gesendet.`,
-          badge: 'Push gesendet',
+          role: 'support',
+          author: 'Lisa Meier (CS)',
+          text: `${channelLabel} an ${curr.customer.name} gesendet / protokolliert.`,
+          badge: channelLabel,
+          detailLabel: 'Inhalt anzeigen',
+          detailContent: message,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Neuaufnahme für „${flag.title}“ an Uwe gesendet`)
+    notify(`${channelLabel} protokolliert & in Chronik gespeichert`)
+  }
+
+  function handleRequestRetake(flag: VisitFlag) {
+    const now = nowTimeString()
+    updateCurrentVisit((curr) => ({
+      ...curr,
+      lastActivityLabel: `Nachforderung · ${now}`,
+      timeline: [
+        {
+          id: `ev-${Date.now()}`,
+          dateGroup: 'Heute · 28. Nov. 2026',
+          time: now,
+          kind: 'action',
+          role: 'support',
+          author: 'Lisa Meier (CS)',
+          text: `Neuaufnahme-Auftrag zu „${flag.title}“ an Uwe / Hausbesitzer versendet.`,
+          badge: 'Nachforderung',
+        },
+        ...curr.timeline,
+      ],
+    }))
+    notify(`Neuaufnahme für „${flag.title}“ angefordert`)
   }
 
   function handleToggleFlagResolved(flagId: string) {
+    const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
+      lastActivityLabel: `Christoph Thiel · ${now}`,
       flags: curr.flags.map((f) =>
         f.id === flagId ? { ...f, resolved: !f.resolved } : f,
+      ),
+      handoffTasks: curr.handoffTasks.map((t) =>
+        t.linkedFlagId === flagId
+          ? {
+              ...t,
+              done: !t.done,
+              completedBy: !t.done ? 'Christoph Thiel (Planung)' : undefined,
+              completedAt: !t.done ? `Heute ${now}` : undefined,
+            }
+          : t,
       ),
     }))
   }
@@ -367,6 +596,7 @@ export function App() {
   function handleAddExtraBlock(blockId: string) {
     const targetBlock = visit.availableExtraBlocks.find((b) => b.id === blockId)
     if (!targetBlock) return
+    const now = nowTimeString()
 
     const extraItems: ChecklistItem[] =
       blockId === 'wallbox'
@@ -405,6 +635,7 @@ export function App() {
 
     updateCurrentVisit((curr) => ({
       ...curr,
+      lastActivityLabel: `Christoph Thiel · + Block ${targetBlock.shortCode}`,
       blocks: [...curr.blocks, { ...targetBlock, active: true }],
       availableExtraBlocks: curr.availableExtraBlocks.map((b) =>
         b.id === blockId ? { ...b, active: true } : b,
@@ -414,9 +645,10 @@ export function App() {
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'action',
-          author: 'Christoph (Planung)',
+          role: 'planner',
+          author: 'Christoph Thiel (Planung)',
           text: `Checklisten-Block „${targetBlock.name}“ dynamisch zum Besuch hinzugefügt.`,
           badge: `+ Block ${targetBlock.shortCode}`,
         },
@@ -426,17 +658,21 @@ export function App() {
     notify(`Block „${targetBlock.name}“ zur Checkliste hinzugefügt`)
   }
 
-  function handleAddComment(text: string) {
+  function handleAddComment(text: string, role: 'planner' | 'support') {
+    const now = nowTimeString()
+    const author = role === 'planner' ? 'Christoph Thiel (Planung)' : 'Lisa Meier (CS)'
     updateCurrentVisit((curr) => ({
       ...curr,
+      lastActivityLabel: `${author} · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'comment',
-          author: 'Christoph (Planung)',
-          authorInitials: 'CT',
+          role,
+          author,
+          authorInitials: role === 'planner' ? 'CT' : 'LM',
           text,
         },
         ...curr.timeline,
@@ -445,6 +681,7 @@ export function App() {
   }
 
   function handleSendFollowUp(recipient: 'uwe' | 'customer', message: string) {
+    const now = nowTimeString()
     const targetLabel =
       recipient === 'uwe'
         ? `Uwe Lindner (iOS Vor-Ort-App)`
@@ -452,13 +689,21 @@ export function App() {
     updateCurrentVisit((curr) => ({
       ...curr,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
+      workflowStage: curr.reviewStatus === 'approved' ? 'offer_ready' : 'cs_clarification',
+      currentOwnerId: recipient === 'uwe' ? 'field-uwe' : 'cs-lisa',
+      lastActivityLabel: `Nachforderung · ${now}`,
+      customer:
+        recipient === 'customer'
+          ? { ...curr.customer, lastContactedLabel: `SMS-Link gesendet (${now})` }
+          : curr.customer,
       timeline: [
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'action',
-          author: 'Christoph (Planung)',
+          role: 'support',
+          author: 'Lisa Meier (CS)',
           text: `Nachforderung an ${targetLabel} versendet.`,
           badge: recipient === 'uwe' ? 'App-Push' : 'SMS-Link',
           detailLabel: 'Nachricht anzeigen',
@@ -485,15 +730,18 @@ export function App() {
   }
 
   function handleCreateOfferDraft() {
+    const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
+      lastActivityLabel: `Angebots-Entwurf · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
           dateGroup: 'Heute · 28. Nov. 2026',
-          time: nowTimeString(),
+          time: now,
           kind: 'action',
-          author: 'Christoph (Planung)',
+          role: 'sales',
+          author: 'Jonas Becker (Angebot)',
           text: `Angebots-Entwurf für Projekt ${curr.customer.projectCode} in Reonic vorbereitet (inkl. markierter Risiken).`,
           badge: 'Reonic Entwurf',
         },
@@ -504,9 +752,14 @@ export function App() {
   }
 
   function handleJumpToItem(itemId: string) {
+    if (roleView === 'support') {
+      setRoleView('overview')
+    }
     setHighlightedItemId(itemId)
-    const el = document.getElementById(`checklist-item-${itemId}`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    window.setTimeout(() => {
+      const el = document.getElementById(`checklist-item-${itemId}`)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 50)
     window.setTimeout(() => {
       setHighlightedItemId((cur) => (cur === itemId ? null : cur))
     }, 2400)
@@ -537,36 +790,49 @@ export function App() {
         onResetDemo={() => {
           setVisits(cloneInitialVisits())
           setEditMode(false)
+          setRoleView('overview')
           notify('Demo-Daten zurückgesetzt')
         }}
       />
 
-      {/* Main 2-column Shopify Order-style workspace */}
       <main className="mx-auto max-w-[1260px] px-4 pt-6 sm:px-6">
         {/* Page Title & Status Pills mirroring Shopify "S-1390  • Bezahlt  ○ Nicht ausgeführt" */}
-        <div className="mb-6 space-y-1.5">
+        <div className="mb-5 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#1A1A1A] tabular-nums">
               {visit.orderNumber}
             </h1>
             <span className="text-[20px] font-medium text-[#616161]">· {visit.title}</span>
 
-            {/* Pill 1: Grounded completion (analogous to '• Bezahlt') */}
+            {/* Completeness gate badge: Standard Complete vs Praxis-Exception */}
+            {visit.submissionCompleteness === 'complete' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Vollständig eingereicht
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[12px] font-semibold text-[#92400E]">
+                <AlertCircle className="h-3.5 w-3.5" />
+                Praxis-Ausnahme
+              </span>
+            )}
+
+            {/* Grounded completion pill */}
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8E8E8] px-2.5 py-0.5 text-[12px] font-medium text-[#303030] tabular-nums">
               <span className="h-2 w-2 rounded-full bg-[#4A4A4A]" />
               {filledCount}/{visit.items.length} Belegt
             </span>
 
-            {/* Pill 2: Review status (analogous to yellow '○ Nicht ausgeführt') */}
+            {/* Review status pill */}
             {visit.reviewStatus === 'approved' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Geprüft
+                Geprüft & freigegeben
               </span>
             ) : visit.reviewStatus === 'in_clarification' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[12px] font-semibold text-[#1D4ED8]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#6B21A8]">
                 <Circle className="h-3 w-3 stroke-[2.5]" />
-                In Rückfrage ({openFlagsCount} offen)
+                Klärung durch CS
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE867] px-2.5 py-0.5 text-[12px] font-semibold text-[#473600]">
@@ -585,34 +851,67 @@ export function App() {
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[minmax(0,1fr)_350px]">
           {/* Left Main Column */}
           <div className="min-w-0 space-y-7">
-            <StatusAndFlagsCard
+            {/* Operational Status, Completeness Gate, Handoff Tasks & Role Switcher */}
+            <WorkflowHandoffBar
               visit={visit}
-              hasHakPhoto={hasHakPhoto}
-              isRerunning={isRerunning}
-              onChangeReviewStatus={handleChangeReviewStatus}
-              onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
-              onSimulateHakPhoto={handleSimulateHakPhoto}
-              onRequestRetake={handleRequestRetake}
-              onToggleFlagResolved={handleToggleFlagResolved}
-              onInspectEvidence={(primary, title, secondary) =>
-                setInspectedEvidence({ primary, secondary, title })
-              }
+              roleView={roleView}
+              onChangeRoleView={setRoleView}
+              onChangeOwner={handleChangeOwner}
+              onChangeWorkflowStage={handleChangeWorkflowStage}
+              onToggleTask={handleToggleTask}
               onJumpToItem={handleJumpToItem}
             />
 
-            <ChecklistCard
-              blocks={visit.blocks}
-              items={visit.items}
-              editMode={editMode}
-              highlightedItemId={highlightedItemId}
-              onUpdateItem={handleUpdateItem}
-              onResolveConflict={handleResolveConflict}
-              onInspectEvidence={(primary, title, secondary) =>
-                setInspectedEvidence({ primary, secondary, title })
-              }
-              onSimulateHakPhoto={handleSimulateHakPhoto}
-            />
+            {/* Customer Support Workspace (shown first in CS mode, or when exception is open) */}
+            {roleView === 'support' && (
+              <CustomerSupportPanel
+                visit={visit}
+                hasHakPhoto={hasHakPhoto}
+                onLogCustomerOutreach={handleLogCustomerOutreach}
+                onHandoffToPlanner={() => {
+                  handleChangeOwner('planner-christoph')
+                  setRoleView('planner')
+                }}
+                onSimulateHakPhoto={handleSimulateHakPhoto}
+                onNotify={notify}
+              />
+            )}
 
+            {/* Status & Flags (shown in Overview & Planner mode) */}
+            {roleView !== 'support' && (
+              <StatusAndFlagsCard
+                visit={visit}
+                hasHakPhoto={hasHakPhoto}
+                isRerunning={isRerunning}
+                onChangeReviewStatus={handleChangeReviewStatus}
+                onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
+                onSimulateHakPhoto={handleSimulateHakPhoto}
+                onRequestRetake={handleRequestRetake}
+                onToggleFlagResolved={handleToggleFlagResolved}
+                onInspectEvidence={(primary, title, secondary) =>
+                  setInspectedEvidence({ primary, secondary, title })
+                }
+                onJumpToItem={handleJumpToItem}
+              />
+            )}
+
+            {/* Reonic Checklist (shown in Overview & Planner mode) */}
+            {roleView !== 'support' && (
+              <ChecklistCard
+                blocks={visit.blocks}
+                items={visit.items}
+                editMode={editMode}
+                highlightedItemId={highlightedItemId}
+                onUpdateItem={handleUpdateItem}
+                onResolveConflict={handleResolveConflict}
+                onInspectEvidence={(primary, title, secondary) =>
+                  setInspectedEvidence({ primary, secondary, title })
+                }
+                onSimulateHakPhoto={handleSimulateHakPhoto}
+              />
+            )}
+
+            {/* Photos & Slots (always useful for both Planner & CS!) */}
             <PhotoSlotsCard
               slots={visit.photoSlots}
               photos={visit.photos}
@@ -624,6 +923,7 @@ export function App() {
               }
             />
 
+            {/* Blocks & Role-Filtered Chronik */}
             <BlocksAndTimeline
               availableExtraBlocks={visit.availableExtraBlocks}
               timeline={visit.timeline}
@@ -635,6 +935,7 @@ export function App() {
           {/* Right Sidebar */}
           <RightSidebar
             visit={visit}
+            onChangeOwner={handleChangeOwner}
             onUpdateNotes={(notes) => {
               updateCurrentVisit((curr) => ({ ...curr, notes }))
               notify('Interne Notiz gespeichert')
@@ -651,6 +952,7 @@ export function App() {
               }))
             }}
             onOpenFollowUpModal={() => setFollowUpOpen(true)}
+            onSwitchToSupport={() => setRoleView('support')}
             onExportJson={handleExportJson}
             onOpenHouseBrief={() => setHouseBriefOpen(true)}
             onNotify={notify}
@@ -658,7 +960,6 @@ export function App() {
         </div>
       </main>
 
-      {/* Floating Bottom Copilot Pill ("Mit Sidekick arbeiten" style) */}
       <CopilotBar
         visit={visit}
         onOpenEvalModal={() => setEvalModalOpen(true)}
@@ -666,7 +967,6 @@ export function App() {
         onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
       />
 
-      {/* Toast notification */}
       {toast && (
         <div
           role="status"
@@ -677,7 +977,6 @@ export function App() {
         </div>
       )}
 
-      {/* Modals & Drawers */}
       <EvidenceModal
         evidence={inspectedEvidence?.primary ?? null}
         secondaryEvidence={inspectedEvidence?.secondary}
