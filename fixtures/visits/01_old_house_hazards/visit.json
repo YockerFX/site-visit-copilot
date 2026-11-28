@@ -1,0 +1,32 @@
+{
+  "case_id": "01_old_house_hazards",
+  "title": "Augsburg 1968 SFH — Hazards, TA Laerm Tight Margin & Hot-Water Conflict (swa Netze)",
+  "description": "Pre-1970 SFH in Augsburg (86150, swa Netze) with corrugated asbestos garage roof (TRGS 519), Diazed screw-fuse meter cabinet missing APZ/RfZ (VDE-AR-N 4100), 4.5 m neighbour distance (TA Laerm), B2<->B3 dedup, and hot-water photo-vs-transcript conflict.",
+  "tags": [
+    "augsburg",
+    "swa_netze",
+    "hazards",
+    "asbestos",
+    "screw_fuses",
+    "conflict",
+    "ta_laerm",
+    "b2_b3_dedup"
+  ],
+  "intake": {
+    "postal_code": "86150",
+    "construction_year": 1968,
+    "project_scope": ["pv", "heat_pump"],
+    "building_type": "sfh",
+    "city": "Augsburg",
+    "hp_neighbour_distance_m": 4.5,
+    "hp_placement": "single_wall",
+    "checklist_id": "reonic_h360_offer_en"
+  },
+  "checklist_template_path": null,
+  "transcript_files": ["transcript.json"],
+  "photo_files": [],
+  "voice_note_files": [],
+  "synthetic_chat_messages": [],
+  "expected_silent_by_default": false,
+  "expected_vnb_name": "swa Netze"
+}

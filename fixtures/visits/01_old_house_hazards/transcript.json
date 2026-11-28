@@ -1,0 +1,90 @@
+{
+  "meetingName": "Synthetic Site Visit 01 - Augsburg 1968 SFH Hazards & Conflict",
+  "segments": [
+    {
+      "timeSeconds": 10.0,
+      "speaker": "Speaker 1",
+      "text": "Good morning, I am your energy consultant. Shall we have a look at the roof, boiler room, and meter cabinet for your PV and heat pump project?"
+    },
+    {
+      "timeSeconds": 18.5,
+      "speaker": "Speaker 2",
+      "text": "Come on in. We own this house, it is our single-family house built in 1968, and we want the whole roof used as much as possible."
+    },
+    {
+      "timeSeconds": 32.0,
+      "speaker": "Speaker 1",
+      "text": "When would you like to carry out the project, and do you want smart energy management?"
+    },
+    {
+      "timeSeconds": 40.0,
+      "speaker": "Speaker 2",
+      "text": "Honestly, as soon as possible. Yes, we definitely want smart energy management so everything talks to each other."
+    },
+    {
+      "timeSeconds": 54.0,
+      "speaker": "Speaker 1",
+      "text": "Is the house listed under heritage protection?"
+    },
+    {
+      "timeSeconds": 60.0,
+      "speaker": "Speaker 2",
+      "text": "No, no. Not listed, there is no heritage protection on this building."
+    },
+    {
+      "timeSeconds": 76.0,
+      "speaker": "Speaker 1",
+      "text": "Looking outside, scaffolding is possible along the south eaves, that works well."
+    },
+    {
+      "timeSeconds": 84.0,
+      "speaker": "Speaker 2",
+      "text": "Yes, scaffolding is possible there, no problem at all."
+    },
+    {
+      "timeSeconds": 102.0,
+      "speaker": "Speaker 1",
+      "text": "The main roof uses concrete Frankfurt pan tiles, but the adjacent garage extension has weathered corrugated fiber cement sheets that look like asbestos Eternit."
+    },
+    {
+      "timeSeconds": 120.0,
+      "speaker": "Speaker 1",
+      "text": "Let me photograph the open meter cabinet in the basement. I see old Diazed screw fuses, no SLS switch, and no APZ field, so we need a completely new meter cabinet."
+    },
+    {
+      "timeSeconds": 136.0,
+      "speaker": "Speaker 1",
+      "text": "The electricity meter number is 1EMH0015882301 in the basement hallway."
+    },
+    {
+      "timeSeconds": 152.0,
+      "speaker": "Speaker 1",
+      "text": "How is your domestic hot water supplied today, and do you have a solar thermal system?"
+    },
+    {
+      "timeSeconds": 162.0,
+      "speaker": "Speaker 2",
+      "text": "No solar thermal on the roof. Our hot water comes from an instantaneous water heater on the wall."
+    },
+    {
+      "timeSeconds": 180.0,
+      "speaker": "Speaker 1",
+      "text": "Let me measure the cellar doorway passage: 85 cm wide by 198 cm high."
+    },
+    {
+      "timeSeconds": 198.0,
+      "speaker": "Speaker 1",
+      "text": "Outdoors, the distance from the planned heat pump location to the neighbour window is 4.5 meters."
+    },
+    {
+      "timeSeconds": 215.0,
+      "speaker": "Speaker 1",
+      "text": "For paragraph 14a EnWG reduced grid fees with swa Netze, would you prefer Module 1 or Module 2, and we connect digitally via EEBUS?"
+    },
+    {
+      "timeSeconds": 228.0,
+      "speaker": "Speaker 2",
+      "text": "Let us go with Module 1, and yes, connect it digitally via EEBUS."
+    }
+  ]
+}

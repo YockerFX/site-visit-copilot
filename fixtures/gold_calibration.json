@@ -1,0 +1,295 @@
+{
+  "version": "1.0.0",
+  "ece_bins": 10,
+  "target_max_ece": 0.08,
+  "facts": [
+    {
+      "fact_key": "electrical.meter_cabinet_replacement",
+      "case_id": "01_old_house_hazards",
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "VDE4100-SCREW-FUSE",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "roof.asbestos_suspect",
+      "case_id": "01_old_house_hazards",
+      "item_id": "1aa2942f-cf3c-4dbc-bd41-354d75390a11",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "TRGS519-CORRUGATED",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "meter_cabinet.apz_missing",
+      "case_id": "01_old_house_hazards",
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "VDE4100-APZ-RFZ",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "hp.ta_laerm_tight_margin",
+      "case_id": "01_old_house_hazards",
+      "item_id": "a2aa5384-bca5-49f5-8528-3055955fa440",
+      "ground_truth_label": "< 5 m",
+      "ground_truth_bool": true,
+      "rule_code": "TALAERM-WA-40DB",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "hp.hot_water_conflict_detected",
+      "case_id": "01_old_house_hazards",
+      "item_id": "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a",
+      "ground_truth_label": "conflict",
+      "ground_truth_bool": true,
+      "rule_code": "CONFLICT-HP-HOT-WATER-SUPPLY",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "building.is_listed_heritage",
+      "case_id": "01_old_house_hazards",
+      "item_id": "e38f2040-5ad2-462f-8bc6-6a44b1dc9762",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "HERITAGE-DENKMALSCHUTZ",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.scaffolding_possible",
+      "case_id": "01_old_house_hazards",
+      "item_id": "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "SCAFFOLD-2M-DROP",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.smart_energy_management",
+      "case_id": "01_old_house_hazards",
+      "item_id": "b5e75f13-f2fc-4213-8877-e749616d3f8e",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "EEG9-SOLARSPITZEN",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "hp.has_solar_thermal",
+      "case_id": "01_old_house_hazards",
+      "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "grid.enwg_14a_module",
+      "case_id": "01_old_house_hazards",
+      "item_id": "5b22bc4f-0c46-4db2-acca-80a4c1ad48a5",
+      "ground_truth_label": "Module 1",
+      "ground_truth_bool": true,
+      "rule_code": "ENWG14A-CONTROLLABLE",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "electrical.meter_cabinet_replacement",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "VDE4100-APZ-RFZ",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "roof.asbestos_suspect",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "1aa2942f-cf3c-4dbc-bd41-354d75390a11",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "TRGS519-CORRUGATED",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "meter_cabinet.screw_fuse_hazard",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "VDE4100-SCREW-FUSE",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "hp.ta_laerm_tight_margin",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "a2aa5384-bca5-49f5-8528-3055955fa440",
+      "ground_truth_label": "10-20 m",
+      "ground_truth_bool": false,
+      "rule_code": "TALAERM-WA-40DB",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "building.is_listed_heritage",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "e38f2040-5ad2-462f-8bc6-6a44b1dc9762",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "HERITAGE-DENKMALSCHUTZ",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.scaffolding_possible",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "SCAFFOLD-2M-DROP",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.smart_energy_management",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "b5e75f13-f2fc-4213-8877-e749616d3f8e",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "EEG9-SOLARSPITZEN",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.competing_offer_received",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "b9ff8b42-c19f-4c29-977e-0a5eaaf41984",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "hp.has_solar_thermal",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv_grid.meter_change_needed",
+      "case_id": "02_modern_clean_baseline",
+      "item_id": "c72e7218-9c14-4299-84a9-f85a80aee8dc",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "VDE4100-FERRARIS",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv_grid.meters_need_merging",
+      "case_id": "reonic_transcript_1",
+      "item_id": "bbb6898c-dffd-44d9-8e06-a42e5643d9de",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.target_timeline",
+      "case_id": "reonic_transcript_1",
+      "item_id": "9e6950c6-70b7-4121-acb7-f4a348826585",
+      "ground_truth_label": "As soon as possible",
+      "ground_truth_bool": true,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.roof_tile_type",
+      "case_id": "reonic_transcript_1",
+      "item_id": "d9a11fbf-48f0-41ce-a06a-4ff3ad12a64b",
+      "ground_truth_label": "Frankfurt pan tile",
+      "ground_truth_bool": true,
+      "rule_code": "ROOF-BIBERSCHWANZ-SLATE",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "hp_grid.apply_for_meter",
+      "case_id": "reonic_transcript_1",
+      "item_id": "3f99f655-a4fe-4fc8-87d0-411c9d5083c7",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "ENWG14A-MODUL2-METER",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "building.is_listed_heritage",
+      "case_id": "reonic_transcript_2",
+      "item_id": "e38f2040-5ad2-462f-8bc6-6a44b1dc9762",
+      "ground_truth_label": "No",
+      "ground_truth_bool": false,
+      "rule_code": "HERITAGE-DENKMALSCHUTZ",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "hp.has_solar_thermal",
+      "case_id": "reonic_transcript_2",
+      "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv.scaffolding_possible",
+      "case_id": "reonic_transcript_2",
+      "item_id": "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "SCAFFOLD-2M-DROP",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv_grid.meters_need_merging",
+      "case_id": "reonic_transcript_2",
+      "item_id": "bbb6898c-dffd-44d9-8e06-a42e5643d9de",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "hp.current_heating_is_oil_2005",
+      "case_id": "reonic_transcript_3",
+      "item_id": "1c1070c9-1532-4fcd-bc3c-a12f0ea383b0",
+      "ground_truth_label": "oil heating 2005",
+      "ground_truth_bool": true,
+      "rule_code": "KFW458-UMFELD",
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "hp.has_solar_thermal",
+      "case_id": "reonic_transcript_3",
+      "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": null,
+      "is_safety_critical": false
+    },
+    {
+      "fact_key": "pv_grid.meter_change_needed",
+      "case_id": "reonic_transcript_3",
+      "item_id": "c72e7218-9c14-4299-84a9-f85a80aee8dc",
+      "ground_truth_label": "Yes",
+      "ground_truth_bool": true,
+      "rule_code": "VDE4100-FERRARIS",
+      "is_safety_critical": true
+    },
+    {
+      "fact_key": "hp.hot_water_supply",
+      "case_id": "reonic_transcript_3",
+      "item_id": "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a",
+      "ground_truth_label": "Hot water storage tank",
+      "ground_truth_bool": true,
+      "rule_code": "HOTWATER-NO-TANK",
+      "is_safety_critical": false
+    }
+  ]
+}

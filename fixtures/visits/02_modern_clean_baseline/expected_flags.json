@@ -1,0 +1,36 @@
+{
+  "case_id": "02_modern_clean_baseline",
+  "expected_d3_tiers": [],
+  "flags": [
+    {
+      "reason": "hazard",
+      "rule_code": "TRGS519-CORRUGATED",
+      "min_severity": "info",
+      "must_be_present": false
+    },
+    {
+      "reason": "hazard",
+      "rule_code": "VDE4100-SCREW-FUSE",
+      "min_severity": "info",
+      "must_be_present": false
+    },
+    {
+      "reason": "hazard",
+      "rule_code": "VDE4100-APZ-RFZ",
+      "min_severity": "info",
+      "must_be_present": false
+    },
+    {
+      "reason": "hazard",
+      "rule_code": "TALAERM-WA-40DB",
+      "min_severity": "info",
+      "must_be_present": false
+    },
+    {
+      "reason": "conflict",
+      "rule_code": null,
+      "min_severity": "info",
+      "must_be_present": false
+    }
+  ]
+}
