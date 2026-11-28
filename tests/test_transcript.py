@@ -112,14 +112,24 @@ def test_overlap_duplicate_deduped_but_other_values_kept():
         resp([same]), resp([same, f(3, "built in 1975", "building.year", number=1976)]),
     ], chunk_size=4, overlap=2)
     assert res.chunks == 2
-    assert [(x.id, x.value) for x in res.facts] == [("t3-1", 1975), ("t3-2", 1976)]
-    assert res.dropped == 1
+    assert [(x.id, x.value) for x in res.facts] == [("t3-1", 1975)]
+    assert res.dropped == 2
+
+
+def test_same_segment_and_key_keeps_most_confident_text():
+    res, _ = run(make(6), [
+        resp([f(4, "quiet near the neighbours", "building.notes", "wants quiet", confidence=0.6)]),
+        resp([f(4, "quiet near the neighbours", "building.notes", "noise sensitive neighbours", confidence=0.8),
+              f(4, "quiet near the neighbours", "building.notes", "other wording", confidence=0.8)]),
+    ], chunk_size=4, overlap=2)
+    assert [(x.id, x.value) for x in res.facts] == [("t4-1", "noise sensitive neighbours")]
+    assert res.dropped == 2
 
 
 def test_ids_deterministic_and_sorted_by_segment():
     obs = [
         f(4, "quiet", "building.notes", "q"),
-        f(1, "clay tiles", "roof.material", "clay_tile"),
+        f(1, "clay tiles", "roof.pitch_deg", number=35),
         f(1, "clay tiles", "roof.material", "slate"),
     ]
     a, _ = run(make(), resp(obs))
