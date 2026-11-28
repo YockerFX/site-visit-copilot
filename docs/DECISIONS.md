@@ -16,6 +16,9 @@ One line per decision. HACKs with file.
 - 2026-11-28 Until `schema.json` is mapped, checklist items are keyed by fact key (`mapping.csv` maps them to Reonic item ids later). Fill is deterministic reconcile over facts, no LLM call.
 - 2026-11-28 Conflict rule: two observed sources (cloud, transcript, consultant answer) disagree on a non-numeric key -> `conflict`; a planner-confirmed fact (`source=user`, `validated=true`) is final. On-device vs cloud disagreement is not a conflict: cloud wins, disagreement logged for eval.
 
+- 2026-11-28 Cross-check is deterministic: flags from trigger rules (shared with the phone) plus backend-only `app/forms/flag_rules_v1.json`, conflicts from fill, missing/unusable required slots. `needs_human` values (e.g. prior building year) count for rule conditions.
+- 2026-11-28 Phone sends draft fact values as real types (bool, number), not strings: validation compares strictly.
+
 ## HACKs
 
 (none yet)
