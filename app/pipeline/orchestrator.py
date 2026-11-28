@@ -853,6 +853,17 @@ class VisitPipeline:
                 return True
             return self._state_path(safe_id).is_file()
 
+    def has_photo_idempotency_key(self, visit_id: str, key: str | None) -> bool:
+        """True when ``key`` already belongs to an accepted photo of ``visit_id``."""
+        cleaned = key.strip() if key else ""
+        if not cleaned:
+            return False
+        try:
+            with self._lock:
+                return cleaned in self._get_state(visit_id).photo_idempotency
+        except (VisitNotFoundError, ValidationDomainError):
+            return False
+
     def photo_count(self, visit_id: str) -> int:
         """Return the number of stored photos for ``visit_id`` (0 if not found)."""
         try:
@@ -1999,5 +2010,10 @@ class VisitPipeline:
             raise ValidationDomainError("checklist_id must be non-empty.")
         compiled = self.compiler.compile(checklist, checklist_id=cleaned_id)
         with self._lock:
+            # check and insert under one lock so two requests cannot both pass the check
+            if cleaned_id == DEFAULT_CHECKLIST_ID or cleaned_id in self._checklists:
+                raise ValidationDomainError(
+                    "Checklist ID already exists.", error_code="CHECKLIST_EXISTS"
+                )
             self._checklists[cleaned_id] = compiled
         return _compiled_stats_dict(compiled)

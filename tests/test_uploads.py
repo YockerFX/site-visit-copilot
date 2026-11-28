@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
 
 import pillow_heif
 import pytest
-from fastapi import UploadFile
 from PIL import ExifTags, Image
 
 from app.uploads import (
@@ -16,8 +14,6 @@ from app.uploads import (
     detect_media_type,
     erase_visit_data,
     get_max_upload_bytes,
-    read_bounded_upload,
-    sanitize_image_upload,
     validate_audio_upload,
 )
 
@@ -58,45 +54,10 @@ def _heic_with_exif_bytes() -> bytes:
     return buf.getvalue()
 
 
-def test_strip_exif_and_gps_from_jpeg():
-    raw = _jpeg_with_gps_exif()
-    with Image.open(BytesIO(raw)) as src:
-        assert src.getexif().get(ExifTags.Base.Make) == "Apple"
-        assert len(src.getexif().get_ifd(ExifTags.IFD.GPSInfo)) > 0
-
-    cleaned = sanitize_image_upload(raw)
-    assert cleaned[:3] == b"\xff\xd8\xff"
-
-    with Image.open(BytesIO(cleaned)) as out:
-        assert out.format == "JPEG"
-        assert out.size == (64, 48)
-        assert len(out.getexif()) == 0
-        assert out.getexif().get_ifd(ExifTags.IFD.GPSInfo) == {}
-        assert "exif" not in out.info
 
 
-def test_exif_orientation_applied_before_stripping():
-    # 20x10 image tagged with Orientation=6 (Rotate 90 CW) should become 10x20 after transpose
-    img = Image.new("RGB", (20, 10), color=(10, 20, 30))
-    exif = Image.Exif()
-    exif[ExifTags.Base.Orientation] = 6
-    buf = BytesIO()
-    img.save(buf, format="JPEG", exif=exif.tobytes())
-
-    cleaned = sanitize_image_upload(buf.getvalue())
-    with Image.open(BytesIO(cleaned)) as out:
-        assert out.size == (10, 20)
-        assert len(out.getexif()) == 0
 
 
-def test_png_and_heic_reencoded_to_clean_jpeg():
-    for raw in (_png_rgba_bytes(), _heic_with_exif_bytes()):
-        cleaned = sanitize_image_upload(raw)
-        assert cleaned[:3] == b"\xff\xd8\xff"
-        with Image.open(BytesIO(cleaned)) as out:
-            assert out.format == "JPEG"
-            assert out.mode == "RGB"
-            assert len(out.getexif()) == 0
 
 
 def test_magic_bytes_detection_ignores_extension():
@@ -110,24 +71,8 @@ def test_magic_bytes_detection_ignores_extension():
     assert detect_media_type(b"ID3\x04\x00\x00") == "audio/mpeg"
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        b"",
-        b"#!/bin/sh\nrm -rf /\n",
-        b"<html><script>alert(1)</script></html>",
-        b"%PDF-1.7\n...",
-        b"PK\x03\x04fake-zip",
-    ],
-)
-def test_rejects_disallowed_magic_bytes_even_if_named_jpg(payload: bytes):
-    with pytest.raises(UploadValidationError):
-        sanitize_image_upload(payload)
 
 
-def test_rejects_corrupt_jpeg_magic_bytes():
-    with pytest.raises(UploadValidationError, match="Invalid or corrupted image"):
-        sanitize_image_upload(b"\xff\xd8\xff\xe0not-a-real-jpeg")
 
 
 def test_max_upload_mb_env_and_size_limit(monkeypatch):
@@ -137,9 +82,6 @@ def test_max_upload_mb_env_and_size_limit(monkeypatch):
     monkeypatch.setenv("MAX_UPLOAD_MB", "1")
     assert get_max_upload_bytes() == 1024 * 1024
 
-    oversized = b"\xff\xd8\xff" + b"\x00" * (1024 * 1024)
-    with pytest.raises(UploadTooLargeError, match="exceeds"):
-        sanitize_image_upload(oversized)
 
 
 def test_validate_audio_upload_magic_bytes_and_size(monkeypatch):
@@ -181,12 +123,4 @@ def test_erase_visit_data_removes_all_artifacts_and_blocks_traversal(tmp_path: P
     assert (other_dir / "keep.txt").exists()
 
 
-def test_read_bounded_upload_enforces_limit():
-    small = UploadFile(filename="ok.jpg", file=BytesIO(b"\xff\xd8\xff" + b"a" * 100))
-    data = asyncio.run(read_bounded_upload(small, max_bytes=200))
-    assert len(data) == 103
-
-    large = UploadFile(filename="big.jpg", file=BytesIO(b"a" * 250_000))
-    with pytest.raises(UploadTooLargeError, match="exceeds"):
-        asyncio.run(read_bounded_upload(large, max_bytes=1024))
 

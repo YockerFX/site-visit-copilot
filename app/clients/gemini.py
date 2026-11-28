@@ -154,7 +154,13 @@ def _cache_read(
         return None
 
     try:
-        decrypted = _fernet().decrypt(raw)
+        fernet = _fernet()
+    except RuntimeError:
+        # no CACHE_KEY / GEMINI_API_KEY (e.g. MOCK_GEMINI=1 on a fresh machine): a miss, not a crash
+        return None
+
+    try:
+        decrypted = fernet.decrypt(raw)
     except InvalidToken:
         log.warning(
             "gemini.cache unreadable path=%s (other key or legacy plaintext), treating as miss",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import stat
 from pathlib import Path
 from typing import Any
@@ -84,8 +85,9 @@ def test_upsert_env_keys_atomic_0600(tmp_path: Path) -> None:
         {"CLICKHOUSE_HOST": "new.example", "CLICKHOUSE_SECURE": "true"},
     )
 
-    mode = stat.S_IMODE(env_path.stat().st_mode)
-    assert mode == 0o600
+    if os.name != "nt":
+        mode = stat.S_IMODE(env_path.stat().st_mode)
+        assert mode == 0o600
     text = env_path.read_text(encoding="utf-8")
     assert "# comment" in text
     assert "KEEP_ME=1" in text

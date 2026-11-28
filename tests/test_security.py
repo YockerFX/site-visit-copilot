@@ -317,3 +317,24 @@ def test_gemini_decide_mock_mode_deterministic(monkeypatch, tmp_path: Path):
     res_async = asyncio.run(_run_async())
     assert res_async["answers"] == res1["answers"]
     assert res_async["usage"]["output_tokens"] == 0
+
+
+def test_redact_pii_dict_keeps_schema_keys_and_nested_structures():
+    snapshot = {
+        "name": "PV block",
+        "filename": "roof.jpg",
+        "vnb_name": "Netze BW",
+        "meeting_name": "Lindenweg 7",
+        "street_twin": {"gitter_id": "1kmN123E456", "share": 0.4},
+        "customer_name": "Erika Example",
+        "homeowner_phone": "+49 170 5550101",
+        "contact": {"email": "erika@example.invalid"},
+    }
+    out = redact_pii_dict(snapshot)
+    for key in ("name", "filename", "vnb_name", "meeting_name"):
+        assert out[key] == snapshot[key]
+    assert out["street_twin"] == snapshot["street_twin"]
+    assert out["customer_name"] == "[REDACTED]"
+    assert out["homeowner_phone"] == "[REDACTED]"
+    # containers under a PII key are recursed into, never replaced by a string
+    assert out["contact"] == {"email": "[REDACTED]"}

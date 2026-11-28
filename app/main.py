@@ -67,11 +67,6 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
     configure_security(application)
     register_exception_handlers(application)
 
-    @application.get("/api/health", tags=["site-visit-copilot"])
-    def get_public_health() -> dict[str, bool]:
-        """Minimal unauthenticated liveness check without internal runtime details."""
-        return {"ok": True}
-
     application.include_router(router)
     return application
 

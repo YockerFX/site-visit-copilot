@@ -5,12 +5,10 @@ from __future__ import annotations
 import os
 import re
 import shutil
-from io import BytesIO
 from pathlib import Path
 
 import pillow_heif
-from fastapi import UploadFile
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image
 
 pillow_heif.register_heif_opener()
 
@@ -90,74 +88,10 @@ def _check_size(data: bytes, max_bytes: int | None) -> None:
         raise UploadTooLargeError(f"Upload size {len(data)} bytes exceeds limit of {limit} bytes.")
 
 
-async def read_bounded_upload(
-    upload: UploadFile,
-    *,
-    max_bytes: int | None = None,
-    chunk_size: int = 65_536,
-) -> bytes:
-    """Read an UploadFile in chunks, aborting before exceeding max_bytes."""
-    limit = get_max_upload_bytes() if max_bytes is None else max_bytes
-    chunks: list[bytes] = []
-    total = 0
-    while True:
-        chunk = await upload.read(chunk_size)
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > limit:
-            raise UploadTooLargeError(f"Upload size exceeds limit of {limit} bytes.")
-        chunks.append(chunk)
-    data = b"".join(chunks)
-    if not data:
-        raise UploadValidationError("Uploaded file is empty.")
-    return data
 
 
-def _to_rgb(img: Image.Image) -> Image.Image:
-    if img.mode in ("RGBA", "LA", "PA"):
-        rgba = img.convert("RGBA")
-        background = Image.new("RGB", rgba.size, (255, 255, 255))
-        background.paste(rgba, mask=rgba.getchannel("A"))
-        return background
-    if img.mode != "RGB":
-        return img.convert("RGB")
-    return img
 
 
-def sanitize_image_upload(
-    data: bytes,
-    *,
-    max_bytes: int | None = None,
-    quality: int = 90,
-) -> bytes:
-    """Validate image magic bytes, strip all EXIF/GPS metadata, and re-encode as JPEG."""
-    _check_size(data, max_bytes)
-    media_type = detect_media_type(data)
-    if media_type not in IMAGE_MEDIA_TYPES:
-        raise UploadValidationError(f"Unsupported or unrecognized image type: {media_type!r}")
-
-    max_pixels = Image.MAX_IMAGE_PIXELS or 40_000_000
-    try:
-        with Image.open(BytesIO(data)) as raw_img:
-            width, height = raw_img.size
-            if width * height > max_pixels:
-                raise UploadTooLargeError(
-                    f"Image dimensions {width}x{height} exceed pixel limit ({max_pixels})."
-                )
-            raw_img.load()
-            # Preserve visual orientation from EXIF before stripping all metadata tags.
-            oriented = ImageOps.exif_transpose(raw_img)
-            rgb = _to_rgb(oriented)
-    except Image.DecompressionBombError as exc:
-        raise UploadTooLargeError("Image exceeds maximum allowed pixel count.") from exc
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
-        raise UploadValidationError("Invalid or corrupted image file.") from exc
-
-    rgb.info.clear()
-    out = BytesIO()
-    rgb.save(out, format="JPEG", quality=quality)
-    return out.getvalue()
 
 
 def validate_audio_upload(

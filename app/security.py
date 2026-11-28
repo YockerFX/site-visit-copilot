@@ -91,10 +91,28 @@ PII_REDACT_KEYS: frozenset[str] = frozenset(
     }
 )
 
-PII_KEY_PATTERN: re.Pattern[str] = re.compile(
-    r"(?:name|phone|mail|addr|street|dob|birth|contact|iban)",
-    re.IGNORECASE,
+# Matched per key token (split on _ . -), not as substrings: schema keys such as `name`,
+# `filename`, `vnb_name`, `meeting_name` or `street_twin` must survive snapshot redaction.
+_PII_TOKENS: frozenset[str] = frozenset(
+    {"phone", "mobile", "email", "mail", "dob", "birth", "birthday", "iban", "address", "addr"}
 )
+_PII_NAME_OWNERS: frozenset[str] = frozenset(
+    {"customer", "homeowner", "owner", "contact", "person", "first", "last", "full", "given", "family"}
+)
+_KEY_SPLIT_RE: re.Pattern[str] = re.compile(r"[_.\-]+")
+
+
+def is_pii_key(key: str) -> bool:
+    """True for keys that hold contact data (e.g. customer_name, homeowner_phone, email)."""
+    low = str(key).lower()
+    if low in PII_REDACT_KEYS:
+        return True
+    tokens = [t for t in _KEY_SPLIT_RE.split(low) if t]
+    if any(t in _PII_TOKENS for t in tokens):
+        return True
+    if tokens and tokens[-1] in {"street", "contact"}:  # home_street, emergency_contact; not street_twin
+        return True
+    return len(tokens) >= 2 and tokens[-1] == "name" and tokens[0] in _PII_NAME_OWNERS
 
 _EMAIL_RE: re.Pattern[str] = re.compile(
     r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
@@ -224,6 +242,19 @@ def sniff_media_mime(data: bytes, filename: str) -> str:
     return detected
 
 
+def max_upload_bytes() -> int:
+    """Upload size limit: MAX_UPLOAD_MB from the environment, else the configured default."""
+    raw = os.environ.get("MAX_UPLOAD_MB", "").strip()
+    if raw:
+        try:
+            mb = float(raw)
+        except ValueError:
+            mb = 0.0
+        if mb > 0:
+            return int(mb * 1024 * 1024)
+    return MAX_IMAGE_UPLOAD_BYTES
+
+
 def validate_upload_bytes(
     data: bytes,
     filename: str,
@@ -233,7 +264,7 @@ def validate_upload_bytes(
     mime_type = sniff_media_mime(data, filename)
     limit = max_bytes
     if limit is None:
-        limit = MAX_AUDIO_UPLOAD_BYTES if mime_type.startswith("audio/") else MAX_IMAGE_UPLOAD_BYTES
+        limit = MAX_AUDIO_UPLOAD_BYTES if mime_type.startswith("audio/") else max_upload_bytes()
     if len(data) > limit:
         raise ValueError(f"Upload exceeds maximum allowed size ({len(data)} > {limit} bytes).")
     return mime_type
@@ -271,7 +302,7 @@ def redact_pii_dict(payload: dict[str, Any]) -> dict[str, Any]:
     """Return a deep copy of `payload` with PII keys and free-text contact data scrubbed."""
     redacted: dict[str, Any] = {}
     for key, value in payload.items():
-        if PII_KEY_PATTERN.search(str(key)):
+        if is_pii_key(str(key)) and not isinstance(value, (dict, list, tuple)):
             redacted[key] = "[REDACTED]" if value not in (None, "") else value
         else:
             redacted[key] = _redact_value(value)

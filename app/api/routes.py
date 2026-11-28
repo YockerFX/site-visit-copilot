@@ -32,7 +32,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import config
+from app import config, security
 from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
 from app.adapters.visit_store import VisitEvent
 from app.contracts.d2_ingest import (
@@ -74,22 +74,15 @@ _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _RESERVED_CHECKLIST_IDS = frozenset({"reonic_h360_offer_en"})
 _MAX_CHECKLIST_BLOCKS = 100
 _MAX_CHECKLIST_ITEMS = 1000
+_MAX_CHECKLIST_PARTS = 5000
+_SAFE_CHECKLIST_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _UPLOAD_CHUNK_BYTES = 64 * 1024
 _DEFAULT_MAX_UPLOAD_MB = 15.0
 _DEFAULT_MAX_PHOTOS_PER_VISIT = 60
 
 
 def _max_upload_bytes() -> int:
-    raw = os.environ.get("MAX_UPLOAD_MB", "").strip()
-    if raw:
-        try:
-            mb = float(raw)
-            if mb > 0:
-                return int(mb * 1024 * 1024)
-        except ValueError:
-            pass
-    return int(_DEFAULT_MAX_UPLOAD_MB * 1024 * 1024)
-
+    return security.max_upload_bytes()
 
 def _max_photos_per_visit() -> int:
     raw = os.environ.get("MAX_PHOTOS_PER_VISIT", "").strip()
@@ -289,6 +282,8 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code = 415
         elif upper == "PAYLOAD_TOO_LARGE":
             status_code = 413
+        elif upper == "CHECKLIST_EXISTS":
+            status_code = 409
         elif upper == "VALIDATION_ERROR":
             status_code = 422
         else:
@@ -368,16 +363,9 @@ def register_exception_handlers(app: FastAPI) -> None:
 
 
 @router.get("/health")
-def get_health(pipeline: PipelineDep) -> dict[str, Any]:
-    """Liveness and active ClickHouse / Gemini runtime mode diagnostics."""
-    return {
-        "ok": True,
-        "engine_mode": pipeline.ch_store.engine_mode,
-        "model_decision": config.MODEL_DECISION,
-        "model_fast": config.MODEL_FAST,
-        "mock_gemini": _is_mock_gemini(),
-        "active_visits": len(pipeline.list_visits()),
-    }
+def get_health() -> dict[str, bool]:
+    """Unauthenticated liveness check; no runtime internals (models, modes, counts)."""
+    return {"ok": True}
 
 
 @router.get("/visits", response_model=list[VisitSummaryView])
@@ -425,7 +413,8 @@ async def upload_photo(
 ) -> PhotoCapturePayload:
     """Validate and store a site photo or PDF attachment with magic-byte and idempotency guards."""
     max_photos = _max_photos_per_visit()
-    if pipeline.photo_count(visit_id) >= max_photos:
+    is_retry = pipeline.has_photo_idempotency_key(visit_id, idempotency_key)
+    if not is_retry and pipeline.photo_count(visit_id) >= max_photos:
         raise HTTPException(
             status_code=429,
             detail={
@@ -436,7 +425,7 @@ async def upload_photo(
     raw_bytes = await _read_upload_bounded(file, _max_upload_bytes())
     filename = file.filename or ""
     async with _per_visit_lock(pipeline, visit_id):
-        if pipeline.photo_count(visit_id) >= max_photos:
+        if not is_retry and pipeline.photo_count(visit_id) >= max_photos:
             raise HTTPException(
                 status_code=429,
                 detail={
@@ -673,24 +662,34 @@ def register_checklist(
                 "message": "Checklist ID is reserved and cannot be overwritten.",
             },
         )
-    with pipeline._lock:
-        exists = resolved_id in pipeline._checklists
-    if exists:
+    if not _SAFE_CHECKLIST_ID_RE.fullmatch(resolved_id):
         raise HTTPException(
-            status_code=409,
+            status_code=422,
             detail={
-                "error_code": "CHECKLIST_EXISTS",
-                "message": "Checklist ID already exists.",
+                "error_code": "VALIDATION_ERROR",
+                "message": "Checklist ID may only contain letters, digits, '_' and '-' (max 64).",
             },
         )
 
     block_count = len(checklist.blocks)
+    segment_count = sum(len(block.segments) for block in checklist.blocks)
     item_count = sum(
         len(segment.items)
         for block in checklist.blocks
         for segment in block.segments
     )
-    if block_count > _MAX_CHECKLIST_BLOCKS or item_count > _MAX_CHECKLIST_ITEMS:
+    part_count = sum(
+        len(getattr(item, "parts", None) or [])
+        for block in checklist.blocks
+        for segment in block.segments
+        for item in segment.items
+    )
+    if (
+        block_count > _MAX_CHECKLIST_BLOCKS
+        or segment_count > _MAX_CHECKLIST_ITEMS
+        or item_count > _MAX_CHECKLIST_ITEMS
+        or part_count > _MAX_CHECKLIST_PARTS
+    ):
         raise HTTPException(
             status_code=413,
             detail={
