@@ -1,0 +1,440 @@
+import SwiftUI
+
+struct TestPanelSettingsView: View {
+    @Bindable var container: AppContainer
+    @State private var didResetMessage: String?
+    @State private var apiTokenInput: String = ""
+    @State private var tokenStatusMessage: String?
+    @State private var isCheckingVoiceHealth = false
+    @State private var voiceHealthMessage: String?
+    @State private var voiceHealthSucceeded = false
+
+    var body: some View {
+        @Bindable var config = container.config
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    runtimeCard
+                    gemmaModelCard
+                    backendCard(config: $config)
+                    voiceTranscriptionCard(config: $config)
+                    visionEngineCard(config: $config)
+                    offlineAndResetCard(config: $config)
+                }
+                .padding(16)
+            }
+            .background(ReonicTheme.Colors.canvas)
+            .navigationTitle("Test Panel")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var runtimeCard: some View {
+        ReonicAccentCard(accentColor: ReonicTheme.Colors.accentIndigo) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Runtime Environment", systemImage: "iphone")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                #if targetEnvironment(simulator)
+                StatusBadge(
+                    title: "iOS Simulator (Camera & Vision Stubbed)",
+                    systemImage: "laptopcomputer",
+                    foreground: ReonicTheme.Colors.warning,
+                    background: ReonicTheme.Colors.warningTint
+                )
+                #else
+                StatusBadge(
+                    title: "Physical iPhone (Live Camera & Vision)",
+                    systemImage: "camera.metering.center.weighted",
+                    foreground: ReonicTheme.Colors.success,
+                    background: ReonicTheme.Colors.successTint
+                )
+                #endif
+
+                Text("Active Vision Engine: \(container.activeVisionEngineName)")
+                    .font(.footnote)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+                if container.config.isDevBuild {
+                    StatusBadge(
+                        title: "Dev Build Flavor (Local Networking Enabled)",
+                        systemImage: "hammer.fill",
+                        foreground: ReonicTheme.Colors.accentIndigo,
+                        background: ReonicTheme.DomainColors.electricalTint
+                    )
+                }
+
+                SyncStatusPill(snapshot: container.syncSnapshot)
+            }
+        }
+    }
+
+    private var gemmaModelCard: some View {
+        let manager = container.gemmaModelManager
+        return ReonicAccentCard(
+            accentColor: manager.isModelInstalled ? ReonicTheme.Colors.success : ReonicTheme.Colors.warning
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Gemma 4 E2B Local Model", systemImage: "cpu.fill")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                HStack(spacing: 8) {
+                    StatusBadge(
+                        title: GemmaRuntimeGuard.isCompiledWithLiteRTLM ? "LiteRT-LM Linked" : "LiteRT-LM Missing",
+                        systemImage: GemmaRuntimeGuard.isCompiledWithLiteRTLM ? "checkmark.circle.fill" : "xmark.circle.fill",
+                        foreground: GemmaRuntimeGuard.isCompiledWithLiteRTLM ? ReonicTheme.Colors.success : ReonicTheme.Colors.danger,
+                        background: GemmaRuntimeGuard.isCompiledWithLiteRTLM ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.dangerTint
+                    )
+                    StatusBadge(
+                        title: manager.isModelInstalled ? "Model Ready" : "Model Missing",
+                        systemImage: manager.isModelInstalled ? "internaldrive.fill" : "arrow.down.circle",
+                        foreground: manager.isModelInstalled ? ReonicTheme.Colors.success : ReonicTheme.Colors.warning,
+                        background: manager.isModelInstalled ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.warningTint
+                    )
+                }
+
+                Text(manager.modelSizeLabel)
+                    .font(.footnote)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+                if let msg = manager.statusMessage {
+                    Text(msg)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                }
+
+                if manager.isDownloading {
+                    ProgressView(value: manager.downloadProgress)
+                        .tint(ReonicTheme.Colors.primaryBlue)
+                    ReonicSecondaryButton(title: "Cancel Download", systemImage: "xmark") {
+                        manager.cancelDownload()
+                    }
+                } else if manager.isModelInstalled {
+                    ReonicPrimaryButton(
+                        title: manager.isEngineLoaded ? "Gemma Loaded on GPU" : "Warm Up Gemma on GPU",
+                        systemImage: "bolt.fill",
+                        fillColor: manager.isEngineLoaded ? ReonicTheme.Colors.success : ReonicTheme.Colors.primaryBlue,
+                        minHeight: ReonicTheme.Metrics.minButtonHeight,
+                        isLoading: manager.isWarmingUp
+                    ) {
+                        Task { await manager.warmUp(engine: container.gemmaEngine) }
+                    }
+                } else {
+                    ReonicPrimaryButton(
+                        title: "Download Gemma 4 E2B (2.58 GB)",
+                        systemImage: "arrow.down.circle.fill",
+                        minHeight: ReonicTheme.Metrics.minButtonHeight
+                    ) {
+                        manager.startDownload()
+                    }
+                }
+            }
+        }
+        .onAppear {
+            manager.refreshStatus()
+        }
+    }
+
+    private func backendCard(config: Bindable<AppConfig>) -> some View {
+        ReonicAccentCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Backend Connection", systemImage: "server.rack")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                Toggle(isOn: config.useMockBackend) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mock Offline Demo")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        Text(container.config.useMockBackend
+                             ? "Using local demo visits and simulated verification."
+                             : "Connecting to live FastAPI teammate server.")
+                            .font(.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+                }
+                .tint(ReonicTheme.Colors.primaryBlue)
+                .onChange(of: container.config.useMockBackend) { _, _ in
+                    Task { await container.visitListViewModel.refresh() }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("BACKEND BASE URL")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+                    TextField("http://localhost:8000", text: config.backendBaseURLString)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(ReonicTheme.Colors.canvas)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+                        )
+                }
+            }
+        }
+    }
+
+    private func voiceTranscriptionCard(config: Bindable<AppConfig>) -> some View {
+        ReonicAccentCard(accentColor: ReonicTheme.Colors.accentIndigo) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Voice Transcription (Gradium STT)", systemImage: "waveform.and.mic")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                Toggle(isOn: config.useLiveVoiceTranscription) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use Live Gradium STT")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        Text(container.config.shouldUseLiveVoiceTranscription
+                             ? "Uploads recorded 24 kHz WAV notes to /api/voice/transcribe."
+                             : "Using deterministic offline mock transcription.")
+                            .font(.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+                }
+                .tint(ReonicTheme.Colors.primaryBlue)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("VOICE BACKEND URL")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+                    #if targetEnvironment(simulator)
+                    let placeholder = "http://localhost:8000"
+                    #else
+                    let placeholder = "http://10.6.67.39:8000"
+                    #endif
+
+                    TextField(placeholder, text: config.voiceBackendBaseURLString)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(ReonicTheme.Colors.canvas)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+                        )
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("API TOKEN (KEYCHAIN)")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                        Spacer()
+                        StatusBadge(
+                            title: container.config.apiTokenSourceLabel,
+                            systemImage: container.config.hasStoredAPIToken ? "key.fill" : "key.slash",
+                            foreground: container.config.hasStoredAPIToken ? ReonicTheme.Colors.success : ReonicTheme.Colors.warning,
+                            background: container.config.hasStoredAPIToken ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.warningTint
+                        )
+                    }
+
+                    SecureField("Enter backend API_TOKEN", text: $apiTokenInput)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(ReonicTheme.Colors.canvas)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+                        )
+
+                    HStack(spacing: 10) {
+                        ReonicPrimaryButton(
+                            title: "Save Token",
+                            systemImage: "checkmark.shield.fill",
+                            minHeight: ReonicTheme.Metrics.minButtonHeight,
+                            isDisabled: apiTokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ) {
+                            do {
+                                try container.config.saveAPIToken(apiTokenInput)
+                                apiTokenInput = ""
+                                tokenStatusMessage = "API token saved to Keychain."
+                            } catch {
+                                tokenStatusMessage = error.localizedDescription
+                            }
+                        }
+
+                        ReonicSecondaryButton(
+                            title: "Clear",
+                            systemImage: "trash",
+                            foregroundColor: ReonicTheme.Colors.danger,
+                            borderColor: ReonicTheme.Colors.danger
+                        ) {
+                            do {
+                                try container.config.clearAPIToken()
+                                apiTokenInput = ""
+                                tokenStatusMessage = "API token cleared from Keychain."
+                            } catch {
+                                tokenStatusMessage = error.localizedDescription
+                            }
+                        }
+                    }
+
+                    if let tokenStatusMessage {
+                        Text(tokenStatusMessage)
+                            .font(.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("STT LANGUAGE")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+                    HStack(spacing: 10) {
+                        ForEach([VoiceLanguage.de, VoiceLanguage.en]) { language in
+                            let isSelected = container.config.voiceLanguage == language
+                            Button {
+                                container.config.voiceLanguage = language
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(isSelected ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.textSecondary)
+                                    Text(language.displayName)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isSelected ? ReonicTheme.DomainColors.electricalTint : ReonicTheme.Colors.canvas)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                ReonicPrimaryButton(
+                    title: "Check Voice Server (/health)",
+                    systemImage: "heart.text.square.fill",
+                    minHeight: ReonicTheme.Metrics.minButtonHeight,
+                    isLoading: isCheckingVoiceHealth
+                ) {
+                    Task { await runVoiceHealthCheck() }
+                }
+
+                if let voiceHealthMessage {
+                    StatusBadge(
+                        title: voiceHealthMessage,
+                        systemImage: voiceHealthSucceeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                        foreground: voiceHealthSucceeded ? ReonicTheme.Colors.success : ReonicTheme.Colors.danger,
+                        background: voiceHealthSucceeded ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.dangerTint
+                    )
+                }
+            }
+        }
+    }
+
+    private func runVoiceHealthCheck() async {
+        isCheckingVoiceHealth = true
+        voiceHealthMessage = nil
+        defer { isCheckingVoiceHealth = false }
+
+        do {
+            let status = try await container.liveVoiceTranscriptionService.checkHealth()
+            voiceHealthSucceeded = status.isHealthy
+            voiceHealthMessage = status.isHealthy
+                ? "Healthy (\(status.engine))"
+                : "Server reported not healthy (\(status.engine))"
+        } catch {
+            voiceHealthSucceeded = false
+            voiceHealthMessage = error.localizedDescription
+        }
+    }
+
+    private func visionEngineCard(config: Bindable<AppConfig>) -> some View {
+        ReonicAccentCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("On-Device Vision Engine", systemImage: "eye.fill")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                ForEach(OnDeviceAIEnginePreference.allCases) { engine in
+                    let isSelected = container.config.aiEnginePreference == engine
+                    Button {
+                        container.config.aiEnginePreference = engine
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(isSelected ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.textSecondary)
+                            Text(engine.label)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? ReonicTheme.DomainColors.electricalTint : ReonicTheme.Colors.canvas)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func offlineAndResetCard(config: Bindable<AppConfig>) -> some View {
+        ReonicAccentCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Field Testing Tools", systemImage: "wrench.and.screwdriver.fill")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                Toggle(isOn: config.simulateOffline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Simulate Offline Mode")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        Text("Forces OfflineQueueService to queue uploads locally.")
+                            .font(.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+                }
+                .tint(ReonicTheme.Colors.warning)
+                .onChange(of: container.config.simulateOffline) { _, newValue in
+                    Task { await container.applyOfflineSimulation(newValue) }
+                }
+
+                ReonicSecondaryButton(
+                    title: "Reset Local Demo Data",
+                    systemImage: "arrow.counterclockwise",
+                    foregroundColor: ReonicTheme.Colors.danger,
+                    borderColor: ReonicTheme.Colors.danger
+                ) {
+                    Task {
+                        await container.resetLocalDemoData()
+                        didResetMessage = "Local checklists, photos, and queue reset."
+                    }
+                }
+
+                if let didResetMessage {
+                    StatusBadge(
+                        title: didResetMessage,
+                        systemImage: "checkmark.circle.fill",
+                        foreground: ReonicTheme.Colors.success,
+                        background: ReonicTheme.Colors.successTint
+                    )
+                }
+            }
+        }
+    }
+}
