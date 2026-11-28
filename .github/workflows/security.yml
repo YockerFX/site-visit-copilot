@@ -1,0 +1,45 @@
+name: Security & Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify no .env files are tracked
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -vqE '(^|/)\.env\.example$'; then
+            echo "Tracked .env file found in repository." >&2
+            exit 1
+          fi
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Verify lockfile is in sync
+        run: uv lock --check
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint and SAST (ruff incl. bandit S rules)
+        run: uv run ruff check .
+
+      - name: Run unit tests
+        run: uv run pytest -q
+
+      - name: Audit Python dependencies for CVEs
+        run: |
+          uv export --frozen --no-hashes --no-dev -o /tmp/requirements-audit.txt
+          uvx pip-audit -r /tmp/requirements-audit.txt

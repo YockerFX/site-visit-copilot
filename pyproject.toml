@@ -14,3 +14,13 @@ dev = ["ruff", "pytest"]
 
 [tool.uv]
 package = false
+
+[tool.ruff.lint]
+# Enable flake8-bandit (S) SAST checks alongside default rules to keep Aikido clean.
+extend-select = ["S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

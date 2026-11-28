@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+# Block staging .env files (except .env.example) and leaked secrets before they enter git history.
+if git diff --cached --name-only | grep -E '(^|/)\.env(\..+)?$' | grep -vqE '(^|/)\.env\.example$'; then
+  echo "pre-commit: .env files must not be committed (only .env.example)." >&2
+  exit 1
+fi
+
+if git diff --cached -U0 | grep -E '^\+.*(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_-]{30,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)' >/dev/null; then
+  echo "pre-commit: potential API key or private key found in staged diff. Commit aborted." >&2
+  exit 1
+fi
+
+AIKIDO_BIN="${HOME}/.local/bin/aikido-local-scanner"
+if [ -x "${AIKIDO_BIN}" ]; then
+  REPO_ROOT="$(git rev-parse --show-toplevel)"
+  "${AIKIDO_BIN}" pre-commit-scan "${REPO_ROOT}"
+else
+  echo "pre-commit: aikido-local-scanner not installed (run scripts/install-aikido-hook.sh to enable full Aikido secret scanning)." >&2
+fi

@@ -21,3 +21,4 @@ One line per decision. HACKs with file.
 - 2026-11-28 Repo language English (code, docs, commits, issues). Team chat German.
 - 2026-11-28 Side challenges: Gemini, ClickHouse, Aikido, Gradium in; Tavily and Vonage parked.
 - 2026-11-28 Research (Gemini-generated, unverified) lives outside the repo in ~/Downloads/research/out; verify model names/SDK versions against the real API before building.
+- 2026-11-28 Security baseline (Issue #11 / Aikido): repo-tracked `.githooks/pre-commit` with `aikido-local-scanner`, ruff Bandit (`S`) rules in `pyproject.toml`, `app/security.py` (CORS/headers/safe upload paths), and GitHub Actions security gate.
