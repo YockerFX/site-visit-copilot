@@ -1,0 +1,275 @@
+{
+ "version": "1",
+ "checklist": "Reonic example checklist (h360Offer, en), blocks PV and Heat pump",
+ "note": "Grid operator registration blocks are office paperwork and are not filled from the site visit.",
+ "derived": {
+  "meter_cabinet_replacement": {
+   "yes_if_any": [
+    {
+     "fact_key": "meter_cabinet.age_class",
+     "op": "in",
+     "value": [
+      "pre_1990"
+     ]
+    },
+    {
+     "fact_key": "meter_cabinet.board_material",
+     "op": "in",
+     "value": [
+      "wood",
+      "pertinax"
+     ]
+    },
+    {
+     "fact_key": "meter_cabinet.fuse_type",
+     "op": "eq",
+     "value": "screw_fuse"
+    }
+   ],
+   "no_if_all": [
+    {
+     "fact_key": "meter_cabinet.age_class",
+     "op": "eq",
+     "value": "post_2007"
+    },
+    {
+     "fact_key": "meter_cabinet.board_material",
+     "op": "eq",
+     "value": "modern_plastic_metal"
+    }
+   ],
+   "otherwise_if_any_present": [
+    "meter_cabinet.age_class",
+    "meter_cabinet.board_material",
+    "meter_cabinet.fuse_type"
+   ],
+   "otherwise": "not_sure"
+  }
+ },
+ "items": {
+  "6c27d96c-a094-4a04-a792-66b929c22029": {
+   "title": "Desired system size in kWp",
+   "kind": "enum",
+   "key": "customer.desired_kwp",
+   "options": {
+    "under_5": "< 5 kWp",
+    "5_7": "5-7 kWp",
+    "7_10": "7-10 kWp",
+    "10_15": "10-15 kWp",
+    "max": "As much as possible"
+   }
+  },
+  "b5e75f13-f2fc-4213-8877-e749616d3f8e": {
+   "title": "Does the customer want smart energy management?",
+   "kind": "bool",
+   "key": "customer.smart_energy",
+   "true": "Yes",
+   "false": "No"
+  },
+  "9e6950c6-70b7-4121-acb7-f4a348826585": {
+   "title": "When should the project be carried out?",
+   "kind": "enum",
+   "key": "customer.timeline",
+   "options": {
+    "asap": "As soon as possible",
+    "2_3_months": "In 2-3 months",
+    "4_6_months": "In 4-6 months",
+    "6_12_months": "In 6-12 months"
+   }
+  },
+  "b9ff8b42-c19f-4c29-977e-0a5eaaf41984": {
+   "title": "Competing offer received?",
+   "kind": "bool",
+   "key": "customer.competing_offer",
+   "true": "Yes",
+   "false": "No"
+  },
+  "3a610b58-00e9-4a9f-8250-dfde30075803": {
+   "title": "Other customer wishes",
+   "kind": "text",
+   "key": "customer.other_wishes"
+  },
+  "e38f2040-5ad2-462f-8bc6-6a44b1dc9762": {
+   "title": "Is the building listed (heritage protection)?",
+   "kind": "enum",
+   "key": "building.listed",
+   "options": {
+    "yes": "Yes",
+    "no": "No"
+   }
+  },
+  "f2e029d6-2700-460b-b79b-1c1789c52e39": {
+   "title": "Ownership",
+   "kind": "enum",
+   "key": "customer.owner",
+   "options": {
+    "owner_resident": "Owner and primary residence",
+    "owner_not_resident": "Owner only",
+    "not_owner": "Not the owner"
+   }
+  },
+  "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13": {
+   "title": "Can scaffolding be put up?",
+   "kind": "bool",
+   "key": "access.scaffolding_possible",
+   "true": "Yes",
+   "false": "No"
+  },
+  "b3d365c5-3e1b-44f1-a790-d3f8cb089a81": {
+   "title": "Scaffolding area",
+   "kind": "image",
+   "slots": [
+    "access_scaffolding_photo"
+   ]
+  },
+  "c492d8da-7a50-4054-b0ee-6a3420847abf": {
+   "title": "More information about the building",
+   "kind": "text",
+   "key": "building.notes"
+  },
+  "1aa2942f-cf3c-4dbc-bd41-354d75390a11": {
+   "title": "Photos of the roof surfaces",
+   "kind": "image",
+   "slots": [
+    "roof_overview_1",
+    "roof_overview_2"
+   ]
+  },
+  "faf31360-166e-49e0-b2e1-0448c2138fc5": {
+   "title": "Roof pitch",
+   "kind": "number_text",
+   "key": "roof.pitch_deg",
+   "format": "{v} deg"
+  },
+  "d9a11fbf-48f0-41ce-a06a-4ff3ad12a64b": {
+   "title": "Tile type",
+   "kind": "enum",
+   "key": "roof.tile_type",
+   "options": {
+    "beaver_tail": "Beaver tail",
+    "flat_tile": "Flat tile",
+    "pantile": "Pantile",
+    "frankfurt_pan": "Frankfurt pan tile",
+    "other": "Other"
+   }
+  },
+  "8386b490-4831-4fd2-b8b1-2b2029872d15": {
+   "title": "Photo of a roof tile",
+   "kind": "image",
+   "slots": [
+    "roof_covering_closeup"
+   ]
+  },
+  "9b1143a1-f60c-4c6a-8344-c20a9f6817ee": {
+   "title": "Photos of the meter cabinet",
+   "kind": "image",
+   "slots": [
+    "meter_cabinet_open",
+    "meter_closeup",
+    "meter_cabinet_interior"
+   ]
+  },
+  "9e18fc3f-02f8-4064-bc94-9179ee9393de": {
+   "title": "Meter cabinet replacement",
+   "kind": "derived",
+   "rule": "meter_cabinet_replacement",
+   "options": {
+    "yes": "Yes",
+    "no": "No",
+    "not_sure": "Not sure"
+   }
+  },
+  "adf45a2f-3f33-4c4f-a737-c1ea25e40034": {
+   "title": "Meter cabinet number",
+   "kind": "text",
+   "key": "meter_cabinet.number"
+  },
+  "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a": {
+   "title": "How is hot water supplied?",
+   "kind": "checkbox",
+   "parts": {
+    "hot_water.tank_present": "Hot water storage tank",
+    "hot_water.instantaneous_heater": "Instantaneous water heater"
+   }
+  },
+  "1de0a7b5-efbc-484b-8b99-b7894753754a": {
+   "title": "Is there a solar thermal system?",
+   "kind": "bool",
+   "key": "hot_water.solar_thermal",
+   "true": "Yes",
+   "false": "No"
+  },
+  "4a8e978c-35ba-49ef-b311-dc0b423a03d7": {
+   "title": "Photos of the solar thermal system",
+   "kind": "image",
+   "slots": [
+    "roof_overview_2"
+   ]
+  },
+  "aeea755f-d220-41f8-9175-f22d35fbc349": {
+   "title": "More information about the hot water",
+   "kind": "text",
+   "key": "hot_water.notes"
+  },
+  "1c1070c9-1532-4fcd-bc3c-a12f0ea383b0": {
+   "title": "Photos of the current heating system",
+   "kind": "image",
+   "slots": [
+    "heater_photo",
+    "heater_nameplate"
+   ]
+  },
+  "4de79312-09c1-4786-af04-56ff91d32a12": {
+   "title": "Narrowest and lowest passage to the room",
+   "kind": "number_text",
+   "key": "access.stairs_width",
+   "format": "narrowest passage {v} cm"
+  },
+  "7715652d-e2de-475b-9653-781ce74620f3": {
+   "title": "Location of the new heat pump's indoor unit",
+   "kind": "unmapped",
+   "reason": "no photo slot in form v1"
+  },
+  "409f7ad8-414c-4014-9461-a28450eae8d7": {
+   "title": "Wall penetration, inside",
+   "kind": "unmapped",
+   "reason": "no photo slot in form v1"
+  },
+  "f2efc498-c270-4a19-8943-9f390c5c98c6": {
+   "title": "Anything else noticeable",
+   "kind": "text",
+   "key": "heating.notes"
+  },
+  "aaa8f15f-fa0b-41ec-bb58-486e92a2e8d9": {
+   "title": "Heat pump location outdoors",
+   "kind": "image",
+   "slots": [
+    "hp_spot_photo"
+   ]
+  },
+  "5dd345d5-89fc-4db5-a60c-31599a7fdf5c": {
+   "title": "Wall penetration, outside",
+   "kind": "image",
+   "slots": [
+    "hp_spot_photo"
+   ]
+  },
+  "a2aa5384-bca5-49f5-8528-3055955fa440": {
+   "title": "Distance of heat pump location to neighbouring buildings",
+   "kind": "enum",
+   "key": "heat_pump.distance_to_neighbour_bucket",
+   "options": {
+    "over_50m": "Detached (> 50 m)",
+    "20_50m": "20-50 m",
+    "10_20m": "10-20 m",
+    "5_10m": "5-10 m",
+    "under_5m": "< 5 m"
+   }
+  },
+  "ba7ef50f-a44a-41ce-8ed4-09bac0bfbce0": {
+   "title": "More information about the outdoor area",
+   "kind": "text",
+   "key": "heat_pump.notes"
+  }
+ }
+}

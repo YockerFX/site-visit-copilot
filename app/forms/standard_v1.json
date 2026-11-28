@@ -1,0 +1,419 @@
+{
+  "version": "1",
+  "zones": [
+    {
+      "id": "z1_arrival",
+      "title_de": "Ankunft und Haus von aussen",
+      "order": 1,
+      "slots": [
+        {
+          "id": "house_front",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie das ganze Haus von der Strasse aus.",
+          "hint_de": "Das ganze Haus von vorne, Dach und Eingang sichtbar, nicht abgeschnitten.",
+          "fact_keys": [
+            "building.type",
+            "access.scaffolding_possible"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "building_year",
+          "kind": "number",
+          "required": false,
+          "prompt_de": "Aus welchem Jahr ist das Haus ungefähr?",
+          "hint_de": "Baujahr als vierstellige Zahl, zum Beispiel 1975. Eine Schätzung reicht.",
+          "fact_keys": [
+            "building.year"
+          ],
+          "expects_number": false,
+          "choices": [],
+          "unit": "year"
+        },
+        {
+          "id": "building_listed",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Steht das Haus unter Denkmalschutz?",
+          "hint_de": "Ja, nein oder weiss nicht.",
+          "fact_keys": [
+            "building.listed"
+          ],
+          "expects_number": false,
+          "choices": [
+            "ja",
+            "nein",
+            "weiss nicht"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "z2_roof",
+      "title_de": "Dach",
+      "order": 2,
+      "slots": [
+        {
+          "id": "roof_overview_1",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie die erste Dachfläche im Ganzen.",
+          "hint_de": "Die ganze Dachfläche von unten oder der Seite, alle Kanten sichtbar, keine Finger im Bild.",
+          "fact_keys": [
+            "roof.material",
+            "roof.obstacles",
+            "roof.asbestos_suspect"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "roof_overview_2",
+          "kind": "photo",
+          "required": false,
+          "prompt_de": "Gibt es eine zweite Dachfläche? Dann bitte auch ein Foto davon.",
+          "hint_de": "Die zweite Dachseite im Ganzen. Wenn es nur eine gibt, überspringen.",
+          "fact_keys": [
+            "roof.obstacles",
+            "roof.existing_systems",
+            "roof.asbestos_suspect"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "roof_covering_closeup",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte machen Sie ein Nahfoto von den Dachziegeln.",
+          "hint_de": "So nah, dass man die Form und Oberfläche einzelner Ziegel oder Platten erkennt.",
+          "fact_keys": [
+            "roof.material",
+            "roof.tile_type",
+            "roof.asbestos_suspect"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "roof_edge_closeup",
+          "kind": "photo",
+          "required": false,
+          "prompt_de": "Bitte fotografieren Sie die Kante vom Dach ganz nah.",
+          "hint_de": "Die Kante einer Platte oder eines Ziegels von der Seite, damit man die Dicke und das Material sieht.",
+          "fact_keys": [
+            "roof.edge_closeup",
+            "roof.asbestos_suspect"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "roof_existing_systems",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Ist schon etwas auf dem Dach oder an der Wand montiert?",
+          "hint_de": "Zum Beispiel eine Solaranlage, Solarthermie oder eine Wallbox.",
+          "fact_keys": [
+            "roof.existing_systems"
+          ],
+          "expects_number": false,
+          "choices": [
+            "nichts",
+            "Photovoltaik",
+            "Solarthermie",
+            "Wallbox",
+            "mehreres",
+            "weiss nicht"
+          ]
+        },
+        {
+          "id": "access_scaffolding_photo",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie, wo ein Gerüst stehen könnte.",
+          "hint_de": "Der Streifen vor der Hauswand mit Boden, Zaun, Wintergarten und Nachbargrundstück sichtbar.",
+          "fact_keys": [
+            "access.scaffolding_possible",
+            "access.scaffolding_obstacles"
+          ],
+          "expects_number": false,
+          "choices": []
+        }
+      ]
+    },
+    {
+      "id": "z3_house_connection",
+      "title_de": "Keller und Hausanschluss",
+      "order": 3,
+      "slots": [
+        {
+          "id": "hak_photo",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie den Hausanschlusskasten.",
+          "hint_de": "Der ganze Kasten, wo die Leitung ins Haus kommt, mit Deckel zu. Nicht öffnen.",
+          "fact_keys": [
+            "house_connection.box_present"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "main_fuse_label",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie das Schild mit der Amperezahl ganz nah.",
+          "hint_de": "Das Typenschild oder der Hauptschalter, Zahl und A gut lesbar, scharf, ohne Spiegelung.",
+          "fact_keys": [
+            "house_connection.main_fuse_a",
+            "house_connection.main_fuse_label_captured"
+          ],
+          "expects_number": true,
+          "choices": []
+        },
+        {
+          "id": "meter_cabinet_open",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte öffnen Sie die Tür vom Zählerschrank und fotografieren Sie alles.",
+          "hint_de": "Der ganze Schrank von vorne, Tür offen. Man sieht Zähler, Sicherungen und die Platte dahinter.",
+          "fact_keys": [
+            "meter_cabinet.fuse_type",
+            "meter_cabinet.board_material",
+            "meter_cabinet.cover_closed"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "meter_closeup",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie den Stromzähler ganz nah.",
+          "hint_de": "Der Zähler von vorne, Zählernummer und Zählerart lesbar, scharf.",
+          "fact_keys": [
+            "meter_cabinet.meter_type",
+            "meter_cabinet.age_class"
+          ],
+          "expects_number": true,
+          "choices": []
+        },
+        {
+          "id": "meter_cabinet_interior",
+          "kind": "photo",
+          "required": false,
+          "prompt_de": "Bitte fotografieren Sie den Zählerschrank noch einmal von innen, auch den Platz oben.",
+          "hint_de": "Der freie Platz über und neben dem Zähler, mindestens eine Handbreit nach oben sichtbar.",
+          "fact_keys": [
+            "meter_cabinet.has_comm_space"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "meter_free_space",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Ist im Zählerschrank noch Platz für einen weiteren Zähler?",
+          "hint_de": "Leerer Zählerplatz im Schrank. Im Zweifel: weiss nicht.",
+          "fact_keys": [
+            "meter_cabinet.free_meter_places"
+          ],
+          "expects_number": false,
+          "choices": [
+            "ja",
+            "nein",
+            "weiss nicht"
+          ]
+        },
+        {
+          "id": "basement_stairs_width",
+          "kind": "number",
+          "required": false,
+          "prompt_de": "Wie breit ist die Kellertreppe ungefähr?",
+          "hint_de": "Breite in Zentimetern, an der engsten Stelle gemessen.",
+          "fact_keys": [
+            "access.stairs_width"
+          ],
+          "expects_number": false,
+          "choices": [],
+          "unit": "cm"
+        }
+      ]
+    },
+    {
+      "id": "z4_heating",
+      "title_de": "Heizung und Warmwasser",
+      "order": 4,
+      "slots": [
+        {
+          "id": "heater_photo",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie die Heizung im Ganzen.",
+          "hint_de": "Die ganze Heizung mit den Rohren, so dass man die Art erkennt, zum Beispiel Gas oder Öl.",
+          "fact_keys": [
+            "heating.type",
+            "hot_water.tank_present"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "heater_nameplate",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie das Typenschild von der Heizung ganz nah.",
+          "hint_de": "Das Schild mit Hersteller, Baujahr und Leistung, scharf und lesbar.",
+          "fact_keys": [
+            "heating.age",
+            "heating.power_kw"
+          ],
+          "expects_number": true,
+          "choices": []
+        },
+        {
+          "id": "hot_water_type",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Wie wird bei Ihnen das Wasser warm gemacht?",
+          "hint_de": "Mit Speicher, mit Durchlauferhitzer, oder beides.",
+          "fact_keys": [
+            "hot_water.tank_present",
+            "hot_water.instantaneous_heater"
+          ],
+          "expects_number": false,
+          "choices": [
+            "Warmwasserspeicher",
+            "Durchlauferhitzer",
+            "beides",
+            "weiss nicht"
+          ]
+        },
+        {
+          "id": "hot_water_tank_photo",
+          "kind": "photo",
+          "required": false,
+          "prompt_de": "Bitte fotografieren Sie den Warmwasserspeicher, wenn es einen gibt.",
+          "hint_de": "Der ganze Speicher mit Typenschild, wenn möglich. Sonst die Stelle, wo er steht.",
+          "fact_keys": [
+            "hot_water.tank_present",
+            "hot_water.tank_volume_l"
+          ],
+          "expects_number": false,
+          "choices": []
+        }
+      ]
+    },
+    {
+      "id": "z5_heat_pump_outdoor",
+      "title_de": "Wärmepumpe: Platz draussen",
+      "order": 5,
+      "slots": [
+        {
+          "id": "hp_spot_photo",
+          "kind": "photo",
+          "required": true,
+          "prompt_de": "Bitte fotografieren Sie die Stelle, wo die Wärmepumpe draussen stehen könnte.",
+          "hint_de": "Die freie Fläche mit der Hauswand dahinter und, wenn möglich, dem Nachbarhaus im Hintergrund.",
+          "fact_keys": [
+            "heat_pump.location_candidate",
+            "heat_pump.wall_opening_possible"
+          ],
+          "expects_number": false,
+          "choices": []
+        },
+        {
+          "id": "hp_neighbour_distance",
+          "kind": "number",
+          "required": true,
+          "prompt_de": "Wie viele Meter sind es von dort bis zum Nachbarhaus?",
+          "hint_de": "Ungefähr in Metern, Schritte zählen reicht.",
+          "fact_keys": [
+            "heat_pump.distance_to_neighbour_m",
+            "heat_pump.distance_to_neighbour_bucket"
+          ],
+          "expects_number": false,
+          "choices": [],
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "id": "z6_customer",
+      "title_de": "Fragen an den Kunden",
+      "order": 6,
+      "slots": [
+        {
+          "id": "customer_owner",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Gehört das Haus dem Kunden, und wohnt er selbst hier?",
+          "hint_de": "Wichtig, weil bei mehreren Eigentümern alle zustimmen müssen.",
+          "fact_keys": [
+            "customer.owner"
+          ],
+          "expects_number": false,
+          "choices": [
+            "ja, ich wohne hier",
+            "ja, aber ich wohne nicht hier",
+            "nein, Mieter",
+            "weiss nicht"
+          ]
+        },
+        {
+          "id": "customer_timeline",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Wann soll das Projekt umgesetzt werden?",
+          "hint_de": "Grober Zeitraum genügt.",
+          "fact_keys": [
+            "customer.timeline"
+          ],
+          "expects_number": false,
+          "choices": [
+            "so schnell wie möglich",
+            "in 2 bis 3 Monaten",
+            "in 4 bis 6 Monaten",
+            "in 6 bis 12 Monaten",
+            "später oder noch offen"
+          ]
+        },
+        {
+          "id": "customer_consumption",
+          "kind": "number",
+          "required": false,
+          "prompt_de": "Wie viele Kilowattstunden Strom verbrauchen Sie im Jahr?",
+          "hint_de": "Die Zahl steht auf der Stromrechnung, in kWh pro Jahr.",
+          "fact_keys": [
+            "customer.consumption_kwh"
+          ],
+          "expects_number": false,
+          "choices": [],
+          "unit": "kWh"
+        },
+        {
+          "id": "customer_wants",
+          "kind": "choice",
+          "required": true,
+          "prompt_de": "Planen Sie ein Elektroauto oder eine Wallbox?",
+          "hint_de": "Ob jetzt oder in den nächsten Jahren.",
+          "fact_keys": [
+            "customer.wants"
+          ],
+          "expects_number": false,
+          "choices": [
+            "ja, Elektroauto",
+            "ja, Wallbox",
+            "beides",
+            "nein",
+            "weiss nicht"
+          ]
+        }
+      ]
+    }
+  ]
+}
