@@ -1,3 +1,5 @@
+import time
+
 from app.models import Evidence, Fact, SyncAnswer
 from app.pipeline.run import PhotoIn, run_visit
 from app.pipeline.transcript import TranscriptObservation
@@ -84,3 +86,21 @@ def test_run_returns_ranked_followups_with_slot_ids():
     assert 1 <= len(run.followups) <= 5
     assert [f.priority for f in run.followups] == list(range(1, len(run.followups) + 1))
     assert all(f.slot_id and f.item_id and f.origin == "gap_engine" for f in run.followups)
+
+
+def test_photos_run_in_parallel_and_keep_input_order():
+    delay = 0.2
+
+    def call(model, prompt, images, schema):
+        if schema is PhotoObservation:
+            time.sleep(delay)
+            return {"slot_id": "roof_overview_1", "quality_issues": [], "observations": []}
+        return SPOKEN
+
+    ps = [PhotoIn(f"p{i}.jpg", b"x%d" % i, None) for i in range(4)]
+    t0 = time.monotonic()
+    run = run_visit(ps, TRANSCRIPT, [], [], call=call)
+    elapsed = time.monotonic() - t0
+    print(f"parallel 4 photos: {elapsed:.2f}s vs {4 * delay:.2f}s serial")
+    assert elapsed < 2 * delay
+    assert list(run.result.photos) == [p.filename for p in ps]

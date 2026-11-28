@@ -189,6 +189,7 @@ def main(argv=None) -> int:
         return 0
     rows: list[dict] = []
     for f in folders:
+        print(f"running {f.name} ...", flush=True)
         try:
             rows.extend(eval_visit(f))
         except Exception as exc:  # noqa: BLE001 - one broken visit must not hide the others
