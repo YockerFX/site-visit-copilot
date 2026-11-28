@@ -11,6 +11,7 @@ import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,9 @@ from app.contracts.d2_ingest import (
     SyncBatchRequest,
     SyncBatchResponse,
     SyncPackResponse,
+    TranscriptChunkPayload,
     VisionObservationPayload,
+    VoiceNotePayload,
 )
 from app.contracts.reonic_schema import (
     CheckboxItem,
@@ -61,6 +64,7 @@ from app.contracts.ui_views import (
     SSEEventPayload,
     VisitSummaryView,
 )
+from app.pipeline import ai_layer_bridge
 from app.pipeline.adjudicator import Decision1Adjudicator
 from app.pipeline.checklist_compiler import (
     DEFAULT_STATIC_MAPPING_PATH,
@@ -413,6 +417,8 @@ class VisitPipeline:
         self.rules_engine: DeterministicRulesEngine = DeterministicRulesEngine()
         self.adjudicator: Decision1Adjudicator = Decision1Adjudicator(self.ch_store)
         self.ingestor: D2Ingestor = D2Ingestor()
+        # Override point for tests; None means the real Gemini client of the AI layer.
+        self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
         self._checklists: dict[str, CompiledChecklist] = {}
@@ -836,6 +842,56 @@ class VisitPipeline:
             summaries.sort(key=lambda s: s.updated_at, reverse=True)
             return summaries
 
+    def _ai_kwargs(self) -> dict[str, Any]:
+        return {"call": self.ai_call} if self.ai_call is not None else {}
+
+    def _ai_photo_candidates(
+        self, data: bytes, mime_type: str, photo_id: str, hint: str | None
+    ) -> list[FactCandidate]:
+        """Run the AI layer photo validation outside any lock; never raises."""
+        if config.get_fact_source() != "ai_layer" or mime_type not in _PILLOW_PROCESSABLE_MIMES:
+            return []
+        try:
+            return ai_layer_bridge.facts_from_photo(data, photo_id, hint, **self._ai_kwargs())
+        except Exception as exc:  # noqa: BLE001 - model step must never break the request
+            log.warning("ai_layer photo step skipped (%s)", type(exc).__name__)
+            return []
+
+    def _ai_transcript_candidates(
+        self, envelopes: list[D2EventEnvelope]
+    ) -> dict[str, list[FactCandidate]]:
+        """Run the AI layer transcript extraction per event outside any lock; never raises."""
+        out: dict[str, list[FactCandidate]] = {}
+        if config.get_fact_source() != "ai_layer":
+            return out
+        for env in envelopes:
+            payload = env.payload
+            if isinstance(payload, TranscriptChunkPayload):
+                segs, prefix, stype = payload.segments, env.event_id, "transcript"
+            elif isinstance(payload, VoiceNotePayload) and payload.segments:
+                segs, prefix, stype = payload.segments, payload.voice_note_id, "voice_note"
+            else:
+                continue
+            transcript = {
+                "segments": [
+                    {
+                        "segment_index": seg.segment_index if seg.segment_index is not None else i,
+                        "time_seconds": seg.time_seconds,
+                        "speaker": seg.speaker,
+                        "speaker_role": seg.speaker_role,
+                        "text": seg.text,
+                    }
+                    for i, seg in enumerate(segs)
+                ]
+            }
+            try:
+                out[env.event_id] = ai_layer_bridge.facts_from_transcript(
+                    transcript, source_id=prefix, source_type=stype, **self._ai_kwargs()
+                )
+            except Exception as exc:  # noqa: BLE001 - model step must never break the request
+                log.warning("ai_layer transcript step skipped (%s)", type(exc).__name__)
+        return out
+
     def store_photo(
         self,
         visit_id: str,
@@ -924,6 +980,14 @@ class VisitPipeline:
                     )
                 )
 
+        # Model call runs without the pipeline lock so other requests are not blocked.
+        ai_candidates = self._ai_photo_candidates(clean_bytes, mime_type, photo_id, hint_part_id)
+
+        with self._lock:
+            state = self._get_state(visit_id)
+            for cand in ai_candidates:
+                state.fact_store.add_candidate(cand)
+
             if not defer_recompute:
                 _, _, changed_items = self._recompute_state(
                     state, run_adjudicator=True, bump_revision=True
@@ -962,6 +1026,18 @@ class VisitPipeline:
         req: SyncBatchRequest,
     ) -> SyncBatchResponse:
         """Idempotently ingest D2EventEnvelopes and optionally run a single coalesced recompute."""
+        # Model calls run before the lock is taken: peek at the seen keys, extract only for
+        # events that are not duplicates, then attach the candidates under the lock.
+        with self._lock:
+            peek_seen = set(self._get_state(visit_id).seen_sync_keys)
+        ai_by_event = self._ai_transcript_candidates(
+            [
+                env
+                for env in req.events
+                if env.visit_id == visit_id and env.idempotency_key not in peek_seen
+            ]
+        )
+
         with self._lock:
             state = self._get_state(visit_id)
             accepted_ids: list[str] = []
@@ -983,8 +1059,12 @@ class VisitPipeline:
                 ing_accepted, ing_deduped, _touched_keys = self.ingestor.ingest_envelopes(
                     fresh_envelopes,
                     state.fact_store,
-                    use_llm=not _is_mock_gemini(),
+                    # the AI layer extraction replaces the D2 LLM augmentation (would duplicate it)
+                    use_llm=not _is_mock_gemini() and config.get_fact_source() == "native",
                 )
+                for env_id in ing_accepted:
+                    for cand in ai_by_event.get(env_id, []):
+                        state.fact_store.add_candidate(cand)
                 ing_ms = round((time.perf_counter() - t_ing) * 1000.0, 3)
 
                 accepted_set = set(ing_accepted)

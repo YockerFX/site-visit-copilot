@@ -89,6 +89,18 @@ MODEL_LIVE: str = os.environ.get("MODEL_LIVE", "gemini-3.8-live")
 
 MOCK_GEMINI: bool = os.environ.get("MOCK_GEMINI") == "1"
 
+# Source of facts for photos and transcripts: "ai_layer" (our quote-grounded extraction runs in
+# addition to the deterministic D2 path) or "native" (D2 path only).
+_FACT_SOURCES = frozenset({"ai_layer", "native"})
+FACT_SOURCE: str = os.environ.get("FACT_SOURCE", "ai_layer").strip().lower()
+
+
+def get_fact_source() -> str:
+    """Return the active fact source, re-read from the environment so tests can switch it."""
+    raw = os.environ.get("FACT_SOURCE", FACT_SOURCE).strip().lower()
+    return raw if raw in _FACT_SOURCES else "ai_layer"
+
+
 # ClickHouse settings (SQL credentials only; Control Plane keys stay out of runtime)
 CLICKHOUSE_HOST: str = os.environ.get("CLICKHOUSE_HOST", "").strip()
 CLICKHOUSE_HTTP_PORT: int = _parse_int("CLICKHOUSE_HTTP_PORT", 8443)
