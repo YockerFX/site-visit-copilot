@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import logging
 import os
 import re
 from collections.abc import AsyncIterator
@@ -67,7 +68,60 @@ from app.pipeline.orchestrator import (
 
 router = APIRouter(prefix="/api", tags=["site-visit-copilot"])
 
+logger = logging.getLogger(__name__)
+
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_RESERVED_CHECKLIST_IDS = frozenset({"reonic_h360_offer_en"})
+_MAX_CHECKLIST_BLOCKS = 100
+_MAX_CHECKLIST_ITEMS = 1000
+_UPLOAD_CHUNK_BYTES = 64 * 1024
+_DEFAULT_MAX_UPLOAD_MB = 15.0
+_DEFAULT_MAX_PHOTOS_PER_VISIT = 60
+
+
+def _max_upload_bytes() -> int:
+    raw = os.environ.get("MAX_UPLOAD_MB", "").strip()
+    if raw:
+        try:
+            mb = float(raw)
+            if mb > 0:
+                return int(mb * 1024 * 1024)
+        except ValueError:
+            pass
+    return int(_DEFAULT_MAX_UPLOAD_MB * 1024 * 1024)
+
+
+def _max_photos_per_visit() -> int:
+    raw = os.environ.get("MAX_PHOTOS_PER_VISIT", "").strip()
+    if raw:
+        try:
+            limit = int(raw)
+            if limit > 0:
+                return limit
+        except ValueError:
+            pass
+    return _DEFAULT_MAX_PHOTOS_PER_VISIT
+
+
+async def _read_upload_bounded(file: UploadFile, max_bytes: int) -> bytes:
+    """Read an uploaded file in chunks and abort with 413 as soon as max_bytes is exceeded."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    "error_code": "PAYLOAD_TOO_LARGE",
+                    "message": "Uploaded file exceeds maximum allowed size.",
+                },
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _request_id(request: Request) -> str | None:
@@ -113,7 +167,7 @@ class BackofficeItemPatchCompat(BaseModel):
     """Lightweight compatibility payload emitted by backoffice/src/lib/api.ts."""
 
     value: str | list[str] | None = None
-    resolved_by: str = "user"
+    resolved_by: str = Field(default="user", max_length=128)
 
 
 class BatchCreateVisitsRequest(BaseModel):
@@ -252,11 +306,19 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: RequestValidationError,
     ) -> JSONResponse:
+        sanitized_errors = [
+            {
+                "loc": err.get("loc", ()),
+                "msg": err.get("msg", "Invalid value."),
+                "type": err.get("type", "value_error"),
+            }
+            for err in exc.errors()
+        ]
         return _error_json(
             422,
             "VALIDATION_ERROR",
             "Request validation failed.",
-            detail={"errors": jsonable_encoder(exc.errors())},
+            detail={"errors": jsonable_encoder(sanitized_errors)},
             request_id=_request_id(request),
         )
 
@@ -279,13 +341,13 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ValueError)
     async def handle_value_error(request: Request, exc: ValueError) -> JSONResponse:
-        msg = str(exc)
-        lowered = msg.lower()
+        logger.warning("Unhandled ValueError (%s)", type(exc).__name__)
+        lowered = str(exc).lower()
         if "exceeds maximum allowed size" in lowered:
             return _error_json(
                 413,
                 "PAYLOAD_TOO_LARGE",
-                msg,
+                "Uploaded file exceeds maximum allowed size.",
                 request_id=_request_id(request),
             )
         is_media_error = any(
@@ -295,7 +357,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return _error_json(
             415 if is_media_error else 400,
             "UNSUPPORTED_MEDIA_TYPE" if is_media_error else "BAD_REQUEST",
-            msg,
+            "Unsupported or invalid media upload." if is_media_error else "Invalid request.",
             request_id=_request_id(request),
         )
 
@@ -328,7 +390,7 @@ def list_visits(pipeline: PipelineDep) -> list[VisitSummaryView]:
 async def create_visit(
     intake: D1Intake,
     pipeline: PipelineDep,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> ChecklistYView:
     """Validate D1Intake, compile <5 ms ClickHouse D3 batch, and initialize Checklist Y."""
     return await anyio.to_thread.run_sync(
@@ -347,19 +409,41 @@ async def create_visits_batch(
     )
 
 
-@router.post("/visits/{visit_id}/photos", status_code=202, response_model=PhotoCapturePayload)
+@router.post(
+    "/visits/{visit_id}/photos",
+    status_code=202,
+    response_model=PhotoCapturePayload,
+    response_model_exclude={"storage_uri"},
+)
 async def upload_photo(
     visit_id: str,
     pipeline: PipelineDep,
     file: Annotated[UploadFile, File(...)],
-    hint_part_id: Annotated[str | None, Form()] = None,
+    hint_part_id: Annotated[str | None, Form(max_length=128)] = None,
     defer_recompute: Annotated[bool, Query()] = False,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> PhotoCapturePayload:
     """Validate and store a site photo or PDF attachment with magic-byte and idempotency guards."""
-    raw_bytes = await file.read()
+    max_photos = _max_photos_per_visit()
+    if pipeline.photo_count(visit_id) >= max_photos:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "error_code": "TOO_MANY_PHOTOS",
+                "message": "Maximum number of photos per visit reached.",
+            },
+        )
+    raw_bytes = await _read_upload_bounded(file, _max_upload_bytes())
     filename = file.filename or ""
     async with _per_visit_lock(pipeline, visit_id):
+        if pipeline.photo_count(visit_id) >= max_photos:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error_code": "TOO_MANY_PHOTOS",
+                    "message": "Maximum number of photos per visit reached.",
+                },
+            )
         payload, _deduped = await anyio.to_thread.run_sync(
             functools.partial(
                 pipeline.store_photo,
@@ -414,7 +498,7 @@ async def patch_item(
     item_id: str,
     raw_payload: Annotated[dict[str, Any], Body(...)],
     pipeline: PipelineDep,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> ItemView:
     """Apply optimistic-locked human edit on a Checklist Y item and lock against pipeline clobber.
 
@@ -433,7 +517,7 @@ async def patch_item(
                 compat = BackofficeItemPatchCompat.model_validate(raw_payload)
             except Exception as exc:
                 raise RequestValidationError(
-                    [{"loc": ("body",), "msg": str(exc), "type": "value_error"}]
+                    [{"loc": ("body",), "msg": "Invalid request payload.", "type": "value_error"}]
                 ) from exc
             parsed_patch = await anyio.to_thread.run_sync(
                 functools.partial(
@@ -482,7 +566,7 @@ async def stream_visit_events(
     visit_id: str,
     request: Request,
     pipeline: PipelineDep,
-    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID", max_length=128)] = None,
     heartbeat_seconds: Annotated[float, Query(ge=0.5, le=120.0)] = 15.0,
     max_events: Annotated[int | None, Query(ge=1, le=1000)] = None,
 ) -> StreamingResponse:
@@ -577,10 +661,47 @@ def get_audit_events(
 def register_checklist(
     checklist: Checklist,
     pipeline: PipelineDep,
-    checklist_id: Annotated[str | None, Query()] = None,
+    checklist_id: Annotated[str | None, Query(max_length=128)] = None,
 ) -> dict[str, Any]:
     """Compile and register a Reonic Checklist JSON template dynamically."""
     resolved_id = (checklist_id or checklist.name or "custom_checklist").strip() or "custom_checklist"
+    if resolved_id in _RESERVED_CHECKLIST_IDS:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error_code": "CHECKLIST_EXISTS",
+                "message": "Checklist ID is reserved and cannot be overwritten.",
+            },
+        )
+    with pipeline._lock:
+        exists = resolved_id in pipeline._checklists
+    if exists:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error_code": "CHECKLIST_EXISTS",
+                "message": "Checklist ID already exists.",
+            },
+        )
+
+    block_count = len(checklist.blocks)
+    item_count = sum(
+        len(segment.items)
+        for block in checklist.blocks
+        for segment in block.segments
+    )
+    if block_count > _MAX_CHECKLIST_BLOCKS or item_count > _MAX_CHECKLIST_ITEMS:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "error_code": "PAYLOAD_TOO_LARGE",
+                "message": (
+                    f"Checklist exceeds maximum allowed size "
+                    f"(max {_MAX_CHECKLIST_BLOCKS} blocks, {_MAX_CHECKLIST_ITEMS} items)."
+                ),
+            },
+        )
+
     result = pipeline.register_checklist(resolved_id, checklist)
     if "checklist_id" not in result or "stats" not in result:
         return {"checklist_id": resolved_id, "stats": result}
@@ -590,7 +711,7 @@ def register_checklist(
 @router.get("/eval")
 async def get_eval_summary(
     pipeline: PipelineDep,
-    suite_id: Annotated[str | None, Query()] = None,
+    suite_id: Annotated[str | None, Query(max_length=128)] = None,
 ) -> dict[str, Any]:
     """Return live ClickHouse 10-bin ECE calibration, leaderboard, and cost-saved metrics."""
     async_getter = getattr(pipeline.ch_store, "get_eval_summary_async", None)
