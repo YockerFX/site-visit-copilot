@@ -10,18 +10,22 @@ import type {
   ItemStatus,
   ItemType,
   PhotoRecord,
+  PhotoRequest,
   PhotoSlotDef,
   PipelineProgress,
   StepState,
+  TimelineEvent,
   VisitFlag,
   VisitRecord,
 } from '../types/visit'
 import type {
+  BackendAuditEvent,
   BackendBlock,
   BackendChecklistY,
   BackendFact,
   BackendFlag,
   BackendItem,
+  BackendPhotoRequest,
   BackendProvenance,
   BackendTrace,
   BackendVisitSummary,
@@ -215,6 +219,8 @@ function mapItem(
     source: item.locked_by_user ? 'user' : 'pipeline',
     lockedByUser: item.locked_by_user || undefined,
     conflictOptions: status === 'conflict' ? buildConflictOptions(item, factsById) : undefined,
+    required: item.required,
+    partIds: type === 'Image' ? item.parts.map((p) => p.part_id) : undefined,
   }
 }
 
@@ -251,7 +257,89 @@ function mapFlag(visitId: string, flag: BackendFlag): VisitFlag {
     itemId: flag.item_id ?? '',
     evidence,
     resolved: flag.status === 'resolved' || flag.status === 'dismissed',
+    status: flag.status,
+    regulatory: flag.severity === 'critical' || Boolean(flag.rule_code ?? flag.d3_fact_id),
+    ruleCode: flag.rule_code ?? flag.d3_fact_id?.replace(/^d3:/, '') ?? undefined,
+    acknowledgedBy: flag.status === 'acknowledged' ? (flag.resolved_by ?? undefined) : undefined,
+    acknowledgedAt: flag.status === 'acknowledged' ? formatClock(flag.resolved_at) : undefined,
+    acknowledgeNote: flag.status === 'acknowledged' ? (flag.resolution_note ?? undefined) : undefined,
   }
+}
+
+export function adaptPhotoRequests(requests: BackendPhotoRequest[]): PhotoRequest[] {
+  return requests.map((r) => ({
+    id: r.request_id,
+    slotId: r.slot_id,
+    partId: r.part_id ?? undefined,
+    note: r.note,
+    status: r.status,
+    createdAt: r.created_at,
+    receivedAt: r.received_at ?? undefined,
+  }))
+}
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
+
+/** Maps the backend audit log (newest first) to timeline entries; internal bookkeeping events are dropped. */
+export function adaptAuditEvents(events: BackendAuditEvent[], visit: VisitRecord): TimelineEvent[] {
+  const itemLabel = (id: unknown) => visit.items.find((i) => i.id === id)?.label ?? 'Feld'
+  const flagLabel = (id: unknown) => visit.flags.find((f) => f.id === id)?.title ?? 'Hinweis'
+  const slotLabel = (id: unknown) => String(id ?? '').replace(/_/g, ' ')
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const out: TimelineEvent[] = []
+  for (const ev of [...events].sort((a, b) => b.seq - a.seq)) {
+    const p = ev.payload
+    const base = {
+      id: `audit-${ev.seq}`,
+      dateGroup: new Date(ev.recorded_at).toLocaleDateString('de-DE', DATE_FORMAT),
+      time: formatClock(ev.recorded_at),
+    }
+    const planner = p.actor === 'planner'
+    switch (ev.event_type) {
+      case 'visit_created':
+        out.push({ ...base, kind: 'system', role: 'system', text: 'Besuch angelegt.' })
+        break
+      case 'd2_event':
+        if (p.kind === 'photo_stored') {
+          out.push({ ...base, kind: 'photo', role: 'field', author: 'Uwe', text: 'Foto eingegangen und von der Pipeline geprüft.', badge: 'Foto' })
+        } else {
+          out.push({ ...base, kind: 'system', role: 'system', text: 'Neue Eingabe von Uwe verarbeitet.' })
+        }
+        break
+      case 'photo_requested':
+        out.push({ ...base, kind: 'action', role: 'planner', author: 'Planer', text: `Foto bei Uwe angefordert: ${slotLabel(p.slot_id)}${str(p.note) ? ` – ${str(p.note)}` : ''}`, badge: 'Angefordert' })
+        break
+      case 'photo_request_received':
+        out.push({ ...base, kind: 'photo', role: 'field', author: 'Uwe', text: `Angefordertes Foto eingegangen: ${slotLabel(p.slot_id)}`, badge: 'Erhalten' })
+        break
+      case 'item_patched':
+        out.push({
+          ...base,
+          kind: 'action',
+          role: planner ? 'planner' : 'field',
+          author: planner ? 'Planer' : 'Uwe',
+          text: `${itemLabel(p.item_id)} geändert${str(p.note) ? `: ${str(p.note)}` : '.'}`,
+          badge: 'Änderung',
+        })
+        break
+      case 'flag_patched':
+        out.push({
+          ...base,
+          kind: 'flag',
+          role: planner ? 'planner' : 'field',
+          author: planner ? 'Planer' : 'Uwe',
+          text: `Hinweis „${flagLabel(p.flag_id)}“ ${p.status === 'acknowledged' ? 'zur Kenntnis genommen' : `als ${str(p.status)} markiert`}${str(p.note) ? `: ${str(p.note)}` : '.'}`,
+          badge: p.status === 'acknowledged' ? 'Quittiert' : 'Hinweis',
+        })
+        break
+      case 'visit_submitted':
+        out.push({ ...base, kind: 'action', role: 'field', author: 'Uwe', text: 'Besuch von Uwe abgeschickt.', badge: 'Eingereicht' })
+        break
+      default:
+        break // snapshot_saved / idempotency_recorded are bookkeeping
+    }
+  }
+  return out
 }
 
 function stepState(traces: BackendTrace[], stages: string[]): StepState {
@@ -453,7 +541,8 @@ export function mergeLive(prev: VisitRecord | undefined, next: VisitRecord): Vis
     handoffTasks: prev.handoffTasks,
     notes: prev.notes,
     tags: prev.tags,
-    timeline: prev.timeline,
+    // Live timeline comes from the audit log; only local comments are kept from the previous record.
+    timeline: [...prev.timeline.filter((e) => e.kind === 'comment'), ...next.timeline],
     availableExtraBlocks: prev.availableExtraBlocks,
   }
 }

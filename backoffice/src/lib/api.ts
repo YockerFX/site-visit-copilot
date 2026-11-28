@@ -1,5 +1,10 @@
 import type { VisitRecord } from '@/types/visit'
-import type { BackendChecklistY, BackendVisitSummary } from '@/types/backend'
+import type {
+  BackendAuditEvent,
+  BackendChecklistY,
+  BackendPhotoRequest,
+  BackendVisitSummary,
+} from '@/types/backend'
 
 // Optional backend URL from env; stays empty in standalone demo mode.
 // The API token is never bundled: the planner enters it at runtime and it lives in
@@ -76,6 +81,31 @@ export async function fetchChecklistY(visitId: string): Promise<BackendChecklist
   return (await apiFetch(`/api/visits/${encodeURIComponent(visitId)}/checklist-y`)).json()
 }
 
+export async function fetchAuditEvents(visitId: string): Promise<BackendAuditEvent[]> {
+  return (await apiFetch(`/api/visits/${encodeURIComponent(visitId)}/audit-events`)).json()
+}
+
+export async function fetchPhotoRequests(visitId: string): Promise<BackendPhotoRequest[]> {
+  return (await apiFetch(`/api/visits/${encodeURIComponent(visitId)}/requests`)).json()
+}
+
+export async function createPhotoRequest(
+  visitId: string,
+  slotOrPartId: string,
+  note: string,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await apiFetch(`/api/visits/${encodeURIComponent(visitId)}/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slot_id: slotOrPartId, note: note.slice(0, 300) }),
+    })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Netzwerkfehler' }
+  }
+}
+
 /** Photos need the bearer header, so they are fetched and rendered as blob URLs. */
 export async function fetchPhotoBlob(visitId: string, photoId: string): Promise<Blob> {
   const response = await apiFetch(
@@ -88,6 +118,7 @@ export async function syncItemPatch(
   visitId: string,
   itemId: string,
   value: string | string[] | null,
+  note?: string,
 ): Promise<{ synced: boolean; error?: string }> {
   if (!API_BASE_URL) {
     return { synced: false }
@@ -98,7 +129,7 @@ export async function syncItemPatch(
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ value, resolved_by: 'user' }),
+        body: JSON.stringify({ value, resolved_by: 'user', ...(note ? { note: note.slice(0, 300) } : {}) }),
       },
     )
     return { synced: true }
@@ -111,6 +142,7 @@ export async function syncFlagPatch(
   visitId: string,
   flagId: string,
   resolved: boolean,
+  options: { acknowledge?: boolean; note?: string } = {},
 ): Promise<{ synced: boolean; error?: string }> {
   if (!API_BASE_URL) {
     return { synced: false }
@@ -122,8 +154,9 @@ export async function syncFlagPatch(
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          status: resolved ? 'resolved' : 'confirmed',
+          status: options.acknowledge ? 'acknowledged' : resolved ? 'resolved' : 'confirmed',
           actor: 'planner',
+          ...(options.note ? { resolution_note: options.note.slice(0, 2000) } : {}),
         }),
       },
     )

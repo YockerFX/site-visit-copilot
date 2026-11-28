@@ -74,6 +74,10 @@ export interface ChecklistItem {
   source: 'pipeline' | 'user'
   lockedByUser?: boolean
   conflictOptions?: ConflictOption[]
+  /** Required by the checklist template; absent in demo data (treated as required). */
+  required?: boolean
+  /** Reonic image part ids of an Image item, used to request a photo from Uwe. */
+  partIds?: string[]
 }
 
 export interface ChecklistBlock {
@@ -121,6 +125,24 @@ export interface VisitFlag {
   itemId: string
   evidence: EvidenceItem[]
   resolved?: boolean
+  /** Backend flag state; absent in demo data. */
+  status?: 'open' | 'acknowledged' | 'confirmed' | 'dismissed' | 'resolved'
+  /** Regulatory flags (asbestos, meter cabinet standard, ...) block the approval until acknowledged. */
+  regulatory?: boolean
+  ruleCode?: string
+  acknowledgedBy?: string
+  acknowledgedAt?: string
+  acknowledgeNote?: string
+}
+
+export interface PhotoRequest {
+  id: string
+  slotId: string
+  partId?: string
+  note: string
+  status: 'requested' | 'received'
+  createdAt: string
+  receivedAt?: string
 }
 
 export interface PipelineProgress {
@@ -213,6 +235,8 @@ export interface VisitRecord {
   flags: VisitFlag[]
   progress: PipelineProgress
   timeline: TimelineEvent[]
+  /** Planner requests for missing photos (live data only). */
+  requests?: PhotoRequest[]
   documents: DocumentRef[]
   houseBrief: HouseBrief
 }

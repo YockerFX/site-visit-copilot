@@ -1,7 +1,8 @@
 // Self-check for src/lib/checklistAdapter.ts. Run: npm run check:adapter
 // Optional: pass a saved GET /checklist-y JSON file to smoke-test real backend output.
 import { readFileSync } from 'node:fs'
-import { adaptChecklistY, parseBackendPhotoRef } from '../src/lib/checklistAdapter.ts'
+import { adaptAuditEvents, adaptChecklistY, adaptPhotoRequests, parseBackendPhotoRef } from '../src/lib/checklistAdapter.ts'
+import { buildAttention, confidenceBand, cropRect, isFlagHandled } from '../src/lib/attention.ts'
 import type { BackendChecklistY } from '../src/types/backend.ts'
 
 function check(cond: boolean, msg: string) {
@@ -51,6 +52,26 @@ check(v.items.find((i) => i.id === 'i-img')!.value === null, 'empty Image slot i
 check(v.photoSlots.some((s) => s.id === 'slot-hak' && s.required), 'Image part becomes a required photo slot')
 check(v.flags[0].level === 'high' && v.flags[0].kind === 'overlooked' && !v.flags[0].resolved, 'critical hazard flag maps to high/overlooked/open')
 check(v.progress.triage === 'done' && v.progress.fill === 'error' && v.progress.crosscheck === 'done', 'pipeline traces map to progress')
+
+check(v.flags[0].regulatory === true && !isFlagHandled(v.flags[0]), 'critical flag is regulatory and blocks approval')
+const acked = adaptChecklistY({ ...fixture, flags: [{ ...fixture.flags[0], status: 'acknowledged', resolved_by: 'planner', resolved_at: '2026-11-28T14:06:00Z', resolution_note: 'gesehen' }] })
+check(acked.flags[0].status === 'acknowledged' && isFlagHandled(acked.flags[0]) && acked.flags[0].acknowledgedBy === 'planner', 'acknowledged flag stays listed and counts as handled')
+check(acked.flags[0].resolved === false, 'acknowledged is not resolved')
+
+const att = buildAttention(v)
+check(att[0].kind === 'flag' && att.map((e) => e.kind).join() === 'flag,conflict,missing', 'attention order: flag, conflict, missing')
+check(confidenceBand(0.9) === 'sure' && confidenceBand(0.7) === 'check' && confidenceBand(0.2) === 'unsure' && confidenceBand(null) === null, 'confidence bands')
+const crop = cropRect([450, 450, 470, 470])
+check(crop.w >= 0.18 && crop.h >= 0.18 && crop.left >= 0 && crop.left + crop.w <= 1, 'tiny bbox is grown to a readable crop inside the image')
+
+const reqs = adaptPhotoRequests([{ request_id: 'req-1', slot_id: 'hak_photo', part_id: 'slot-hak', note: 'Deckel offen', status: 'requested', created_at: '2026-11-28T14:07:00Z' }])
+check(reqs[0].partId === 'slot-hak' && reqs[0].status === 'requested', 'photo request maps part id and status')
+const tl = adaptAuditEvents([
+  { seq: 1, event_type: 'visit_created', recorded_at: '2026-11-28T14:00:00Z', payload: {} },
+  { seq: 2, event_type: 'snapshot_saved', recorded_at: '2026-11-28T14:01:00Z', payload: {} },
+  { seq: 3, event_type: 'item_patched', recorded_at: '2026-11-28T14:02:00Z', payload: { item_id: 'i-conf', actor: 'planner', note: 'Konflikt: Foto übernommen' } },
+], v)
+check(tl.length === 2 && tl[0].text.includes('Warmwasser') && tl[0].text.includes('Foto übernommen'), 'audit events: newest first, bookkeeping dropped, item patch carries the reason')
 
 const file = process.argv[2]
 if (file) {

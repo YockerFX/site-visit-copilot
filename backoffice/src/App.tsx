@@ -1,14 +1,24 @@
 import { useState, useCallback } from 'react'
 import { AlertCircle, CheckCircle2, Circle, ShieldCheck, Sparkles } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
-import { buildReonicExportPayload, isBackendConfigured, syncFlagPatch, syncItemPatch } from '@/lib/api'
+import {
+  buildReonicExportPayload,
+  createPhotoRequest,
+  isBackendConfigured,
+  syncFlagPatch,
+  syncItemPatch,
+} from '@/lib/api'
+import { isFlagHandled } from '@/lib/attention'
 import { adaptSummary } from '@/lib/checklistAdapter'
 import { useLiveVisits } from '@/lib/useLiveVisits'
 import { TokenDialog } from '@/components/TokenDialog'
 import { TopBar } from '@/components/TopBar'
 import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
-import { StatusAndFlagsCard } from '@/components/StatusAndFlagsCard'
+import { AttentionSection } from '@/components/AttentionSection'
+import { AuditTimeline } from '@/components/AuditTimeline'
+import { FilledSection } from '@/components/FilledSection'
+import type { ConflictSource } from '@/components/ConflictCard'
 import { ChecklistCard } from '@/components/ChecklistCard'
 import { PhotoSlotsCard } from '@/components/PhotoSlotsCard'
 import { BlocksAndTimeline } from '@/components/BlocksAndTimeline'
@@ -93,9 +103,13 @@ export function App() {
   const { refreshNow } = liveState
 
   // Writes to the backend and reports failures; in demo mode there is nothing to write.
-  async function persistItem(itemId: string, value: string | string[] | null): Promise<boolean> {
+  async function persistItem(
+    itemId: string,
+    value: string | string[] | null,
+    note?: string,
+  ): Promise<boolean> {
     if (!LIVE_MODE) return true
-    const result = await syncItemPatch(visit.id, itemId, value)
+    const result = await syncItemPatch(visit.id, itemId, value, note)
     if (!result.synced) {
       notify(`Speichern fehlgeschlagen: ${result.error ?? 'unbekannter Fehler'}`, 'error')
     }
@@ -375,9 +389,15 @@ export function App() {
     })
   }
 
-  function handleResolveConflict(itemId: string, value: string | string[], choiceLabel: string) {
-    const persisted = persistItem(itemId, value)
+  function handleResolveConflict(
+    itemId: string,
+    value: string | string[],
+    choiceLabel: string,
+    auditNote?: string,
+  ) {
+    const persisted = persistItem(itemId, value, auditNote ?? choiceLabel)
     const now = nowTimeString()
+    const conflictLabel = visit.items.find((i) => i.id === itemId)?.label ?? itemId
     updateCurrentVisit((curr) => ({
       ...curr,
       lastActivityLabel: `Christoph Thiel · Konflikt geklärt (${now})`,
@@ -414,7 +434,7 @@ export function App() {
           kind: 'action',
           role: 'planner',
           author: 'Christoph Thiel (Planung)',
-          text: `Widerspruch Warmwasserbereitung aufgelöst: „${choiceLabel}“.`,
+          text: `Widerspruch „${conflictLabel}“ aufgelöst: ${auditNote ?? choiceLabel}`,
           badge: 'Konflikt geklärt',
         },
         ...curr.timeline,
@@ -427,6 +447,92 @@ export function App() {
     triggerIncrementalPipeline(['crosscheck'], () => {
       notify('Konflikt gelöst — Aufgabe abgehakt & Cross-Check aktualisiert')
     })
+  }
+
+  function handleResolveConflictCard(
+    item: ChecklistItem,
+    value: string | string[],
+    source: ConflictSource,
+    reason?: string,
+  ) {
+    const valueText = Array.isArray(value) ? value.join(', ') : value
+    const via = { photo: 'Foto übernommen', transcript: 'Gespräch übernommen', other: 'anderer Wert' }[source]
+    const note = `Konflikt: ${via} (${valueText})${reason ? `. Grund: ${reason}` : ''}`
+    handleResolveConflict(item.id, value, via, note)
+  }
+
+  async function handleRequestPhoto(item: ChecklistItem, note: string): Promise<boolean> {
+    const partId = (item.partIds ?? [item.id])[0]
+    if (LIVE_MODE) {
+      const result = await createPhotoRequest(visit.id, partId, note)
+      if (!result.ok) {
+        notify(`Anforderung fehlgeschlagen: ${result.error ?? 'unbekannter Fehler'}`, 'error')
+        return false
+      }
+      refreshNow()
+      notify('Foto bei Uwe angefordert')
+      return true
+    }
+    const now = nowTimeString()
+    updateCurrentVisit((curr) => ({
+      ...curr,
+      requests: [
+        ...(curr.requests ?? []),
+        { id: `req-${Date.now()}`, slotId: item.id, partId, note, status: 'requested', createdAt: new Date().toISOString() },
+      ],
+      timeline: [
+        {
+          id: `ev-${Date.now()}`,
+          dateGroup: 'Heute · 28. Nov. 2026',
+          time: now,
+          kind: 'action',
+          role: 'planner',
+          author: 'Planer',
+          text: `Foto bei Uwe angefordert: ${item.label}${note ? ` – ${note}` : ''}`,
+          badge: 'Angefordert',
+        },
+        ...curr.timeline,
+      ],
+    }))
+    notify('Foto bei Uwe angefordert')
+    return true
+  }
+
+  function handleAcknowledgeFlag(flag: VisitFlag, note: string) {
+    const now = nowTimeString()
+    if (LIVE_MODE) {
+      void syncFlagPatch(visit.id, flag.id, false, { acknowledge: true, note }).then((result) => {
+        if (!result.synced) {
+          notify(`Quittierung fehlgeschlagen: ${result.error ?? 'unbekannter Fehler'}`, 'error')
+        } else {
+          notify('Hinweis quittiert')
+        }
+        refreshNow()
+      })
+    }
+    updateCurrentVisit((curr) => ({
+      ...curr,
+      flags: curr.flags.map((f) =>
+        f.id === flag.id
+          ? { ...f, status: 'acknowledged', acknowledgedBy: 'Planer', acknowledgedAt: now, acknowledgeNote: note || undefined }
+          : f,
+      ),
+      timeline: LIVE_MODE
+        ? curr.timeline
+        : [
+            {
+              id: `ev-${Date.now()}`,
+              dateGroup: 'Heute · 28. Nov. 2026',
+              time: now,
+              kind: 'flag',
+              role: 'planner',
+              author: 'Planer',
+              text: `Hinweis „${flag.title}“ zur Kenntnis genommen${note ? `: ${note}` : '.'}`,
+              badge: 'Quittiert',
+            },
+            ...curr.timeline,
+          ],
+    }))
   }
 
   function handleResolveHotWaterWithPhoto() {
@@ -451,6 +557,9 @@ export function App() {
           'Praxis-Ausnahme behoben (HAK-Foto 3×63 A eingetroffen) — Ball liegt jetzt bei Techn. Planung zur finalen Freigabe.',
         lastActivityLabel: `HAK-Foto eingetroffen · ${now}`,
         photos: [DEFERRED_HAK_PHOTO, ...curr.photos],
+        requests: curr.requests?.map((r) =>
+          r.partId === 'photo_house_connection_box' ? { ...r, status: 'received' } : r,
+        ),
         items: curr.items.map((item) => {
           if (item.id === 'photo_house_connection_box') {
             return {
@@ -589,62 +698,6 @@ export function App() {
       ],
     }))
     notify(`${channelLabel} protokolliert & in Chronik gespeichert`)
-  }
-
-  function handleRequestRetake(flag: VisitFlag) {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      lastActivityLabel: `Nachforderung · ${now}`,
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
-          time: now,
-          kind: 'action',
-          role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `Neuaufnahme-Auftrag zu „${flag.title}“ an Uwe / Hausbesitzer versendet.`,
-          badge: 'Nachforderung',
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(`Neuaufnahme für „${flag.title}“ angefordert`)
-  }
-
-  function handleToggleFlagResolved(flagId: string) {
-    if (LIVE_MODE) {
-      const flag = visit.flags.find((f) => f.id === flagId)
-      if (flag?.resolved) {
-        notify('Das Backend kann gelöste Hinweise nicht wieder öffnen.', 'error')
-        return
-      }
-      void syncFlagPatch(visit.id, flagId, true).then((result) => {
-        if (!result.synced) {
-          notify(`Hinweis konnte nicht gespeichert werden: ${result.error ?? 'unbekannter Fehler'}`, 'error')
-        }
-        refreshNow()
-      })
-    }
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      lastActivityLabel: `Christoph Thiel · ${now}`,
-      flags: curr.flags.map((f) =>
-        f.id === flagId ? { ...f, resolved: !f.resolved } : f,
-      ),
-      handoffTasks: curr.handoffTasks.map((t) =>
-        t.linkedFlagId === flagId
-          ? {
-              ...t,
-              done: !t.done,
-              completedBy: !t.done ? 'Christoph Thiel (Planung)' : undefined,
-              completedAt: !t.done ? `Heute ${now}` : undefined,
-            }
-          : t,
-      ),
-    }))
   }
 
   function handleAddExtraBlock(blockId: string) {
@@ -820,7 +873,7 @@ export function App() {
   }
 
   const filledCount = visit.items.filter((i) => i.status === 'filled').length
-  const openFlagsCount = visit.flags.filter((f) => !f.resolved).length
+  const openFlagsCount = visit.flags.filter((f) => !isFlagHandled(f)).length
 
   return (
     <div className="min-h-screen bg-[#F7F5EF] pb-24 text-[#1B1D20]">
@@ -962,39 +1015,47 @@ export function App() {
               />
             )}
 
-            {/* Status & Flags (shown in Overview & Planner mode) */}
+            {/* Attention first: regulatory flags, conflicts, missing, needs_human */}
             {roleView !== 'support' && (
-              <StatusAndFlagsCard
+              <AttentionSection
                 visit={visit}
-                hasHakPhoto={hasHakPhoto}
-                isRerunning={isRerunning}
-                onChangeReviewStatus={handleChangeReviewStatus}
-                onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
-                onSimulateHakPhoto={handleSimulateHakPhoto}
-                onRequestRetake={handleRequestRetake}
-                onToggleFlagResolved={handleToggleFlagResolved}
-                onInspectEvidence={(primary, title, secondary) =>
+                onInspect={(primary, title, secondary) =>
                   setInspectedEvidence({ primary, secondary, title })
                 }
-                onJumpToItem={handleJumpToItem}
+                onCloseEvidence={() => setInspectedEvidence(null)}
+                isRerunning={isRerunning}
+                onResolveConflict={handleResolveConflictCard}
+                onConfirmItem={(item) => handleUpdateItem(item.id, item.value)}
+                onRequestPhoto={handleRequestPhoto}
+                onAcknowledgeFlag={handleAcknowledgeFlag}
+                onChangeReviewStatus={handleChangeReviewStatus}
+                onSimulatePhoto={LIVE_MODE || hasHakPhoto ? undefined : handleSimulateHakPhoto}
               />
             )}
 
-            {/* Reonic Checklist (shown in Overview & Planner mode) */}
-            {roleView !== 'support' && (
-              <ChecklistCard
-                blocks={visit.blocks}
-                items={visit.items}
-                editMode={editMode}
-                highlightedItemId={highlightedItemId}
-                onUpdateItem={handleUpdateItem}
-                onResolveConflict={handleResolveConflict}
-                onInspectEvidence={(primary, title, secondary) =>
-                  setInspectedEvidence({ primary, secondary, title })
-                }
-                onSimulateHakPhoto={handleSimulateHakPhoto}
-              />
-            )}
+            {/* Filled items stay collapsed; edit mode shows the full editable checklist */}
+            {roleView !== 'support' &&
+              (editMode ? (
+                <ChecklistCard
+                  blocks={visit.blocks}
+                  items={visit.items}
+                  editMode={editMode}
+                  highlightedItemId={highlightedItemId}
+                  onUpdateItem={handleUpdateItem}
+                  onResolveConflict={handleResolveConflict}
+                  onInspectEvidence={(primary, title, secondary) =>
+                    setInspectedEvidence({ primary, secondary, title })
+                  }
+                  onSimulateHakPhoto={handleSimulateHakPhoto}
+                />
+              ) : (
+                <FilledSection
+                  visit={visit}
+                  onInspect={(primary, title, secondary) =>
+                    setInspectedEvidence({ primary, secondary, title })
+                  }
+                />
+              ))}
 
             {/* Photos & Slots (always useful for both Planner & CS!) */}
             <PhotoSlotsCard
@@ -1017,7 +1078,9 @@ export function App() {
             />
           </div>
 
-          {/* Right Sidebar */}
+          {/* Right column: audit timeline first, then customer / owner details */}
+          <div className="min-w-0 space-y-6">
+          <AuditTimeline events={visit.timeline} />
           <RightSidebar
             visit={visit}
             onChangeOwner={handleChangeOwner}
@@ -1042,6 +1105,7 @@ export function App() {
             onOpenHouseBrief={() => setHouseBriefOpen(true)}
             onNotify={notify}
           />
+          </div>
         </div>
       </main>
 

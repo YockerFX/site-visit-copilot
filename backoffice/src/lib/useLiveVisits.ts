@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { VisitRecord } from '@/types/visit'
 import {
+  ApiError,
+  fetchAuditEvents,
   fetchChecklistY,
+  fetchPhotoRequests,
   fetchVisits,
   getApiToken,
   isBackendConfigured,
@@ -10,9 +13,25 @@ import {
   setApiToken,
   AUTH_ERROR_MESSAGE,
 } from '@/lib/api'
-import { adaptChecklistY, adaptSummary, mergeLive } from '@/lib/checklistAdapter'
+import {
+  adaptAuditEvents,
+  adaptChecklistY,
+  adaptPhotoRequests,
+  adaptSummary,
+  mergeLive,
+} from '@/lib/checklistAdapter'
 
 export const POLL_INTERVAL_MS = 3000
+
+/** The side data (audit log, requests) must not take the whole page down; auth errors still surface. */
+async function optional<T>(load: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await load
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) throw err
+    return fallback
+  }
+}
 const LIST_EVERY_N_TICKS = 5
 
 interface Options {
@@ -70,9 +89,15 @@ export function useLiveVisits({ activeVisitId, setActiveVisitId, setVisits }: Op
 
     const loadActive = async () => {
       if (!activeVisitId) return
-      const y = await fetchChecklistY(activeVisitId)
+      const [y, audit, requests] = await Promise.all([
+        fetchChecklistY(activeVisitId),
+        optional(fetchAuditEvents(activeVisitId), []),
+        optional(fetchPhotoRequests(activeVisitId), []),
+      ])
       if (stopped) return
       const next = adaptChecklistY(y)
+      next.timeline = adaptAuditEvents(audit, next)
+      next.requests = adaptPhotoRequests(requests)
       setVisits((prev) =>
         prev.some((v) => v.id === next.id)
           ? prev.map((v) => (v.id === next.id ? mergeLive(v, next) : v))

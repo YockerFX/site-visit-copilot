@@ -77,9 +77,32 @@ export interface BackendFlag {
   title: string
   detail: string
   item_id?: string | null
-  status: 'open' | 'confirmed' | 'dismissed' | 'resolved'
+  status: 'open' | 'acknowledged' | 'confirmed' | 'dismissed' | 'resolved'
+  part_id?: string | null
+  rule_code?: string | null
+  d3_fact_id?: string | null
+  resolved_by?: string | null
+  resolved_at?: string | null
   resolution_note?: string | null
   provenance: BackendProvenance[]
+}
+
+export interface BackendAuditEvent {
+  seq: number
+  event_type: string
+  recorded_at: string
+  payload: Record<string, unknown>
+}
+
+export interface BackendPhotoRequest {
+  request_id: string
+  slot_id: string
+  part_id?: string | null
+  note: string
+  status: 'requested' | 'received'
+  created_at: string
+  received_at?: string | null
+  received_photo_id?: string | null
 }
 
 export interface BackendFact {
