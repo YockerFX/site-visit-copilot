@@ -20,7 +20,12 @@ _client = None
 def _get_client():
     global _client
     if _client is None:
-        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        # 503 "high demand" kommt bei den Preview-Modellen regelmäßig: Retry im SDK, Timeout gegen hängende Calls
+        retry = types.HttpRetryOptions(attempts=4, initial_delay=1, http_status_codes=[429, 500, 503])
+        _client = genai.Client(
+            api_key=os.environ["GEMINI_API_KEY"],
+            http_options=types.HttpOptions(timeout=60_000, retry_options=retry),
+        )
     return _client
 
 
