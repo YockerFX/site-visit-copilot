@@ -77,3 +77,10 @@ def test_flag_item_ids_become_reonic_ids():
     conflict = next(f for f in run.result.flags if f.kind == "conflict")
     assert conflict.item_id == hw
     assert any(f.item_id == "roof.material" for f in run.result.flags)  # unmapped stays internal
+
+
+def test_run_returns_ranked_followups_with_slot_ids():
+    run = run_visit(photos(), TRANSCRIPT, [], [prior()], call=make_call())
+    assert 1 <= len(run.followups) <= 5
+    assert [f.priority for f in run.followups] == list(range(1, len(run.followups) + 1))
+    assert all(f.slot_id and f.item_id and f.origin == "gap_engine" for f in run.followups)

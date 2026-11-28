@@ -12,10 +12,20 @@ from pydantic import BaseModel, Field
 
 from app.clients.gemini import generate_json
 from app.forms import load_reonic_map
-from app.models import Fact, Flag, Item, PhotoInfo, Progress, Result, SyncAnswer
+from app.models import (
+    Fact,
+    Flag,
+    FollowUp,
+    Item,
+    PhotoInfo,
+    Progress,
+    Result,
+    SyncAnswer,
+)
 from app.pipeline.answers import answers_to_facts
 from app.pipeline.crosscheck import crosscheck
 from app.pipeline.fill import fill
+from app.pipeline.gaps import gaps
 from app.pipeline.transcript import extract_transcript
 from app.pipeline.validate import Disagreement, validate_photo
 from app.reonic import _checklist_ids, to_reonic
@@ -34,6 +44,7 @@ class VisitRun(BaseModel):
     result: Result
     internal: dict[str, Item] = Field(default_factory=dict)
     disagreements: list[Disagreement] = Field(default_factory=list)
+    followups: list[FollowUp] = Field(default_factory=list)  # for the phone, ranked
 
 
 def _failed(step: str, exc: Exception) -> str:
@@ -77,7 +88,7 @@ def run_visit(
     for p in photos:
         try:
             v = validate_photo(p.data, p.filename, p.slot_id, drafts, call=call)
-        except Exception as exc:  # noqa: BLE001 - boundary: one bad photo must not stop the visit
+        except Exception as exc:  # boundary: one bad photo must not stop the visit
             progress.triage = _failed("triage", exc)
             continue
         infos[p.filename] = v.photo
@@ -89,11 +100,11 @@ def run_visit(
     if transcript is not None:
         try:
             spoken = extract_transcript(transcript, call=call).facts
-        except Exception as exc:  # noqa: BLE001 - boundary: model/transcript failure is recorded, run continues
+        except Exception as exc:  # boundary: model/transcript failure is recorded, run continues
             progress.facts = _failed("facts", exc)
     try:
         given = answers_to_facts(answers)
-    except Exception as exc:  # noqa: BLE001 - boundary: bad answers are recorded, run continues
+    except Exception as exc:  # boundary: bad answers are recorded, run continues
         progress.facts = _failed("facts", exc)
         given = []
 
@@ -104,22 +115,30 @@ def run_visit(
     try:
         internal, all_facts = fill(facts, infos)
         progress.fill = "done"
-    except Exception as exc:  # noqa: BLE001 - boundary: recorded, run continues with empty items
+    except Exception as exc:  # boundary: recorded, run continues with empty items
         progress.fill = _failed("fill", exc)
     if progress.fill == "done":
         try:
             flags = crosscheck(internal)
             progress.crosscheck = "done"
-        except Exception as exc:  # noqa: BLE001 - boundary: recorded, run continues without flags
+        except Exception as exc:  # boundary: recorded, run continues without flags
             progress.crosscheck = _failed("crosscheck", exc)
+
+    followups: list[FollowUp] = []
+    if progress.crosscheck == "done":
+        try:
+            # internal item ids: gaps maps them to form slots, so run it before the Reonic rewrite
+            followups = gaps(internal, flags)
+        except Exception as exc:  # boundary: no follow-ups beats no result
+            _failed("gaps", exc)
 
     items = internal
     if checklist is not None:
         try:
             items = to_reonic(internal, checklist)
             flags = _rewrite_flags(flags, _checklist_ids(checklist, set()))
-        except Exception as exc:  # noqa: BLE001 - boundary: fall back to internal keys
+        except Exception as exc:  # boundary: fall back to internal keys
             _failed("to_reonic", exc)
 
     result = Result(items=items, photos=infos, flags=flags, progress=progress, facts=all_facts)
-    return VisitRun(result=result, internal=internal, disagreements=disagreements)
+    return VisitRun(result=result, internal=internal, disagreements=disagreements, followups=followups)
