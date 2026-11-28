@@ -115,15 +115,22 @@ def test_d3_86150_augsburg_1968_swa_netze_and_ta_laerm() -> None:
     acoustic_card = next(c for c in batch.insights if c.tier == D3InsightTier.ACOUSTIC_CHECK)
     assert acoustic_card.acoustic_db_a_margin is not None
     assert acoustic_card.acoustic_db_a_margin < 3.0
+    assert acoustic_card.wa_margin_db == acoustic_card.acoustic_db_a_margin
+    assert acoustic_card.wr_margin_db is not None
+    assert acoustic_card.wr_margin_db == pytest.approx(acoustic_card.wa_margin_db - 5.0, abs=0.05)
 
-    # Verify all compiled gemini-decision-1 questions respect q_id <= 64 and choice 'other' catch-all.
+    # Verify all compiled gemini-decision-1 questions respect q_id <= 64 and v1beta choice dict criteria.
     assert len(batch.questions) >= 6
     for q in batch.questions:
         assert 1 <= len(q.q_id) <= 64
         assert q.q_type in {"noul", "choice", "score"}
+        wire = q.to_gemini_question_dict()
+        assert wire["type"] == q.q_type
         if q.q_type == "choice":
-            assert isinstance(q.criteria, list)
+            assert isinstance(q.criteria, dict)
             assert any(opt.lower() == "other" for opt in q.criteria)
+            assert isinstance(wire["criteria"], dict)
+            assert len(wire["criteria"]) >= 2
 
     # Every insight card has valid Wilson lower bound <= posterior and compiled_decision_q_ids.
     compiled_q_id_set = {q.q_id for q in batch.questions}

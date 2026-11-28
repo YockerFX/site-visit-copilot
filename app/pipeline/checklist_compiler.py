@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import os
 import re
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+from app.contracts.canonical_keys import (
+    ALL_CANONICAL_KEYS,
+    CANONICAL_KEY_DESCRIPTIONS,
+    CanonicalKey,
+    is_canonical_key,
+)
 from app.contracts.reonic_schema import (
     CheckboxItem,
     Checklist,
@@ -20,6 +29,11 @@ from app.contracts.reonic_schema import (
     RadioItem,
     SignatureItem,
 )
+
+log = logging.getLogger("checklist_compiler")
+
+_Q_ID_DECISION_RE = re.compile(r"[^A-Za-z0-9_-]+")
+_CUSTOM_OTHER_CHOICE = "custom_other"
 
 DISPLAY_ONLY_TYPES: frozenset[ChecklistItemType] = frozenset(
     {
@@ -314,34 +328,258 @@ def _extract_parts(item: ChecklistItem) -> tuple[CompiledPartMeta, ...]:
     return ()
 
 
+def _normalize_de_en(text: str) -> str:
+    """Lowercase and fold German umlauts/eszett for resilient bilingual keyword matching."""
+    folded = text.lower()
+    for src, dst in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        folded = folded.replace(src, dst)
+    return folded
+
+
+def _match_bilingual_canonical_key(
+    block_name: str,
+    segment_name: str,
+    item_type: ChecklistItemType,
+    title: str,
+    description: str = "",
+) -> CanonicalKey | None:
+    """Deterministically map unseen German or English fillable items to verified CanonicalKeys."""
+    if item_type not in FILLABLE_TYPES:
+        return None
+
+    t = _normalize_de_en(title)
+    d = _normalize_de_en(description)
+    td = f"{t} {d}".strip()
+    b = _normalize_de_en(block_name)
+    s = _normalize_de_en(segment_name)
+    bs = f"{b} {s}"
+    is_hp_ctx = any(
+        tok in bs or tok in t
+        for tok in ("waermepumpe", "heat pump", "heizung", "warmwasser", "hp:", "wp")
+    )
+
+    # Distinctness Guard 1: Meter cabinet number vs merged meter numbers vs electricity meter number.
+    if (
+        ("zaehlerschrank" in t or "meter cabinet" in t)
+        and any(tok in t for tok in ("nummer", "anzahl", "nr", "number"))
+        and item_type == "Freetext"
+    ):
+        return CanonicalKey.ELECTRICAL_METER_CABINET_NUMBER
+    if (
+        any(tok in t for tok in ("zusammengelegt", "zusammenzulegend", "merged meter"))
+        and item_type == "Freetext"
+    ):
+        return CanonicalKey.PV_GRID_MERGED_METER_NUMBERS
+    if any(tok in t for tok in ("zaehlernummer", "meter number")) and item_type == "Freetext":
+        return CanonicalKey.GRID_METER_NUMBER
+
+    # Distinctness Guard 2: Apply for meter vs Merge meters vs Meter change needed.
+    if any(
+        tok in t
+        for tok in (
+            "zaehler beantragen",
+            "neuen zaehler",
+            "waermepumpenzaehler",
+            "apply for a meter",
+            "apply for meter",
+        )
+    ):
+        return CanonicalKey.HP_GRID_APPLY_FOR_METER
+    if any(
+        tok in t
+        for tok in (
+            "zaehler zusammenlegen",
+            "zusammengelegt",
+            "zusammenlegung",
+            "meters need merging",
+            "merge meter",
+        )
+    ):
+        return CanonicalKey.PV_GRID_METERS_NEED_MERGING
+    if any(
+        tok in t
+        for tok in ("zaehlerwechsel", "zaehlertausch", "zaehler tauschen", "meter change")
+    ):
+        return CanonicalKey.PV_GRID_METER_CHANGE_NEEDED
+
+    # Electrical & meter cabinet / HAK.
+    if "zaehlerschrank" in t or "meter cabinet" in t:
+        if item_type == "Image":
+            return CanonicalKey.ELECTRICAL_METER_CABINET_OPEN_PHOTO
+        if any(
+            tok in td
+            for tok in ("tausch", "erneuer", "ersetz", "austausch", "replacement", "umbau")
+        ):
+            return CanonicalKey.ELECTRICAL_METER_CABINET_REPLACEMENT
+    if (
+        item_type == "Image"
+        and any(
+            tok in td
+            for tok in ("hausanschlusskasten", "hausanschluss", "service connection box")
+        )
+    ) or (item_type == "Image" and re.search(r"\bhak\b", td)):
+        return CanonicalKey.PV_GRID_SERVICE_CONNECTION_BOX_PHOTO
+
+    # Grid / Netzbetreiber registration.
+    if item_type == "Image" and any(tok in td for tok in ("1.8.0", "1_8_0")):
+        return CanonicalKey.GRID_METER_180_PHOTO
+    if item_type == "Image" and any(tok in td for tok in ("2.8.0", "2_8_0")):
+        return CanonicalKey.PV_GRID_METER_280_PHOTO
+    if any(tok in td for tok in ("14a", "enwg")):
+        return CanonicalKey.GRID_ENWG_14A_MODULE
+    if any(tok in td for tok in ("steuerbox", "eebus", "rundsteuer", "control box")):
+        return CanonicalKey.GRID_CONTROL_BOX_CONNECTION
+    if item_type == "Image" and any(tok in td for tok in ("vollmacht", "power of attorney")):
+        return CanonicalKey.GRID_POWER_OF_ATTORNEY_PHOTO
+    if any(tok in t for tok in ("geburtsdatum", "date of birth")):
+        return CanonicalKey.GRID_CUSTOMER_DOB
+    if any(tok in t for tok in ("zaehlerstandort", "standort zaehler", "meter location")):
+        return CanonicalKey.GRID_METER_LOCATION
+    if item_type == "Checkbox" and any(
+        tok in td for tok in ("fotoqualitaet", "bildqualitaet", "photo quality")
+    ):
+        return CanonicalKey.GRID_PHOTO_QUALITY_CHECK
+    if any(tok in t for tok in ("bestandsanlage", "bestehende pv", "existing pv")):
+        if item_type == "Freetext":
+            return CanonicalKey.PV_GRID_EXISTING_PV_DETAILS
+        if item_type in ("Radio", "Checkbox"):
+            return CanonicalKey.PV_GRID_EXISTING_PV_SYSTEM
+
+    # Building metadata.
+    if any(tok in td for tok in ("denkmalschutz", "denkmalgeschuetzt", "listed", "heritage")):
+        return CanonicalKey.BUILDING_IS_LISTED_HERITAGE
+    if any(tok in t for tok in ("eigentumsverhaeltnis", "eigentuemer", "ownership")):
+        return CanonicalKey.BUILDING_OWNERSHIP_STATUS
+    if any(tok in t for tok in ("gebaeudetyp", "objekttyp", "haustyp", "property type")):
+        return CanonicalKey.BUILDING_PROPERTY_TYPE
+
+    # PV, Dachplanung, roof & scaffolding.
+    if any(tok in t for tok in ("geruest", "scaffolding")):
+        if item_type == "Image":
+            return CanonicalKey.PV_SCAFFOLDING_AREA_PHOTO
+        if item_type in ("Radio", "Checkbox"):
+            return CanonicalKey.PV_SCAFFOLDING_POSSIBLE
+    if any(tok in t for tok in ("dachneigung", "roof pitch")):
+        return CanonicalKey.PV_ROOF_PITCH
+    if any(tok in t for tok in ("dachziegel", "ziegeltyp", "dacheindeckung", "roof tile")):
+        if item_type == "Image":
+            return CanonicalKey.PV_ROOF_TILE_PHOTO
+        return CanonicalKey.PV_ROOF_TILE_TYPE
+    if item_type == "Image" and any(
+        tok in td for tok in ("dachflaeche", "dachplanung", "roof surface", "roof photo")
+    ):
+        return CanonicalKey.PV_ROOF_SURFACES_PHOTOS
+    if any(tok in t for tok in ("anlagengroesse", "kwp", "desired system size", "system size")):
+        return CanonicalKey.PV_DESIRED_SIZE_KWP
+    if any(tok in td for tok in ("energiemanagement", "hems", "smart energy")):
+        return CanonicalKey.PV_SMART_ENERGY_MANAGEMENT
+    if any(
+        tok in t
+        for tok in (
+            "umsetzungszeitraum",
+            "zeitplan",
+            "wann soll",
+            "when should the project",
+            "timeline",
+        )
+    ):
+        return CanonicalKey.PV_TARGET_TIMELINE
+    if any(tok in t for tok in ("vergleichsangebot", "konkurrenzangebot", "competing offer")):
+        return CanonicalKey.PV_COMPETING_OFFER_RECEIVED
+    if any(tok in t for tok in ("kundenwuensche", "other customer wishes")):
+        return CanonicalKey.PV_OTHER_CUSTOMER_WISHES
+
+    # Heat pump / Waermepumpe.
+    if any(tok in t for tok in ("solarthermie", "solar thermal")):
+        if item_type == "Image":
+            return CanonicalKey.HP_SOLAR_THERMAL_PHOTO
+        if item_type in ("Radio", "Checkbox"):
+            return CanonicalKey.HP_HAS_SOLAR_THERMAL
+    if any(tok in t for tok in ("warmwasser", "trinkwarmwasser", "hot water")):
+        if item_type == "Freetext":
+            return CanonicalKey.HP_HOT_WATER_MORE_INFO
+        if item_type in ("Checkbox", "Radio"):
+            return CanonicalKey.HP_HOT_WATER_SUPPLY
+    if item_type == "Image" and any(
+        tok in td
+        for tok in ("bestandsheizung", "aktuelle heizung", "typenschild", "current heating")
+    ):
+        return CanonicalKey.HP_CURRENT_HEATING_PHOTOS
+    if any(
+        tok in td for tok in ("engstelle", "durchgang", "kellertreppe", "narrowest passage")
+    ):
+        return CanonicalKey.HP_NARROWEST_PASSAGE_DIMENSIONS
+    if item_type == "Image" and any(tok in t for tok in ("wanddurchbruch", "wall penetration")):
+        if any(tok in t for tok in ("aussen", "outside", "outdoor")):
+            return CanonicalKey.HP_WALL_PENETRATION_OUTSIDE_PHOTO
+        if any(tok in t for tok in ("innen", "inside", "indoor")):
+            return CanonicalKey.HP_WALL_PENETRATION_INSIDE_PHOTO
+    if item_type == "Image" and (
+        is_hp_ctx or any(tok in t for tok in ("inneneinheit", "ausseneinheit", "indoor unit", "outdoor unit"))
+    ):
+        if any(tok in t for tok in ("ausseneinheit", "outdoor unit", "aufstellort aussen", "aussen")):
+            return CanonicalKey.HP_OUTDOOR_UNIT_LOCATION_PHOTO
+        if any(tok in t for tok in ("inneneinheit", "indoor unit", "aufstellort innen", "innen")):
+            return CanonicalKey.HP_INDOOR_UNIT_LOCATION_PHOTO
+    if any(
+        tok in td
+        for tok in (
+            "nachbarabstand",
+            "abstand zum nachbar",
+            "nachbargebaeude",
+            "neighbour distance",
+            "neighbor distance",
+        )
+    ):
+        return CanonicalKey.HP_NEIGHBOUR_DISTANCE_BUCKET
+    if item_type == "Freetext" and any(tok in t for tok in ("heizungsraum", "boiler room")):
+        return CanonicalKey.HP_BOILER_ROOM_NOTES
+    if item_type == "Freetext" and any(tok in t for tok in ("aussenbereich", "outdoor area")):
+        return CanonicalKey.HP_OUTDOOR_AREA_NOTES
+
+    return None
+
+
 def _heuristic_domain_prefix(
     block_name: str,
     segment_name: str,
     item_type: ChecklistItemType,
     title: str,
 ) -> str:
-    """Infer a deterministic canonical namespace prefix for unseen Reonic templates."""
+    """Infer a deterministic bilingual canonical namespace prefix for unseen Reonic templates."""
     if item_type == "Signature":
         return "sig"
     if item_type in DISPLAY_ONLY_TYPES:
         return "display"
-    lower_title = title.lower()
-    lower_block = block_name.lower()
-    lower_seg = segment_name.lower()
+    lower_title = _normalize_de_en(title)
+    lower_block = _normalize_de_en(block_name)
+    lower_seg = _normalize_de_en(segment_name)
 
-    if "grid" in lower_block or "netz" in lower_block or "registration" in lower_block:
-        if "apply for a meter" in lower_title:
+    if any(tok in lower_block for tok in ("grid", "netz", "netzbetreiber", "registration", "anmeldung")):
+        if any(tok in lower_title for tok in ("apply for a meter", "zaehler beantragen")):
             return "hp_grid"
-        if "meter cabinet" in lower_title:
+        if any(tok in lower_title for tok in ("meter cabinet", "zaehlerschrank")):
             return "electrical"
         return "grid"
-    if "meter cabinet" in lower_title or "zählerschrank" in lower_title or "hak" in lower_title:
+    if any(
+        tok in lower_title
+        for tok in ("meter cabinet", "zaehlerschrank", "hausanschluss", "hak")
+    ):
         return "electrical"
-    if "listed" in lower_title or "heritage" in lower_title or "ownership" in lower_title:
+    if any(
+        tok in lower_title
+        for tok in ("listed", "heritage", "denkmalschutz", "ownership", "eigentum", "gebaeude")
+    ):
         return "building"
-    if "heat pump" in lower_block or lower_seg.startswith("hp"):
+    if any(
+        tok in lower_block or tok in lower_seg
+        for tok in ("heat pump", "waermepumpe", "heizung", "warmwasser")
+    ) or lower_seg.startswith(("hp", "wp")):
         return "hp"
-    if "pv" in lower_block or lower_seg.startswith("pv") or "roof" in lower_title:
+    if any(
+        tok in lower_block or tok in lower_seg or tok in lower_title
+        for tok in ("pv", "photovoltaik", "dachplanung", "dach", "roof", "geruest", "bestandsanlage")
+    ):
         return "pv"
     return _slugify(block_name, max_len=20)
 
@@ -365,6 +603,7 @@ class ChecklistCompiler:
             else ()
         )
         self._cache: dict[str, CompiledChecklist] = {}
+        self._mapper_cache: dict[tuple[str, bool], CompiledChecklist] = {}
         self._last_compiled: CompiledChecklist | None = None
 
     def _load_static_mapping(self) -> dict[str, Any] | None:
@@ -442,6 +681,280 @@ class ChecklistCompiler:
         self._cache[template_sha256] = compiled
         self._last_compiled = compiled
         return compiled
+
+    def _should_use_decision_model(
+        self,
+        use_decision_model: bool | Literal["auto"],
+        decision_fn: Callable[[str, Mapping[str, Mapping[str, Any]]], dict[str, Any]] | None,
+    ) -> bool:
+        if use_decision_model is True:
+            return True
+        if use_decision_model is False:
+            return False
+        if decision_fn is not None:
+            return True
+        env_mock = os.environ.get("MOCK_GEMINI")
+        if env_mock is not None:
+            is_mock = env_mock == "1"
+        else:
+            from app.config import MOCK_GEMINI
+
+            is_mock = MOCK_GEMINI
+        return (not is_mock) and bool(os.environ.get("GEMINI_API_KEY", "").strip())
+
+    def compile_with_decision_mapper(
+        self,
+        checklist: Checklist | dict[str, Any],
+        *,
+        raw_bytes: bytes | None = None,
+        checklist_id: str | None = None,
+        use_decision_model: bool | Literal["auto"] = False,
+        decision_fn: Callable[[str, Mapping[str, Mapping[str, Any]]], dict[str, Any]] | None = None,
+        min_confidence: float = 0.65,
+    ) -> CompiledChecklist:
+        """Compile any Reonic checklist with optional 1-batch gemini-decision-1 semantic mapping.
+
+        - Default ``use_decision_model=False`` stays 100% offline (<1 ms) with bilingual heuristics.
+        - ``use_decision_model="auto"`` activates gemini-decision-1 only when live Gemini is enabled
+          (or a ``decision_fn`` is injected).
+        - Cached by ``(template_sha256, resolved_use_decision_model)`` so a heuristic compile
+          never shadows an explicit decision-model compile.
+        """
+        model = (
+            checklist
+            if isinstance(checklist, Checklist)
+            else Checklist.model_validate(checklist)
+        )
+        template_sha256 = compute_checklist_hash(model, raw_bytes=raw_bytes)
+        resolved_use_dm = self._should_use_decision_model(use_decision_model, decision_fn)
+        cache_key = (template_sha256, resolved_use_dm)
+        if cache_key in self._mapper_cache:
+            cached = self._mapper_cache[cache_key]
+            self._last_compiled = cached
+            return cached
+
+        if self._matches_static_mapping(model, template_sha256):
+            compiled = self._compile_from_static_mapping(
+                model,
+                template_sha256=template_sha256,
+                checklist_id=checklist_id,
+            )
+            self._cache[template_sha256] = compiled
+            self._mapper_cache[cache_key] = compiled
+            self._last_compiled = compiled
+            return compiled
+
+        base = self._compile_with_heuristics(
+            model,
+            template_sha256=template_sha256,
+            checklist_id=checklist_id or model.name or f"custom_{template_sha256[:12]}",
+        )
+        if not resolved_use_dm:
+            self._cache[template_sha256] = base
+            self._mapper_cache[cache_key] = base
+            self._last_compiled = base
+            return base
+
+        # Only query gemini-decision-1 for fillable items that heuristics could not map to a CanonicalKey.
+        ambiguous_items: list[CompiledItemMeta] = [
+            meta
+            for meta in base.items_by_id.values()
+            if meta.is_fillable and not is_canonical_key(meta.canonical_key)
+        ]
+        if not ambiguous_items:
+            self._mapper_cache[cache_key] = base
+            self._last_compiled = base
+            return base
+
+        overrides = self._run_batched_decision_mapper(
+            model=model,
+            ambiguous_items=ambiguous_items,
+            decision_fn=decision_fn,
+            min_confidence=min_confidence,
+        )
+        compiled = (
+            self._rebuild_with_key_overrides(base, overrides)
+            if overrides
+            else base
+        )
+        self._mapper_cache[cache_key] = compiled
+        self._last_compiled = compiled
+        return compiled
+
+    def _run_batched_decision_mapper(
+        self,
+        *,
+        model: Checklist,
+        ambiguous_items: list[CompiledItemMeta],
+        decision_fn: Callable[[str, Mapping[str, Mapping[str, Any]]], dict[str, Any]] | None,
+        min_confidence: float,
+    ) -> dict[str, str]:
+        """Execute ONE batched gemini-decision-1 choice call over CanonicalKey + custom_other."""
+        raw_criteria: dict[str, str] = {
+            key.value: CANONICAL_KEY_DESCRIPTIONS[key] for key in CanonicalKey
+        }
+        raw_criteria[_CUSTOM_OTHER_CHOICE] = (
+            "No standard canonical key matches this item; keep custom template-specific key."
+        )
+        sorted_criteria = {
+            k: raw_criteria[k]
+            for k in sorted(raw_criteria.keys(), key=lambda key: key.encode("utf-8"))
+        }
+
+        context_lines = [
+            f"Reonic Checklist Template: {model.name or 'Unnamed'} (type={model.type})",
+            "Unmapped fillable items to classify into a single canonical key:",
+        ]
+        questions: dict[str, dict[str, Any]] = {}
+        q_id_to_item_id: dict[str, str] = {}
+
+        for idx, meta in enumerate(ambiguous_items):
+            part_labels = ", ".join(p.label for p in meta.parts[:6] if p.label)
+            context_lines.append(
+                f"[{idx}] block={meta.block_name!r} | segment={meta.segment_name!r} | "
+                f"type={meta.item_type} | title={meta.title!r}"
+                + (f" | description={meta.description!r}" if meta.description else "")
+                + (f" | options=[{part_labels}]" if part_labels else "")
+            )
+            q_id = _Q_ID_DECISION_RE.sub("_", f"map_item_{idx}").strip("_")[:64]
+            q_id_to_item_id[q_id] = meta.item_id
+            questions[q_id] = {
+                "type": "choice",
+                "instructions": (
+                    f"Select the best verified canonical fact key for checklist item [{idx}] "
+                    f"(title={meta.title!r}, type={meta.item_type}, block={meta.block_name!r}). "
+                    f"Choose '{_CUSTOM_OTHER_CHOICE}' if none matches closely."
+                ),
+                "criteria": sorted_criteria,
+            }
+
+        input_text = "\n".join(context_lines)
+        fallback_errors: tuple[type[BaseException], ...] = (
+            RuntimeError,
+            ValueError,
+            OSError,
+            KeyError,
+            TypeError,
+            TimeoutError,
+        )
+        try:
+            from google.genai.errors import APIError
+
+            fallback_errors = (*fallback_errors, APIError)
+        except ImportError:
+            pass
+        try:
+            if decision_fn is not None:
+                resp = decision_fn(input_text, questions)
+            else:
+                from app.clients.gemini import decide
+
+                resp = decide(input_text, questions)
+        except fallback_errors as exc:
+            log.warning("checklist_compiler.decision_mapper fallback_to_heuristics error=%s", exc)
+            return {}
+
+        answers = resp.get("answers") if isinstance(resp, Mapping) else None
+        if not isinstance(answers, Mapping):
+            return {}
+
+        overrides: dict[str, str] = {}
+        for q_id, item_id in q_id_to_item_id.items():
+            ans = answers.get(q_id)
+            if not isinstance(ans, Mapping):
+                continue
+            choice = str(ans.get("choice") or "").strip()
+            confidence = float(ans.get("confidence") or 0.0)
+            if choice in ALL_CANONICAL_KEYS and confidence >= min_confidence:
+                overrides[item_id] = choice
+        return overrides
+
+    def _rebuild_with_key_overrides(
+        self,
+        base: CompiledChecklist,
+        overrides: dict[str, str],
+    ) -> CompiledChecklist:
+        """Rebuild CompiledChecklist indices cleanly after applying decision-mapper overrides."""
+        items_by_id: dict[str, CompiledItemMeta] = {}
+        image_slots: list[CompiledImageSlot] = []
+        canonical_to_items: dict[str, list[str]] = {}
+        canonical_to_targets: dict[str, list[tuple[str, str | None]]] = {}
+        slot_key_to_targets: dict[str, list[tuple[str, str]]] = {}
+
+        # Count occurrences of each final canonical key to flag duplicate targets cleanly.
+        key_counts: dict[str, int] = {}
+        for item_id, meta in base.items_by_id.items():
+            final_key = overrides.get(item_id, meta.canonical_key)
+            key_counts[final_key] = key_counts.get(final_key, 0) + 1
+
+        for item_id, meta in base.items_by_id.items():
+            final_key = overrides.get(item_id, meta.canonical_key)
+            updated_meta = CompiledItemMeta(
+                item_id=meta.item_id,
+                canonical_key=final_key,
+                block_index=meta.block_index,
+                block_name=meta.block_name,
+                segment_index=meta.segment_index,
+                segment_name=meta.segment_name,
+                item_index=meta.item_index,
+                item_type=meta.item_type,
+                title=meta.title,
+                description=meta.description,
+                required=meta.required,
+                is_fillable=meta.is_fillable,
+                is_signature=meta.is_signature,
+                is_display_only=meta.is_display_only,
+                is_duplicate_target=key_counts[final_key] > 1,
+                parts=meta.parts,
+            )
+            items_by_id[item_id] = updated_meta
+            canonical_to_items.setdefault(final_key, []).append(item_id)
+
+            if meta.item_type == "Image":
+                for part in meta.parts:
+                    slot_key = f"slot.{_slugify(part.label or meta.title)}"
+                    image_slots.append(
+                        CompiledImageSlot(
+                            slot_key=slot_key,
+                            canonical_key=final_key,
+                            item_id=item_id,
+                            part_id=part.part_id,
+                            block_index=meta.block_index,
+                            segment_index=meta.segment_index,
+                            item_title=meta.title,
+                            part_title=part.label,
+                            required=part.required,
+                            max_attachments=part.max_attachments or 10,
+                            allowed_attachment_type=part.allowed_attachment_type or "Image",
+                        )
+                    )
+                    canonical_to_targets.setdefault(final_key, []).append((item_id, part.part_id))
+                    slot_key_to_targets.setdefault(slot_key, []).append((item_id, part.part_id))
+            else:
+                canonical_to_targets.setdefault(final_key, []).append((item_id, None))
+
+        duplicate_groups = {
+            key: list(ids)
+            for key, ids in canonical_to_items.items()
+            if len(ids) > 1
+        }
+        for dup_ids in duplicate_groups.values():
+            for dup_id in dup_ids:
+                existing_meta = items_by_id[dup_id]
+                if not existing_meta.is_duplicate_target:
+                    items_by_id[dup_id] = replace(existing_meta, is_duplicate_target=True)
+        return CompiledChecklist(
+            checklist=base.checklist,
+            checklist_id=base.checklist_id,
+            template_sha256=base.template_sha256,
+            used_static_mapping=base.used_static_mapping,
+            items_by_id=items_by_id,
+            image_slots=image_slots,
+            canonical_to_items=canonical_to_items,
+            canonical_to_targets=canonical_to_targets,
+            slot_key_to_targets=slot_key_to_targets,
+            duplicate_groups=duplicate_groups,
+        )
 
     def _compile_from_static_mapping(
         self,
@@ -530,6 +1043,11 @@ class ChecklistCompiler:
             for key, ids in canonical_to_items.items()
             if len(ids) > 1
         }
+        for dup_ids in duplicate_groups.values():
+            for dup_id in dup_ids:
+                existing_meta = items_by_id[dup_id]
+                if not existing_meta.is_duplicate_target:
+                    items_by_id[dup_id] = replace(existing_meta, is_duplicate_target=True)
         return CompiledChecklist(
             checklist=checklist,
             checklist_id=checklist_id
@@ -568,21 +1086,38 @@ class ChecklistCompiler:
                         title_blocks.setdefault(norm, set()).add(b_idx)
 
         seen_non_dup_keys: dict[str, int] = {}
+        seen_canonical_in_block: dict[tuple[int, str], int] = {}
 
         for b_idx, block in enumerate(checklist.blocks):
             for s_idx, segment in enumerate(block.segments):
                 for i_idx, item in enumerate(segment.items):
                     slug = _slugify(item.title)
+                    desc = _item_description(item)
+                    matched_canonical = _match_bilingual_canonical_key(
+                        block.name,
+                        segment.name,
+                        item.type,
+                        item.title,
+                        desc,
+                    )
                     is_cross_block_dup = (
                         item.type in FILLABLE_TYPES
                         and len(title_blocks.get((item.type, slug), set())) > 1
                     )
-                    prefix = _heuristic_domain_prefix(
-                        block.name, segment.name, item.type, item.title
-                    )
-                    if is_cross_block_dup:
+                    if matched_canonical is not None:
+                        block_key = (b_idx, matched_canonical.value)
+                        in_block_count = seen_canonical_in_block.get(block_key, 0)
+                        seen_canonical_in_block[block_key] = in_block_count + 1
+                        if in_block_count == 0:
+                            canonical_key = matched_canonical.value
+                        else:
+                            canonical_key = f"{matched_canonical.value}_{in_block_count + 1}"
+                    elif is_cross_block_dup:
                         canonical_key = f"shared.{slug}"
                     else:
+                        prefix = _heuristic_domain_prefix(
+                            block.name, segment.name, item.type, item.title
+                        )
                         base_key = f"{prefix}.{slug}"
                         count = seen_non_dup_keys.get(base_key, 0)
                         seen_non_dup_keys[base_key] = count + 1
@@ -599,7 +1134,7 @@ class ChecklistCompiler:
                         item_index=i_idx,
                         item_type=item.type,
                         title=item.title,
-                        description=_item_description(item),
+                        description=desc,
                         required=_item_required(item),
                         is_fillable=item.type in FILLABLE_TYPES,
                         is_signature=item.type == "Signature",
@@ -644,6 +1179,11 @@ class ChecklistCompiler:
             for key, ids in canonical_to_items.items()
             if len(ids) > 1
         }
+        for dup_ids in duplicate_groups.values():
+            for dup_id in dup_ids:
+                existing_meta = items_by_id[dup_id]
+                if not existing_meta.is_duplicate_target:
+                    items_by_id[dup_id] = replace(existing_meta, is_duplicate_target=True)
         return CompiledChecklist(
             checklist=checklist,
             checklist_id=checklist_id,

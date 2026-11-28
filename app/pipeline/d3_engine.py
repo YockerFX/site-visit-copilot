@@ -6,8 +6,13 @@ import json
 import math
 import re
 import time
+import unicodedata
 from typing import Any, Protocol
 
+from app.contracts.canonical_keys import (
+    normalize_canonical_key,
+    resolve_canonical_keys,
+)
 from app.contracts.common import (
     D3InsightTier,
     EraBucket,
@@ -23,12 +28,14 @@ from app.contracts.ui_views import (
 )
 from app.pipeline.checklist_compiler import ChecklistCompiler, CompiledChecklist
 
-_Q_ID_SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_.-]+")
+# Strict v1beta decisions.create question key regex: 1..64 ASCII [A-Za-z0-9_-] (no dots).
+_Q_ID_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_-]+")
 
 # Conservative winter full-load A-7/W35 outdoor-unit sound power (dB(A)) used when
 # no specific quiet archetype has been selected yet during pre-visit TA Laerm screening.
 DEFAULT_UNMITIGATED_LWA_NIGHT_DB = 59.0
 DEFAULT_WA_NIGHT_LIMIT_DB = 40.0
+DEFAULT_WR_NIGHT_LIMIT_DB = 35.0
 TA_LAERM_WARNING_MARGIN_DB = 3.0
 
 # Short-code aliases accepted by confirm_flag_and_update_flywheel() in addition to exact rule codes.
@@ -58,35 +65,7 @@ _SEVERITY_WEIGHT: dict[str, float] = {
     "low": 1.0,
 }
 
-# Bridge between statutory rule target_canonical_keys in ClickHouse and
-# verified canonical keys in app/mappings/reonic_h360_offer_en.json.
-_CANONICAL_KEY_BRIDGE: dict[str, tuple[str, ...]] = {
-    "roof.asbestos_suspect": ("pv.roof_surfaces_photos", "pv.roof_tile_photo"),
-    "roof.covering_material": ("pv.roof_surfaces_photos",),
-    "roof.tile_type": ("pv.roof_tile_type", "pv.roof_tile_photo"),
-    "meter_cabinet.replacement_needed": ("electrical.meter_cabinet_replacement",),
-    "meter_cabinet.board_type": ("electrical.meter_cabinet_open_photo",),
-    "meter_cabinet.sls_present": ("electrical.meter_cabinet_open_photo",),
-    "meter_cabinet.photo_open_verified": ("electrical.meter_cabinet_open_photo",),
-    "meter_cabinet.apz_status": ("electrical.meter_cabinet_open_photo",),
-    "meter_cabinet.free_slots": ("electrical.meter_cabinet_open_photo",),
-    "electrical.earthing_upgrade_needed": ("electrical.meter_cabinet_open_photo",),
-    "electrical.hak_fuse_amps": ("pv_grid.service_connection_box_photo",),
-    "electrical.hak_photo_legible": ("pv_grid.service_connection_box_photo",),
-    "grid.meter_change_needed": ("pv_grid.meter_change_needed",),
-    "grid.meter_type": ("grid.meter_180_photo",),
-    "grid.enwg14a_module": ("grid.enwg_14a_module",),
-    "hp.distance_to_neighbour": ("hp.neighbour_distance_bucket",),
-    "hp.outdoor_acoustic_risk": ("hp.outdoor_unit_location_photo",),
-    "hp.outdoor_location_notes": ("hp.outdoor_area_notes",),
-    "hp.outdoor_reflection_geometry": ("hp.outdoor_unit_location_photo",),
-    "hp.r290_safety_zone_violation": ("hp.outdoor_unit_location_photo",),
-    "hp.hot_water_supply_types": ("hp.hot_water_supply",),
-    "hp.current_heating_fuel": ("hp.current_heating_photos",),
-    "hp.current_heating_year": ("hp.current_heating_photos",),
-    "building.scaffolding_feasible": ("pv.scaffolding_possible",),
-    "building.scaffolding_notes": ("pv.scaffolding_area_photo",),
-}
+_OTHER_OPTION_DESC = "None of the above or cannot be determined from the evidence."
 
 
 class D3StoreLike(Protocol):
@@ -153,7 +132,7 @@ def compute_ta_laerm_margin(
     placement: str = "free",
     area_limit_night_db: float = DEFAULT_WA_NIGHT_LIMIT_DB,
 ) -> dict[str, Any]:
-    """Compute TA Laerm night immission margin via hemispherical propagation.
+    """Compute dual-zone TA Laerm night immission margins (WA 40 dB & WR 35 dB).
 
     L_r = L_WA - 10 * log10(4 * pi * r^2) + K_0
     where K_0 = 3.0 dB (free-standing hemisphere on reflective ground),
@@ -171,6 +150,8 @@ def compute_ta_laerm_margin(
     divergence_db = 10.0 * math.log10(4.0 * math.pi * distance_m * distance_m)
     immission_db = lwa_night_db - divergence_db + k0_db
     margin_db = area_limit_night_db - immission_db
+    wa_margin_db = DEFAULT_WA_NIGHT_LIMIT_DB - immission_db
+    wr_margin_db = DEFAULT_WR_NIGHT_LIMIT_DB - immission_db
     return {
         "distance_m": round(distance_m, 2),
         "lwa_night_db": round(lwa_night_db, 2),
@@ -182,6 +163,14 @@ def compute_ta_laerm_margin(
         "margin_db": round(margin_db, 2),
         "compliant": margin_db >= 0.0,
         "warning": margin_db < TA_LAERM_WARNING_MARGIN_DB,
+        "wa_limit_night_db": round(DEFAULT_WA_NIGHT_LIMIT_DB, 2),
+        "wr_limit_night_db": round(DEFAULT_WR_NIGHT_LIMIT_DB, 2),
+        "wa_margin_db": round(wa_margin_db, 2),
+        "wr_margin_db": round(wr_margin_db, 2),
+        "wa_compliant": wa_margin_db >= 0.0,
+        "wr_compliant": wr_margin_db >= 0.0,
+        "wa_warning": wa_margin_db < TA_LAERM_WARNING_MARGIN_DB,
+        "wr_warning": wr_margin_db < TA_LAERM_WARNING_MARGIN_DB,
     }
 
 
@@ -203,22 +192,46 @@ def wilson_ci_lower(
 
 
 def _sanitize_q_id(raw_id: str) -> str:
-    """Enforce gemini-decision-1 q_id constraint: non-empty ASCII, <= 64 characters."""
+    """Enforce gemini-decision-1 q_id constraint: 1..64 ASCII matching ^[A-Za-z0-9_-]+$."""
     cleaned = _Q_ID_SANITIZE_RE.sub("_", raw_id.strip()).strip("_")
     if not cleaned:
         cleaned = "d3_check"
     return cleaned[:64]
 
 
+def _sanitize_choice_key(raw_key: str) -> str:
+    """Sanitize a choice option key for v1beta decisions.create (1..128 chars, <=512 bytes)."""
+    chars: list[str] = []
+    for ch in raw_key:
+        if unicodedata.category(ch) in ("Cc", "Cf"):
+            continue
+        chars.append(" " if ch.isspace() else ch)
+    cleaned = " ".join("".join(chars).split()).strip()
+    if len(cleaned) > 128:
+        cleaned = cleaned[:128].strip()
+    while len(cleaned.encode("utf-8")) > 512:
+        cleaned = cleaned[:-1].strip()
+    return cleaned
+
+
+def _default_choice_description(option_key: str) -> str:
+    """Build a concise human-readable description from a snake_case choice option key."""
+    if option_key.lower() == "other":
+        return _OTHER_OPTION_DESC
+    readable = option_key.replace("_", " ").strip()
+    return readable[:1].upper() + readable[1:] if readable else option_key
+
+
 def _parse_decision_criteria(
     q_type: str,
     raw_criteria_json: str | list[str] | dict[str, Any] | None,
     fallback_instruction: str,
-) -> str | list[str]:
-    """Normalize ClickHouse rule criteria into CompiledDecisionQuestion.criteria.
+) -> str | list[str] | dict[str, str]:
+    """Normalize ClickHouse rule criteria into v1beta-ready CompiledDecisionQuestion.criteria.
 
-    For choice questions, ensures a non-empty list of clean labels with an
-    alphabetical-safe ``other`` catch-all option.
+    - ``choice`` -> ``dict[str, str]`` sorted in UTF-8 byte order with ``"other"`` catch-all.
+    - ``noul`` -> ``dict[str, str]`` (``{"true_description": ...}`` + optional ``false_description``).
+    - ``score`` -> ``list[str]`` of >= 2 non-empty rubric levels.
     """
     parsed: Any = raw_criteria_json
     if isinstance(raw_criteria_json, str) and raw_criteria_json.strip():
@@ -228,56 +241,111 @@ def _parse_decision_criteria(
             parsed = raw_criteria_json.strip()
 
     if q_type == "choice":
-        options: list[str] = []
+        option_map: dict[str, str] = {}
         if isinstance(parsed, dict):
             raw_choices = parsed.get("choices")
             if isinstance(raw_choices, list):
-                options = [str(opt).strip() for opt in raw_choices if str(opt).strip()]
+                for raw_opt in raw_choices:
+                    text = str(raw_opt).strip()
+                    if not text:
+                        continue
+                    if ":" in text:
+                        raw_k, raw_d = text.split(":", 1)
+                        opt_k = _sanitize_choice_key(raw_k)
+                        opt_d = raw_d.strip() or _default_choice_description(opt_k)
+                    else:
+                        opt_k = _sanitize_choice_key(text)
+                        opt_d = _default_choice_description(opt_k)
+                    if opt_k:
+                        option_map[opt_k] = opt_d
+            elif isinstance(raw_choices, dict):
+                for raw_k, raw_d in raw_choices.items():
+                    opt_k = _sanitize_choice_key(str(raw_k))
+                    if opt_k:
+                        desc = str(raw_d).strip() if raw_d is not None else ""
+                        option_map[opt_k] = desc or _default_choice_description(opt_k)
             else:
-                for key, desc in parsed.items():
-                    label = str(key).strip()
-                    if label:
-                        options.append(f"{label}: {desc}" if desc else label)
+                for raw_k, raw_d in parsed.items():
+                    opt_k = _sanitize_choice_key(str(raw_k))
+                    if opt_k:
+                        desc = str(raw_d).strip() if raw_d is not None else ""
+                        option_map[opt_k] = desc or _default_choice_description(opt_k)
         elif isinstance(parsed, list):
-            options = [str(opt).strip() for opt in parsed if str(opt).strip()]
-        elif isinstance(parsed, str) and parsed:
-            options = [parsed]
+            for raw_opt in parsed:
+                text = str(raw_opt).strip()
+                if not text:
+                    continue
+                if ":" in text:
+                    raw_k, raw_d = text.split(":", 1)
+                    opt_k = _sanitize_choice_key(raw_k)
+                    opt_d = raw_d.strip() or _default_choice_description(opt_k)
+                else:
+                    opt_k = _sanitize_choice_key(text)
+                    opt_d = _default_choice_description(opt_k)
+                if opt_k:
+                    option_map[opt_k] = opt_d
+        elif isinstance(parsed, str) and parsed.strip():
+            opt_k = _sanitize_choice_key(parsed)
+            if opt_k:
+                option_map[opt_k] = parsed.strip()
 
-        if not options:
-            options = ["confirmed", "not_observed"]
+        if not option_map:
+            option_map = {
+                "confirmed": "Condition positively observed in the evidence.",
+                "not_observed": "Condition not observed in the evidence.",
+            }
 
-        # Keep options sorted alphabetically with 'other' catch-all present for decision-1 stability.
-        has_other = any(
-            opt.lower() == "other" or opt.lower().startswith("other:")
-            for opt in options
-        )
-        non_other = sorted(
-            (
-                opt
-                for opt in options
-                if not (opt.lower() == "other" or opt.lower().startswith("other:"))
-            ),
-            key=str.lower,
-        )
-        if has_other:
-            other_entries = [
-                opt
-                for opt in options
-                if opt.lower() == "other" or opt.lower().startswith("other:")
-            ]
-            return [*non_other, other_entries[0]]
-        return [*non_other, "other"]
+        # Guarantee an explicit 'other' catch-all option for gemini-decision-1 calibration.
+        has_other = any(k.lower() == "other" for k in option_map)
+        if not has_other:
+            option_map["other"] = _OTHER_OPTION_DESC
 
+        sorted_keys = sorted(option_map.keys(), key=lambda k: k.encode("utf-8"))
+        return {k: option_map[k] for k in sorted_keys[:255]}
+
+    if q_type == "score":
+        levels: list[str] = []
+        if isinstance(parsed, list):
+            levels = [str(item).strip() for item in parsed if str(item).strip()]
+        elif isinstance(parsed, dict):
+            raw_levels = parsed.get("levels") or parsed.get("criteria")
+            if isinstance(raw_levels, list):
+                levels = [str(item).strip() for item in raw_levels if str(item).strip()]
+            else:
+                levels = [
+                    str(v).strip()
+                    for _, v in sorted(parsed.items(), key=lambda kv: str(kv[0]))
+                    if str(v).strip()
+                ]
+        elif isinstance(parsed, str) and parsed.strip():
+            levels = ["Not met", parsed.strip()]
+        if len(levels) == 1:
+            levels = ["Not met", levels[0]]
+        elif not levels:
+            levels = ["Not observed", fallback_instruction.strip() or "Observed"]
+        return levels[:255]
+
+    # Noul (binary calibrated probability): emit clean positive NoulCriteria dict.
+    true_desc = ""
+    false_desc = ""
     if isinstance(parsed, dict):
-        criterion = parsed.get("criterion")
-        if isinstance(criterion, str) and criterion.strip():
-            return criterion.strip()
-        return "; ".join(f"{k}: {v}" for k, v in parsed.items()) or fallback_instruction
-    if isinstance(parsed, list):
-        return "; ".join(str(x) for x in parsed) or fallback_instruction
-    if isinstance(parsed, str) and parsed.strip():
-        return parsed.strip()
-    return fallback_instruction
+        true_desc = str(
+            parsed.get("true_description") or parsed.get("criterion") or ""
+        ).strip()
+        false_desc = str(parsed.get("false_description") or "").strip()
+        if not true_desc:
+            true_desc = "; ".join(f"{k}: {v}" for k, v in parsed.items() if v) or fallback_instruction
+    elif isinstance(parsed, list):
+        true_desc = "; ".join(str(x).strip() for x in parsed if str(x).strip()) or fallback_instruction
+    elif isinstance(parsed, str) and parsed.strip():
+        true_desc = parsed.strip()
+    else:
+        true_desc = fallback_instruction.strip()
+
+    noul_criteria: dict[str, str] = {"true_description": true_desc}
+    if false_desc:
+        noul_criteria["false_description"] = false_desc
+    return noul_criteria
 
 
 def _rule_matches_scope(rule_domain: str, scope: list[ProjectScope]) -> bool:
@@ -331,14 +399,15 @@ class D3Engine:
         self,
         canonical_keys: list[str],
     ) -> tuple[list[str], list[str]]:
-        """Resolve canonical fact keys into Reonic item_ids and part_ids."""
+        """Resolve canonical or legacy fact keys into Reonic item_ids and part_ids."""
         item_ids: list[str] = []
         part_ids: list[str] = []
         seen_items: set[str] = set()
         seen_parts: set[str] = set()
         for key in canonical_keys:
-            expanded = (key, *_CANONICAL_KEY_BRIDGE.get(key, ()))
-            for candidate in expanded:
+            resolved = resolve_canonical_keys(key)
+            candidates = (key, *resolved) if key not in resolved else resolved
+            for candidate in candidates:
                 targets = self.compiler.project_canonical_fact(
                     candidate, compiled=self.compiled_checklist
                 )
@@ -378,6 +447,7 @@ class D3Engine:
         else:
             canonical_keys = [str(k).strip() for k in raw_keys if str(k).strip()]
         target_item_ids, target_part_ids = self._linked_targets(canonical_keys)
+        primary_canonical = normalize_canonical_key(canonical_keys[0]) if canonical_keys else None
         return CompiledDecisionQuestion(
             q_id=q_id,
             q_type=q_type,  # type: ignore[arg-type]
@@ -387,7 +457,7 @@ class D3Engine:
             always_on_safety=always_on_safety,
             target_item_ids=target_item_ids,
             target_part_ids=target_part_ids,
-            canonical_key=canonical_keys[0] if canonical_keys else None,
+            canonical_key=primary_canonical or None,
         )
 
     def _build_rule_card(
@@ -458,7 +528,7 @@ class D3Engine:
         vnb_name: str | None,
         acoustic_q_ids: list[str],
     ) -> tuple[D3InsightCard | None, CompiledDecisionQuestion | None]:
-        if d1.hp_neighbour_distance_m is None:
+        if ProjectScope.HEAT_PUMP not in d1.project_scope or d1.hp_neighbour_distance_m is None:
             return None, None
         archetypes: list[dict[str, Any]] = list(ctx.get("hp_acoustic_archetypes") or [])
         selected_lwa = DEFAULT_UNMITIGATED_LWA_NIGHT_DB
@@ -478,22 +548,30 @@ class D3Engine:
             placement=d1.hp_placement,
             area_limit_night_db=DEFAULT_WA_NIGHT_LIMIT_DB,
         )
-        if ta["margin_db"] >= TA_LAERM_WARNING_MARGIN_DB:
+        wa_margin_db = float(ta["wa_margin_db"])
+        wr_margin_db = float(ta["wr_margin_db"])
+        if wa_margin_db >= TA_LAERM_WARNING_MARGIN_DB and ta["wr_compliant"]:
             return None, None
 
         quiet_candidates = [
             f"{a['manufacturer']} {a['model_name']} ({float(a['lwa_night_db']):.0f} dB)"
             for a in sorted(archetypes, key=lambda row: float(row.get("lwa_night_db", 99.0)))[:2]
-            if compute_ta_laerm_margin(
-                distance_m=d1.hp_neighbour_distance_m,
-                lwa_night_db=float(a["lwa_night_db"]),
-                placement=d1.hp_placement,
-                area_limit_night_db=DEFAULT_WA_NIGHT_LIMIT_DB,
-            )["margin_db"]
-            >= TA_LAERM_WARNING_MARGIN_DB
+            if (
+                (
+                    arch_ta := compute_ta_laerm_margin(
+                        distance_m=d1.hp_neighbour_distance_m,
+                        lwa_night_db=float(a["lwa_night_db"]),
+                        placement=d1.hp_placement,
+                        area_limit_night_db=DEFAULT_WA_NIGHT_LIMIT_DB,
+                    )
+                )["wa_margin_db"]
+                >= TA_LAERM_WARNING_MARGIN_DB
+                and arch_ta["wr_compliant"]
+            )
         ]
         recommendation = (
-            f" Quiet archetypes passing at {d1.hp_neighbour_distance_m:.1f} m: {', '.join(quiet_candidates)}."
+            f" Quiet archetypes passing WA & WR at {d1.hp_neighbour_distance_m:.1f} m: "
+            f"{', '.join(quiet_candidates)}."
             if quiet_candidates
             else " Verify silent-mode derating or acoustic barrier."
         )
@@ -511,12 +589,12 @@ class D3Engine:
                     "Identify reflective building walls or corner surfaces within 3 m "
                     "of the planned outdoor heat pump unit."
                 ),
-                criteria=[
-                    "corner_two_walls",
-                    "free_standing_open",
-                    "single_facade_wall",
-                    "other",
-                ],
+                criteria={
+                    "corner_two_walls": "Unit positioned inside a two-wall L-corner or courtyard (+6 dB reflection).",
+                    "free_standing_open": "Unit free-standing with no reflective wall within 3 m (0 dB extra reflection).",
+                    "other": _OTHER_OPTION_DESC,
+                    "single_facade_wall": "Unit positioned against a single reflective facade wall (+3 dB reflection).",
+                },
                 rule_code="TALAERM-WA-40DB",
                 always_on_safety=False,
                 target_item_ids=linked_items,
@@ -525,12 +603,18 @@ class D3Engine:
             )
             q_ids = [extra_question.q_id]
 
-        risk_posterior = 0.92 if ta["margin_db"] < 0.0 else 0.78
+        if not ta["wa_compliant"]:
+            risk_posterior = 0.92
+        elif not ta["wr_compliant"]:
+            risk_posterior = 0.85
+        else:
+            risk_posterior = 0.78
+
         card = D3InsightCard(
             d3_fact_id="d3:TALAERM-WA-40DB",
             tier=D3InsightTier.ACOUSTIC_CHECK,
             title=(
-                f"TA Laerm night acoustic margin {ta['margin_db']:+.1f} dB(A) "
+                f"TA Laerm night acoustic margin WA {wa_margin_db:+.1f} / WR {wr_margin_db:+.1f} dB(A) "
                 f"at {d1.hp_neighbour_distance_m:.1f} m"
             ),
             gitter_id_1km=gitter_id_1km,
@@ -544,18 +628,20 @@ class D3Engine:
             cost_delta_eur_min=600,
             cost_delta_eur_max=2800,
             delay_weeks_max=4,
-            norm_ref="TA Laerm (WA 40 dB(A) night) / ISO 9613-2",
+            norm_ref="TA Laerm (WA 40 dB(A) / WR 35 dB(A) night) / ISO 9613-2",
             action_prompt=(
                 f"At {d1.hp_neighbour_distance_m:.1f} m ({d1.hp_placement}), "
                 f"{selected_label} reaches {ta['immission_db']:.1f} dB(A) vs "
-                f"{ta['area_limit_night_db']:.0f} dB(A) WA night limit "
-                f"(margin {ta['margin_db']:+.1f} dB). Photograph outdoor surroundings "
-                f"and neighbouring window distance.{recommendation}"
+                f"WA {ta['wa_limit_night_db']:.0f} dB(A) (margin {wa_margin_db:+.1f} dB) and "
+                f"WR {ta['wr_limit_night_db']:.0f} dB(A) (margin {wr_margin_db:+.1f} dB). "
+                f"Photograph outdoor surroundings and neighbouring window distance.{recommendation}"
             ),
             linked_item_ids=linked_items,
             flywheel_provenance=None,
             status="active",
-            acoustic_db_a_margin=float(ta["margin_db"]),
+            acoustic_db_a_margin=wa_margin_db,
+            wa_margin_db=wa_margin_db,
+            wr_margin_db=wr_margin_db,
         )
         return card, extra_question
 
@@ -695,27 +781,29 @@ class D3Engine:
                 elevated_rules.append(rule)
 
         insights: list[D3InsightCard] = []
-        if not silent_by_default:
-            # 1. Acoustic check when neighbour distance is tight (margin < 3 dB).
-            acoustic_q_ids = [
-                q_id
-                for code, q_ids in rule_to_q_ids.items()
-                if code.startswith("TALAERM")
-                for q_id in q_ids
-            ]
-            acoustic_card, extra_acoustic_q = self._build_acoustic_card(
-                d1,
-                ctx,
-                gitter_id_1km=str(gitter_id_1km) if gitter_id_1km else None,
-                vnb_mastr_id=str(vnb_mastr_id) if vnb_mastr_id else None,
-                vnb_name=str(vnb_name) if vnb_name else None,
-                acoustic_q_ids=acoustic_q_ids,
-            )
-            if extra_acoustic_q is not None and extra_acoustic_q.q_id not in seen_q_ids:
-                seen_q_ids.add(extra_acoustic_q.q_id)
-                questions.append(extra_acoustic_q)
 
-            # 2. Pick top VDE4100 supposition card and top TRGS519 / structural risk card.
+        # Deterministic physics acoustic screening runs EVEN when silent_by_default=True:
+        # TA Laerm propagation does not depend on building age/era.
+        acoustic_q_ids = [
+            q_id
+            for code, q_ids in rule_to_q_ids.items()
+            if code.startswith("TALAERM")
+            for q_id in q_ids
+        ]
+        acoustic_card, extra_acoustic_q = self._build_acoustic_card(
+            d1,
+            ctx,
+            gitter_id_1km=str(gitter_id_1km) if gitter_id_1km else None,
+            vnb_mastr_id=str(vnb_mastr_id) if vnb_mastr_id else None,
+            vnb_name=str(vnb_name) if vnb_name else None,
+            acoustic_q_ids=acoustic_q_ids,
+        )
+        if extra_acoustic_q is not None and extra_acoustic_q.q_id not in seen_q_ids:
+            seen_q_ids.add(extra_acoustic_q.q_id)
+            questions.append(extra_acoustic_q)
+
+        if not silent_by_default:
+            # Pick top VDE4100 supposition card and top TRGS519 / structural risk card.
             def _rule_score(r: dict[str, Any]) -> float:
                 sev = _SEVERITY_WEIGHT.get(str(r.get("severity", "warning")).lower(), 1.0)
                 return float(r.get("posterior_prob", 0.0)) * sev
@@ -812,6 +900,8 @@ class D3Engine:
 
             # Cap to max 4 ranked cards so UI remains focused and uncluttered.
             insights = insights[:4]
+        elif acoustic_card is not None:
+            insights.append(acoustic_card)
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         return CompiledDecisionBatch(

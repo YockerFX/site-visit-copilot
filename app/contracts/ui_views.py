@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import datetime
 from typing import Any, Literal
 
@@ -148,12 +149,33 @@ class D3InsightCard(BaseModel):
         "active"
     )
     acoustic_db_a_margin: float | None = None
+    wa_margin_db: float | None = None
+    wr_margin_db: float | None = None
 
     @model_validator(mode="after")
     def _validate_bounds(self) -> D3InsightCard:
         if self.cost_delta_eur_max < self.cost_delta_eur_min:
             raise ValueError("cost_delta_eur_max must be >= cost_delta_eur_min")
         return self
+
+
+def _sanitize_choice_option_id(raw: str) -> str:
+    """Sanitize a choice option ID for v1beta decisions.create (1..128 chars, <=512 UTF-8 bytes)."""
+    chars: list[str] = []
+    for ch in raw:
+        cat = unicodedata.category(ch)
+        if cat in ("Cc", "Cf"):
+            continue
+        if ch.isspace():
+            chars.append(" ")
+        else:
+            chars.append(ch)
+    cleaned = " ".join("".join(chars).split()).strip()
+    if len(cleaned) > 128:
+        cleaned = cleaned[:128].strip()
+    while len(cleaned.encode("utf-8")) > 512:
+        cleaned = cleaned[:-1].strip()
+    return cleaned
 
 
 class CompiledDecisionQuestion(BaseModel):
@@ -168,6 +190,108 @@ class CompiledDecisionQuestion(BaseModel):
     target_item_ids: list[str] = Field(default_factory=list)
     target_part_ids: list[str] = Field(default_factory=list)
     canonical_key: str | None = None
+
+    def to_gemini_question_dict(self) -> dict[str, Any]:
+        """Serialize into an exact v1beta `decisions.create` QuestionParam dict."""
+        instructions = self.instructions.strip()
+
+        if self.q_type == "choice":
+            raw_map: dict[str, str] = {}
+            if isinstance(self.criteria, dict):
+                for raw_key, raw_desc in self.criteria.items():
+                    opt_id = _sanitize_choice_option_id(str(raw_key))
+                    if opt_id:
+                        raw_map[opt_id] = str(raw_desc).strip()
+            elif isinstance(self.criteria, list):
+                for entry in self.criteria:
+                    text = str(entry).strip()
+                    if not text:
+                        continue
+                    if ":" in text:
+                        key_part, desc_part = text.split(":", 1)
+                        opt_id = _sanitize_choice_option_id(key_part)
+                        desc = desc_part.strip()
+                    else:
+                        opt_id = _sanitize_choice_option_id(text)
+                        desc = text
+                    if opt_id:
+                        raw_map[opt_id] = desc
+            elif isinstance(self.criteria, str):
+                opt_id = _sanitize_choice_option_id(self.criteria)
+                if opt_id:
+                    raw_map[opt_id] = self.criteria.strip()
+
+            if len(raw_map) < 2:
+                if not raw_map:
+                    raw_map["confirmed"] = "Positive evidence observed."
+                if "other" not in raw_map:
+                    raw_map["other"] = "None of the above or cannot be determined."
+                elif len(raw_map) < 2:
+                    raw_map["confirmed"] = "Positive evidence observed."
+
+            sorted_keys = sorted(raw_map.keys(), key=lambda k: k.encode("utf-8"))
+            if len(sorted_keys) > 255:
+                if "other" in raw_map:
+                    others = [k for k in sorted_keys if k != "other"][:254]
+                    sorted_keys = sorted([*others, "other"], key=lambda k: k.encode("utf-8"))
+                else:
+                    sorted_keys = sorted_keys[:255]
+
+            return {
+                "type": "choice",
+                "instructions": instructions,
+                "criteria": {k: raw_map[k] for k in sorted_keys},
+            }
+
+        if self.q_type == "score":
+            levels: list[str] = []
+            if isinstance(self.criteria, list):
+                levels = [str(item).strip() for item in self.criteria if str(item).strip()]
+            elif isinstance(self.criteria, dict):
+                levels = [
+                    str(val).strip()
+                    for _, val in sorted(self.criteria.items(), key=lambda kv: str(kv[0]))
+                    if str(val).strip()
+                ]
+            elif isinstance(self.criteria, str) and self.criteria.strip():
+                levels = ["Not observed / does not meet criterion", self.criteria.strip()]
+
+            if len(levels) == 1:
+                levels = ["Not observed / does not meet criterion", levels[0]]
+            elif not levels:
+                levels = ["Not observed", "Observed"]
+
+            return {
+                "type": "score",
+                "instructions": instructions,
+                "criteria": levels[:255],
+            }
+
+        # Default: binary calibrated `noul` question with optional NoulCriteria.
+        noul_criteria: dict[str, str] = {}
+        if isinstance(self.criteria, dict):
+            true_desc = str(
+                self.criteria.get("true_description") or self.criteria.get("criterion") or ""
+            ).strip()
+            false_desc = str(self.criteria.get("false_description") or "").strip()
+            if true_desc:
+                noul_criteria["true_description"] = true_desc
+            if false_desc:
+                noul_criteria["false_description"] = false_desc
+        elif isinstance(self.criteria, list):
+            joined = "; ".join(str(item).strip() for item in self.criteria if str(item).strip())
+            if joined:
+                noul_criteria["true_description"] = joined
+        elif isinstance(self.criteria, str) and self.criteria.strip():
+            noul_criteria["true_description"] = self.criteria.strip()
+
+        payload: dict[str, Any] = {
+            "type": "noul",
+            "instructions": instructions,
+        }
+        if noul_criteria:
+            payload["criteria"] = noul_criteria
+        return payload
 
 
 class CompiledDecisionBatch(BaseModel):
