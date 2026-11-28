@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -1097,7 +1097,10 @@ class VisitPipeline:
             return [], None
 
     def _ai_transcript_candidates(
-        self, envelopes: list[D2EventEnvelope]
+        self,
+        envelopes: list[D2EventEnvelope],
+        *,
+        visit_date: date | None = None,
     ) -> dict[str, list[FactCandidate]]:
         """Run the AI layer transcript extraction per event outside any lock; never raises."""
         out: dict[str, list[FactCandidate]] = {}
@@ -1145,7 +1148,11 @@ class VisitPipeline:
             transcript = {"segments": raw_segments}
             try:
                 out[env.event_id] = ai_layer_bridge.facts_from_transcript(
-                    transcript, source_id=prefix, source_type=stype, **self._ai_kwargs()
+                    transcript,
+                    source_id=prefix,
+                    source_type=stype,
+                    visit_date=visit_date,
+                    **self._ai_kwargs(),
                 )
             except Exception as exc:  # noqa: BLE001 - model step must never break the request
                 log.warning("ai_layer transcript step skipped (%s)", type(exc).__name__)
@@ -1340,13 +1347,16 @@ class VisitPipeline:
         # Model calls run before the lock is taken: peek at the seen keys, extract only for
         # events that are not duplicates, then attach the candidates under the lock.
         with self._lock:
-            peek_seen = set(self._get_state(visit_id).seen_sync_keys)
+            peek_state = self._get_state(visit_id)
+            peek_seen = set(peek_state.seen_sync_keys)
+            visit_date = peek_state.created_at.date()
         ai_by_event = self._ai_transcript_candidates(
             [
                 env
                 for env in req.events
                 if env.visit_id == visit_id and env.idempotency_key not in peek_seen
-            ]
+            ],
+            visit_date=visit_date,
         )
 
         with self._lock:

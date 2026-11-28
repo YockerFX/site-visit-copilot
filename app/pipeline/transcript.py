@@ -7,6 +7,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Callable
+from datetime import date
 
 from pydantic import BaseModel
 
@@ -112,12 +113,14 @@ def _transcript_catalog(full_catalog: dict) -> dict:
     }
 
 
-def _build_prompt(lines: list[str], catalog: dict) -> str:
+def _build_prompt(lines: list[str], catalog: dict, visit_date: date | None = None) -> str:
+    effective_date = visit_date or date.today()
     head = [
         (
             "You read part of the transcript of an on-site meeting between an installer's consultant and "
             "homeowners about a heat pump / PV installation. Extract facts about THIS house and customer."
         ),
+        f"Visit date: {effective_date.isoformat()}.",
         "Rules:",
         (
             "- Only facts stated as true about this house or customer. Questions, hypotheticals, the "
@@ -127,6 +130,13 @@ def _build_prompt(lines: list[str], catalog: dict) -> str:
         (
             "- A homeowner's answer to a question is a fact. If someone changes their mind later, report the "
             "later statement as its own observation."
+        ),
+        (
+            "- Relative times and seasons (e.g. \"before summer\", \"after Easter\", \"in spring\", "
+            "\"next year\", \"vor dem Sommer\"): turn them into months from the visit date above, then "
+            "pick the matching customer.timeline option. If the phrase is genuinely ambiguous between "
+            "two options, pick the nearer one with confidence <= 0.6. Never invent a timeline when "
+            "nothing was said."
         ),
         (
             "- quote: the exact words copied from that one segment (max about 20 words). segment: the number "
@@ -161,10 +171,12 @@ def extract_transcript(
     model: str = MODEL_FAST,
     chunk_size: int = 80,
     overlap: int = 10,
+    visit_date: date | None = None,
 ) -> TranscriptResult:
     catalog = _transcript_catalog(load_fact_keys()["keys"])
     segments = transcript.get("segments") or []
     windows = _windows(len(segments), chunk_size, overlap)
+    effective_date = visit_date or date.today()
 
     kept: list[tuple[int, str, Scalar, float, str]] = []  # segment, key, value, confidence, quote
     votes: dict[str, Counter] = {}
@@ -178,7 +190,12 @@ def extract_transcript(
             text = _sanitize_prompt_field(_segment_text(segments[i]))
             lines.append(f"[{i}] {speaker}: {text}")
         raw = TranscriptObservation.model_validate(
-            call(model, _build_prompt(lines, catalog), [], TranscriptObservation)
+            call(
+                model,
+                _build_prompt(lines, catalog, visit_date=effective_date),
+                [],
+                TranscriptObservation,
+            )
         )
         chunk_drops = 0
         for r in raw.speaker_roles:
