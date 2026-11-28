@@ -1,0 +1,11 @@
+{
+  "colorGroups": [
+    {"query": "path:\"01 Challenge\"", "color": {"a": 1, "rgb": 14701138}},
+    {"query": "path:\"02 Domain\"", "color": {"a": 1, "rgb": 5431378}},
+    {"query": "path:\"03 Reonic\"", "color": {"a": 1, "rgb": 14725458}},
+    {"query": "path:\"04 Architecture\"", "color": {"a": 1, "rgb": 5419488}},
+    {"query": "path:\"05 Testing\"", "color": {"a": 1, "rgb": 11621088}},
+    {"query": "path:\"06 Pitch\"", "color": {"a": 1, "rgb": 14737632}}
+  ],
+  "showOrphans": true
+}
