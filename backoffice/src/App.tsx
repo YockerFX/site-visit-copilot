@@ -1,9 +1,9 @@
 import { useState, useCallback } from 'react'
-import { AlertCircle, CheckCircle2, Circle, ShieldCheck, Sparkles } from 'lucide-react'
+import { Circle, Sparkles } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import { buildReonicExportPayload, syncItemPatch } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { TopBar } from '@/components/TopBar'
-import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
 import { StatusAndFlagsCard } from '@/components/StatusAndFlagsCard'
 import { ChecklistCard } from '@/components/ChecklistCard'
@@ -46,7 +46,6 @@ export function App() {
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
-  // Modals & drawers
   const [visitListOpen, setVisitListOpen] = useState(false)
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [evalModalOpen, setEvalModalOpen] = useState(false)
@@ -67,7 +66,7 @@ export function App() {
     setToast(message)
     window.setTimeout(() => {
       setToast((current) => (current === message ? null : current))
-    }, 3600)
+    }, 3400)
   }, [])
 
   const updateCurrentVisit = useCallback(
@@ -96,28 +95,11 @@ export function App() {
       window.setTimeout(() => {
         updateCurrentVisit((curr) => ({
           ...curr,
-          progress: {
-            triage: 'done',
-            facts: 'done',
-            fill: steps.includes('fill') ? 'running' : 'done',
-            crosscheck: steps.includes('crosscheck') ? 'running' : 'done',
-          },
-        }))
-      }, 450)
-
-      window.setTimeout(() => {
-        updateCurrentVisit((curr) => ({
-          ...curr,
-          progress: {
-            triage: 'done',
-            facts: 'done',
-            fill: 'done',
-            crosscheck: 'done',
-          },
+          progress: { triage: 'done', facts: 'done', fill: 'done', crosscheck: 'done' },
         }))
         setIsRerunning(false)
         onDone?.()
-      }, 1050)
+      }, 900)
     },
     [updateCurrentVisit],
   )
@@ -151,7 +133,7 @@ export function App() {
         ...curr,
         currentOwnerId: ownerId,
         workflowStage: nextStage,
-        lastActivityLabel: `Übergabe an ${nextOwner.name} · ${now}`,
+        lastActivityLabel: `${nextOwner.name} · ${now}`,
         timeline: [
           {
             id: `ev-${Date.now()}`,
@@ -159,31 +141,30 @@ export function App() {
             time: now,
             kind: 'action',
             role: nextOwner.role,
-            author: 'Backoffice-Übergabe',
+            author: 'Übergabe',
             text: `Fall an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben.`,
-            badge: `→ ${nextOwner.roleLabel}`,
           },
           ...curr.timeline,
         ],
       }
     })
-    notify(`Zuständigkeit an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben`)
+    notify(`Übergeben an ${nextOwner.name}`)
   }
 
   function handleChangeWorkflowStage(stage: WorkflowStageId) {
     const stageNames: Record<WorkflowStageId, string> = {
-      onsite_capture: 'Vor-Ort-Aufnahme',
+      onsite_capture: 'Vor-Ort',
       ai_check: 'KI-Check',
-      cs_clarification: 'Klärung / Customer Support',
-      planner_review: 'Technische Planung',
-      offer_ready: 'Angebots-Übergabe',
+      cs_clarification: 'Klärung',
+      planner_review: 'Planung',
+      offer_ready: 'Angebot',
     }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
       workflowStage: stage,
       reviewStatus: stage === 'offer_ready' ? 'approved' : curr.reviewStatus,
-      lastActivityLabel: `Status: ${stageNames[stage]} · ${now}`,
+      lastActivityLabel: `${stageNames[stage]} · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
@@ -191,66 +172,19 @@ export function App() {
           time: now,
           kind: 'action',
           role: stage === 'cs_clarification' ? 'support' : 'planner',
-          author: 'Workflow-Update',
-          text: `Bearbeitungsstand auf „${stageNames[stage]}“ gesetzt.`,
-          badge: stageNames[stage],
+          text: `Status auf „${stageNames[stage]}“ gesetzt.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Phase aktualisiert: ${stageNames[stage]}`)
-  }
-
-  function handleToggleTask(taskId: string) {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => {
-      const target = curr.handoffTasks.find((t) => t.id === taskId)
-      if (!target) return curr
-      const nextDone = !target.done
-      const actor =
-        target.ownerRole === 'support'
-          ? 'Lisa Meier (CS)'
-          : target.ownerRole === 'sales'
-            ? 'Jonas Becker (Angebot)'
-            : 'Christoph Thiel (Planung)'
-
-      return {
-        ...curr,
-        lastActivityLabel: `${actor} · ${now}`,
-        handoffTasks: curr.handoffTasks.map((t) =>
-          t.id === taskId
-            ? {
-                ...t,
-                done: nextDone,
-                completedBy: nextDone ? actor : undefined,
-                completedAt: nextDone ? `Heute ${now}` : undefined,
-              }
-            : t,
-        ),
-        timeline: [
-          {
-            id: `ev-${Date.now()}`,
-            dateGroup: 'Heute · 28. Nov. 2026',
-            time: now,
-            kind: 'action',
-            role: target.ownerRole,
-            author: actor,
-            text: nextDone
-              ? `Aufgabe abgeschlossen: „${target.title}“.`
-              : `Aufgabe wieder geöffnet: „${target.title}“.`,
-            badge: nextDone ? 'Erledigt' : 'Wieder offen',
-          },
-          ...curr.timeline,
-        ],
-      }
-    })
+    notify(`Phase: ${stageNames[stage]}`)
   }
 
   function handleChangeReviewStatus(status: VisitReviewStatus) {
     const labelMap: Record<VisitReviewStatus, string> = {
-      approved: 'Als „geprüft“ für Angebots-Team freigegeben',
-      in_clarification: 'In Klärung mit Customer Support / Uwe gesetzt',
-      needs_review: 'Wieder auf „Prüfung offen“ gesetzt',
+      approved: 'Für Angebot freigegeben',
+      in_clarification: 'An Customer Support übergeben',
+      needs_review: 'Wieder auf offen gesetzt',
     }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
@@ -270,11 +204,11 @@ export function App() {
             : 'planner-christoph',
       nextActionSummary:
         status === 'approved'
-          ? 'Technisch freigegeben — Angebots-Team erstellt und versendet das Angebot in Reonic.'
+          ? 'Technisch freigegeben — bereit für das Angebot in Reonic.'
           : status === 'in_clarification'
-            ? 'Customer Support fasst offene Punkte beim Hausbesitzer nach.'
-            : 'Technischer Planer prüft offene Hinweise und gibt Checkliste frei.',
-      lastActivityLabel: `Christoph Thiel · ${now}`,
+            ? 'Customer Support klärt offene Punkte mit dem Kunden.'
+            : 'Planung prüft offene Hinweise und gibt den Besuch frei.',
+      lastActivityLabel: `Christoph · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
@@ -282,15 +216,8 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          authorInitials: 'CT',
-          text: `Besuchsstatus geändert: ${labelMap[status]}.`,
-          badge:
-            status === 'approved'
-              ? 'Freigegeben'
-              : status === 'in_clarification'
-                ? 'Klärung'
-                : 'Offen',
+          author: 'Christoph (Planung)',
+          text: `${labelMap[status]}.`,
         },
         ...curr.timeline,
       ],
@@ -306,7 +233,6 @@ export function App() {
       const valText = Array.isArray(value) ? value.join(', ') : (value ?? 'leer')
       return {
         ...curr,
-        lastActivityLabel: `Christoph Thiel (Planung) · ${now}`,
         items: curr.items.map((item) =>
           item.id === itemId
             ? {
@@ -325,17 +251,14 @@ export function App() {
             time: now,
             kind: 'action',
             role: 'planner',
-            author: 'Christoph Thiel (Planung)',
-            text: `Checklisten-Feld „${target?.label ?? itemId}“ manuell auf „${valText}“ gesetzt und gegen KI-Überschreibung gesperrt.`,
-            badge: 'Planer-Sperre',
+            author: 'Christoph (Planung)',
+            text: `„${target?.label ?? itemId}“ auf „${valText}“ geändert.`,
           },
           ...curr.timeline,
         ],
       }
     })
-    triggerIncrementalPipeline(['crosscheck'], () => {
-      notify('Feld gespeichert & Cross-Check aktualisiert')
-    })
+    triggerIncrementalPipeline(['crosscheck'], () => notify('Gespeichert'))
   }
 
   function handleResolveConflict(itemId: string, value: string | string[], choiceLabel: string) {
@@ -343,7 +266,6 @@ export function App() {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Christoph Thiel · Konflikt geklärt (${now})`,
       items: curr.items.map((item) =>
         item.id === itemId
           ? {
@@ -352,22 +274,12 @@ export function App() {
               status: 'filled',
               source: 'user',
               lockedByUser: true,
-              note: `Konflikt durch Planer geklärt (${choiceLabel}).`,
+              note: `Geklärt: ${choiceLabel}.`,
             }
           : item,
       ),
       flags: curr.flags.map((f) =>
         f.itemId === itemId ? { ...f, resolved: true } : f,
-      ),
-      handoffTasks: curr.handoffTasks.map((t) =>
-        t.linkedItemId === itemId
-          ? {
-              ...t,
-              done: true,
-              completedBy: 'Christoph Thiel (Planung)',
-              completedAt: `Heute ${now}`,
-            }
-          : t,
       ),
       timeline: [
         {
@@ -376,16 +288,13 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          text: `Widerspruch Warmwasserbereitung aufgelöst: „${choiceLabel}“.`,
-          badge: 'Konflikt geklärt',
+          author: 'Christoph (Planung)',
+          text: `Warmwasser-Konflikt geklärt (${choiceLabel}).`,
         },
         ...curr.timeline,
       ],
     }))
-    triggerIncrementalPipeline(['crosscheck'], () => {
-      notify('Konflikt gelöst — Aufgabe abgehakt & Cross-Check aktualisiert')
-    })
+    triggerIncrementalPipeline(['crosscheck'], () => notify('Konflikt geklärt'))
   }
 
   function handleResolveHotWaterWithPhoto() {
@@ -407,8 +316,7 @@ export function App() {
         workflowStage: 'planner_review',
         currentOwnerId: 'planner-christoph',
         nextActionSummary:
-          'Praxis-Ausnahme behoben (HAK-Foto 3×63 A eingetroffen) — Ball liegt jetzt bei Techn. Planung zur finalen Freigabe.',
-        lastActivityLabel: `HAK-Foto eingetroffen · ${now}`,
+          'HAK-Foto (3×63 A) eingetroffen — jetzt vollständig bei der technischen Planung.',
         photos: [DEFERRED_HAK_PHOTO, ...curr.photos],
         items: curr.items.map((item) => {
           if (item.id === 'photo_house_connection_box') {
@@ -417,7 +325,7 @@ export function App() {
               value: [DEFERRED_HAK_PHOTO.file],
               status: 'filled',
               confidence: 0.96,
-              note: 'Nachgereichtes HAK-Foto automatisch im Slot einsortiert — Ausnahme geschlossen.',
+              note: 'Nachgereichtes HAK-Foto zugeordnet.',
               evidence: [
                 {
                   type: 'photo',
@@ -425,7 +333,7 @@ export function App() {
                   file: DEFERRED_HAK_PHOTO.file,
                   url: DEFERRED_HAK_PHOTO.url,
                   text: DEFERRED_HAK_PHOTO.aiSummary,
-                  highlightLabel: 'HAK · 3×63 A erkannt',
+                  highlightLabel: 'HAK · 3×63 A',
                 },
               ],
             }
@@ -436,15 +344,14 @@ export function App() {
               value: '3×63 A',
               status: 'filled',
               confidence: 0.92,
-              note: 'Aus HAK-Foto extrahiert: NH00 3×63 A ausreichend für PV + Wärmepumpe.',
+              note: 'Aus HAK-Foto erkannt (NH00 3×63 A).',
               evidence: [
                 {
                   type: 'photo',
                   fact_id: 'p8-2',
                   file: DEFERRED_HAK_PHOTO.file,
                   url: DEFERRED_HAK_PHOTO.url,
-                  text: 'NH00-Hauptsicherung 3×63 A eindeutig ablesbar.',
-                  highlightLabel: 'Hauptsicherung 3×63 A',
+                  text: 'NH00 3×63 A ablesbar.',
                 },
               ],
             }
@@ -454,16 +361,6 @@ export function App() {
         flags: curr.flags.map((f) =>
           f.id === 'flag_hak_missing' ? { ...f, resolved: true } : f,
         ),
-        handoffTasks: curr.handoffTasks.map((t) =>
-          t.id === 'task-hak'
-            ? {
-                ...t,
-                done: true,
-                completedBy: 'Upload-Link / KI-Triage',
-                completedAt: `Heute ${now}`,
-              }
-            : t,
-        ),
         timeline: [
           {
             id: `ev-${Date.now()}`,
@@ -471,14 +368,12 @@ export function App() {
             time: now,
             kind: 'photo',
             role: 'support',
-            author: 'Eingang über Upload-Link',
-            text: 'Fehlendes HAK-Foto (08_hak_service_connection_box.jpg) eingetroffen. Triage + Fill haben 3×63 A erkannt, Praxis-Ausnahme geschlossen und Fall an Techn. Planung übergeben.',
-            badge: 'Ausnahme behoben → Planung',
+            text: 'HAK-Foto eingetroffen (3×63 A erkannt). Praxis-Ausnahme geschlossen & an Planung übergeben.',
           },
           ...curr.timeline,
         ],
       }))
-      notify('HAK-Foto empfangen: Ausnahme behoben & an Planung übergeben')
+      notify('HAK-Foto empfangen — Checkliste aktualisiert')
     })
   }
 
@@ -487,17 +382,16 @@ export function App() {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Foto-Upload · ${now}`,
       photos: [
         {
           file: file.name,
           url: objectUrl,
           slotId: 'slot_basement',
-          slotLabel: 'Manueller Upload (Backoffice)',
+          slotLabel: 'Upload',
           category: 'manual_upload',
           capturedAt: now,
           quality: { ok: true, issues: [] },
-          aiSummary: 'Manuell im Backoffice hochgeladen — bereit für Triage & Zuordnung.',
+          aiSummary: 'Manuell im Backoffice hochgeladen.',
           linkedItemIds: [],
         },
         ...curr.photos,
@@ -509,9 +403,7 @@ export function App() {
           time: now,
           kind: 'photo',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          text: `Foto „${file.name}“ im Backoffice hochgeladen und dem Besuch zugeordnet.`,
-          badge: 'Upload',
+          text: `Foto „${file.name}“ hochgeladen.`,
         },
         ...curr.timeline,
       ],
@@ -522,14 +414,13 @@ export function App() {
   function handleLogCustomerOutreach(channel: 'sms' | 'email' | 'phone', message: string) {
     const now = nowTimeString()
     const channelLabel =
-      channel === 'sms' ? 'SMS Upload-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
+      channel === 'sms' ? 'SMS-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
     updateCurrentVisit((curr) => ({
       ...curr,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
-      lastActivityLabel: `Lisa Meier (CS) · ${channelLabel} (${now})`,
       customer: {
         ...curr.customer,
-        lastContactedLabel: `${channelLabel} heute ${now} (Lisa Meier)`,
+        lastContactedLabel: `${channelLabel} heute ${now}`,
       },
       timeline: [
         {
@@ -538,23 +429,21 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `${channelLabel} an ${curr.customer.name} gesendet / protokolliert.`,
-          badge: channelLabel,
-          detailLabel: 'Inhalt anzeigen',
+          author: 'Lisa (CS)',
+          text: `${channelLabel} an ${curr.customer.name} dokumentiert.`,
+          detailLabel: 'Nachricht anzeigen',
           detailContent: message,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`${channelLabel} protokolliert & in Chronik gespeichert`)
+    notify(`${channelLabel} protokolliert`)
   }
 
   function handleRequestRetake(flag: VisitFlag) {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Nachforderung · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
@@ -562,33 +451,20 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `Neuaufnahme-Auftrag zu „${flag.title}“ an Uwe / Hausbesitzer versendet.`,
-          badge: 'Nachforderung',
+          author: 'Lisa (CS)',
+          text: `Neuaufnahme zu „${flag.title}“ angefordert.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Neuaufnahme für „${flag.title}“ angefordert`)
+    notify('Neuaufnahme angefordert')
   }
 
   function handleToggleFlagResolved(flagId: string) {
-    const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Christoph Thiel · ${now}`,
       flags: curr.flags.map((f) =>
         f.id === flagId ? { ...f, resolved: !f.resolved } : f,
-      ),
-      handoffTasks: curr.handoffTasks.map((t) =>
-        t.linkedFlagId === flagId
-          ? {
-              ...t,
-              done: !t.done,
-              completedBy: !t.done ? 'Christoph Thiel (Planung)' : undefined,
-              completedAt: !t.done ? `Heute ${now}` : undefined,
-            }
-          : t,
       ),
     }))
   }
@@ -604,15 +480,14 @@ export function App() {
             {
               id: 'wallbox_power',
               blockId: 'wallbox',
-              segment: 'Wallbox: Planung',
+              segment: 'Wallbox',
               label: 'Gewünschte Ladeleistung',
               type: 'Radio',
-              options: ['11 kW (anmeldepflichtig)', '22 kW (genehmigungspflichtig)'],
+              options: ['11 kW', '22 kW'],
               value: null,
               status: 'missing',
               confidence: null,
               source: 'pipeline',
-              note: 'Neu hinzugefügter Block — noch nicht durch Fotos oder Gespräch belegt.',
               evidence: [],
             },
           ]
@@ -620,22 +495,20 @@ export function App() {
             {
               id: 'scaffold_street_permit',
               blockId: 'scaffold_special',
-              segment: 'Gerüstbau: Sonderprüfung',
-              label: 'Gehwegsperrung / Sondernutzung nötig?',
+              segment: 'Gerüstbau',
+              label: 'Gehwegsperrung nötig?',
               type: 'Radio',
-              options: ['Nein (Privatgrund)', 'Ja (Antrag Stadt nötig)'],
+              options: ['Nein', 'Ja'],
               value: null,
               status: 'missing',
               confidence: null,
               source: 'pipeline',
-              note: 'Neu hinzugefügter Block — bitte im Backoffice oder Vor-Ort klären.',
               evidence: [],
             },
           ]
 
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Christoph Thiel · + Block ${targetBlock.shortCode}`,
       blocks: [...curr.blocks, { ...targetBlock, active: true }],
       availableExtraBlocks: curr.availableExtraBlocks.map((b) =>
         b.id === blockId ? { ...b, active: true } : b,
@@ -648,22 +521,18 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          text: `Checklisten-Block „${targetBlock.name}“ dynamisch zum Besuch hinzugefügt.`,
-          badge: `+ Block ${targetBlock.shortCode}`,
+          text: `Block „${targetBlock.name}“ hinzugefügt.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Block „${targetBlock.name}“ zur Checkliste hinzugefügt`)
+    notify(`Block „${targetBlock.name}“ hinzugefügt`)
   }
 
   function handleAddComment(text: string, role: 'planner' | 'support') {
     const now = nowTimeString()
-    const author = role === 'planner' ? 'Christoph Thiel (Planung)' : 'Lisa Meier (CS)'
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `${author} · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
@@ -671,8 +540,7 @@ export function App() {
           time: now,
           kind: 'comment',
           role,
-          author,
-          authorInitials: role === 'planner' ? 'CT' : 'LM',
+          author: role === 'planner' ? 'Christoph' : 'Lisa (CS)',
           text,
         },
         ...curr.timeline,
@@ -682,20 +550,11 @@ export function App() {
 
   function handleSendFollowUp(recipient: 'uwe' | 'customer', message: string) {
     const now = nowTimeString()
-    const targetLabel =
-      recipient === 'uwe'
-        ? `Uwe Lindner (iOS Vor-Ort-App)`
-        : `${visit.customer.name} (SMS Upload-Link)`
+    const targetLabel = recipient === 'uwe' ? 'Uwe (iOS App)' : visit.customer.name
     updateCurrentVisit((curr) => ({
       ...curr,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
       workflowStage: curr.reviewStatus === 'approved' ? 'offer_ready' : 'cs_clarification',
-      currentOwnerId: recipient === 'uwe' ? 'field-uwe' : 'cs-lisa',
-      lastActivityLabel: `Nachforderung · ${now}`,
-      customer:
-        recipient === 'customer'
-          ? { ...curr.customer, lastContactedLabel: `SMS-Link gesendet (${now})` }
-          : curr.customer,
       timeline: [
         {
           id: `ev-${Date.now()}`,
@@ -703,9 +562,8 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `Nachforderung an ${targetLabel} versendet.`,
-          badge: recipient === 'uwe' ? 'App-Push' : 'SMS-Link',
+          author: 'Lisa (CS)',
+          text: `Nachforderung an ${targetLabel} gesendet.`,
           detailLabel: 'Nachricht anzeigen',
           detailContent: message,
         },
@@ -726,14 +584,13 @@ export function App() {
     link.download = `${visit.orderNumber.toLowerCase()}-${visit.id}-reonic-checklist.json`
     link.click()
     URL.revokeObjectURL(url)
-    notify(`Reonic Checkliste (${visit.orderNumber}) als JSON exportiert`)
+    notify('Reonic Checkliste (JSON) exportiert')
   }
 
   function handleCreateOfferDraft() {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Angebots-Entwurf · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
@@ -741,32 +598,29 @@ export function App() {
           time: now,
           kind: 'action',
           role: 'sales',
-          author: 'Jonas Becker (Angebot)',
-          text: `Angebots-Entwurf für Projekt ${curr.customer.projectCode} in Reonic vorbereitet (inkl. markierter Risiken).`,
-          badge: 'Reonic Entwurf',
+          text: `Angebots-Entwurf (${curr.customer.projectCode}) in Reonic vorbereitet.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Angebots-Entwurf für ${visit.customer.projectCode} vorgemerkt`)
+    notify('Angebots-Entwurf vorbereitet')
   }
 
   function handleJumpToItem(itemId: string) {
-    if (roleView === 'support') {
-      setRoleView('overview')
-    }
+    if (roleView === 'support') setRoleView('overview')
     setHighlightedItemId(itemId)
     window.setTimeout(() => {
-      const el = document.getElementById(`checklist-item-${itemId}`)
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      document.getElementById(`checklist-item-${itemId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
     }, 50)
     window.setTimeout(() => {
       setHighlightedItemId((cur) => (cur === itemId ? null : cur))
-    }, 2400)
+    }, 2200)
   }
 
   const filledCount = visit.items.filter((i) => i.status === 'filled').length
-  const openFlagsCount = visit.flags.filter((f) => !f.resolved).length
 
   return (
     <div className="min-h-screen bg-[#F7F5EF] pb-24 text-[#1B1D20]">
@@ -782,7 +636,7 @@ export function App() {
         onExportJson={handleExportJson}
         onRerunPipeline={() =>
           triggerIncrementalPipeline(['triage', 'facts', 'fill', 'crosscheck'], () =>
-            notify('4-stufige Pipeline vollständig neu durchgelaufen'),
+            notify('Pipeline aktualisiert'),
           )
         }
         onOpenEvalModal={() => setEvalModalOpen(true)}
@@ -791,112 +645,107 @@ export function App() {
           setVisits(cloneInitialVisits())
           setEditMode(false)
           setRoleView('overview')
-          notify('Demo-Daten zurückgesetzt')
+          notify('Demo zurückgesetzt')
         }}
       />
 
-      <main className="mx-auto max-w-[1260px] px-4 pt-6 sm:px-6">
-        {/* Page Title & Status Pills mirroring Shopify "S-1390  • Bezahlt  ○ Nicht ausgeführt" */}
-        <div className="mb-5 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#1A1A1A] tabular-nums">
-              {visit.orderNumber}
-            </h1>
-            <span className="text-[20px] font-medium text-[#616161]">· {visit.title}</span>
+      <main className="mx-auto max-w-[1220px] px-4 pt-7 sm:px-6">
+        {/* Quiet Shopify-style header: Title + max 2 calm pills + subtle role toggle */}
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#1B1D20] tabular-nums">
+                {visit.orderNumber}
+              </h1>
+              <span className="text-[19px] font-normal text-[#71717A]">{visit.title}</span>
 
-            {/* Completeness gate badge: Standard Complete vs Praxis-Exception */}
-            {visit.submissionCompleteness === 'complete' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Vollständig eingereicht
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECE9E1] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] tabular-nums">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#52525B]" />
+                {visit.submissionCompleteness === 'complete'
+                  ? `Vollständig (${filledCount}/${visit.items.length})`
+                  : `Ausnahme (${filledCount}/${visit.items.length})`}
               </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[12px] font-semibold text-[#92400E]">
-                <AlertCircle className="h-3.5 w-3.5" />
-                Praxis-Ausnahme
-              </span>
-            )}
 
-            {/* Grounded completion pill */}
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8E8E8] px-2.5 py-0.5 text-[12px] font-medium text-[#303030] tabular-nums">
-              <span className="h-2 w-2 rounded-full bg-[#4A4A4A]" />
-              {filledCount}/{visit.items.length} Belegt
-            </span>
+              {visit.reviewStatus === 'approved' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7EE] px-2.5 py-0.5 text-[12px] font-medium text-[#15803D]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                  Freigegeben
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2B2] px-2.5 py-0.5 text-[12px] font-medium text-[#5C4500]">
+                  <Circle className="h-2.5 w-2.5 stroke-[2.5]" />
+                  {visit.reviewStatus === 'in_clarification' ? 'In Klärung' : 'Prüfung offen'}
+                </span>
+              )}
+            </div>
 
-            {/* Review status pill */}
-            {visit.reviewStatus === 'approved' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Geprüft & freigegeben
-              </span>
-            ) : visit.reviewStatus === 'in_clarification' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#6B21A8]">
-                <Circle className="h-3 w-3 stroke-[2.5]" />
-                Klärung durch CS
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE867] px-2.5 py-0.5 text-[12px] font-semibold text-[#473600]">
-                <Circle className="h-3 w-3 stroke-[2.5]" />
-                {openFlagsCount > 0 ? `Prüfung offen (${openFlagsCount})` : 'Bereit zur Freigabe'}
-              </span>
-            )}
+            <p className="text-[13px] text-[#71717A]">
+              {visit.createdAtLabel} · {visit.consultant.name} · {visit.scopeSummary}
+            </p>
           </div>
 
-          <p className="text-[13px] text-[#616161]">
-            {visit.createdAtLabel} von {visit.sourceLabel} · {visit.scopeSummary}
-          </p>
+          {/* Minimal 2-tab switch: Planung vs Customer Support */}
+          <div className="inline-flex rounded-full bg-[#ECE9E1] p-0.5 text-[12.5px]">
+            <button
+              type="button"
+              onClick={() => setRoleView('overview')}
+              className={cn(
+                'rounded-full px-3.5 py-1 font-medium transition-colors cursor-pointer',
+                roleView !== 'support'
+                  ? 'bg-white text-[#1B1D20] shadow-2xs'
+                  : 'text-[#71717A] hover:text-[#1B1D20]',
+              )}
+            >
+              Planung
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoleView('support')}
+              className={cn(
+                'rounded-full px-3.5 py-1 font-medium transition-colors cursor-pointer',
+                roleView === 'support'
+                  ? 'bg-white text-[#1B1D20] shadow-2xs'
+                  : 'text-[#71717A] hover:text-[#1B1D20]',
+              )}
+            >
+              Customer Support
+            </button>
+          </div>
         </div>
 
-        {/* Two-column grid: ~66% main flow, ~34% clean right sidebar */}
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[minmax(0,1fr)_350px]">
-          {/* Left Main Column */}
-          <div className="min-w-0 space-y-7">
-            {/* Operational Status, Completeness Gate, Handoff Tasks & Role Switcher */}
-            <WorkflowHandoffBar
+        {/* Calm 2-column Shopify layout */}
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_310px]">
+          <div className="min-w-0 space-y-8">
+            <StatusAndFlagsCard
               visit={visit}
-              roleView={roleView}
-              onChangeRoleView={setRoleView}
+              hasHakPhoto={hasHakPhoto}
+              isRerunning={isRerunning}
+              onChangeReviewStatus={handleChangeReviewStatus}
               onChangeOwner={handleChangeOwner}
               onChangeWorkflowStage={handleChangeWorkflowStage}
-              onToggleTask={handleToggleTask}
+              onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
+              onSimulateHakPhoto={handleSimulateHakPhoto}
+              onRequestRetake={handleRequestRetake}
+              onToggleFlagResolved={handleToggleFlagResolved}
+              onInspectEvidence={(primary, title, secondary) =>
+                setInspectedEvidence({ primary, secondary, title })
+              }
               onJumpToItem={handleJumpToItem}
             />
 
-            {/* Customer Support Workspace (shown first in CS mode, or when exception is open) */}
-            {roleView === 'support' && (
+            {roleView === 'support' ? (
               <CustomerSupportPanel
                 visit={visit}
                 hasHakPhoto={hasHakPhoto}
                 onLogCustomerOutreach={handleLogCustomerOutreach}
                 onHandoffToPlanner={() => {
                   handleChangeOwner('planner-christoph')
-                  setRoleView('planner')
+                  setRoleView('overview')
                 }}
                 onSimulateHakPhoto={handleSimulateHakPhoto}
                 onNotify={notify}
               />
-            )}
-
-            {/* Status & Flags (shown in Overview & Planner mode) */}
-            {roleView !== 'support' && (
-              <StatusAndFlagsCard
-                visit={visit}
-                hasHakPhoto={hasHakPhoto}
-                isRerunning={isRerunning}
-                onChangeReviewStatus={handleChangeReviewStatus}
-                onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
-                onSimulateHakPhoto={handleSimulateHakPhoto}
-                onRequestRetake={handleRequestRetake}
-                onToggleFlagResolved={handleToggleFlagResolved}
-                onInspectEvidence={(primary, title, secondary) =>
-                  setInspectedEvidence({ primary, secondary, title })
-                }
-                onJumpToItem={handleJumpToItem}
-              />
-            )}
-
-            {/* Reonic Checklist (shown in Overview & Planner mode) */}
-            {roleView !== 'support' && (
+            ) : (
               <ChecklistCard
                 blocks={visit.blocks}
                 items={visit.items}
@@ -911,7 +760,6 @@ export function App() {
               />
             )}
 
-            {/* Photos & Slots (always useful for both Planner & CS!) */}
             <PhotoSlotsCard
               slots={visit.photoSlots}
               photos={visit.photos}
@@ -923,7 +771,6 @@ export function App() {
               }
             />
 
-            {/* Blocks & Role-Filtered Chronik */}
             <BlocksAndTimeline
               availableExtraBlocks={visit.availableExtraBlocks}
               timeline={visit.timeline}
@@ -932,13 +779,11 @@ export function App() {
             />
           </div>
 
-          {/* Right Sidebar */}
           <RightSidebar
             visit={visit}
-            onChangeOwner={handleChangeOwner}
             onUpdateNotes={(notes) => {
               updateCurrentVisit((curr) => ({ ...curr, notes }))
-              notify('Interne Notiz gespeichert')
+              notify('Notiz gespeichert')
             }}
             onAddTag={(tag) => {
               updateCurrentVisit((curr) =>
@@ -951,8 +796,6 @@ export function App() {
                 tags: curr.tags.filter((t) => t !== tag),
               }))
             }}
-            onOpenFollowUpModal={() => setFollowUpOpen(true)}
-            onSwitchToSupport={() => setRoleView('support')}
             onExportJson={handleExportJson}
             onOpenHouseBrief={() => setHouseBriefOpen(true)}
             onNotify={notify}
@@ -970,9 +813,9 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 right-5 z-50 flex items-center gap-2 rounded-full bg-[#1A1A1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-xl"
+          className="fixed bottom-20 right-5 z-50 flex items-center gap-2 rounded-full bg-[#1B1D20] px-4 py-2 text-[13px] font-medium text-white shadow-xl"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#FBBF24]" />
+          <Sparkles className="h-3.5 w-3.5 text-[#1C71EF]" />
           <span>{toast}</span>
         </div>
       )}

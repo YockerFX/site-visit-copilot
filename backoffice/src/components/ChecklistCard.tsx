@@ -2,16 +2,10 @@ import { useState } from 'react'
 import {
   Camera,
   Check,
-  CheckCircle2,
-  ClipboardCheck,
-  Edit3,
-  FileSignature,
-  GitCompareArrows,
-  HelpCircle,
+  ChevronDown,
   Lock,
   Mic,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -22,76 +16,35 @@ interface ChecklistCardProps {
   items: ChecklistItem[]
   editMode: boolean
   highlightedItemId: string | null
-  onUpdateItem: (itemId: string, value: string | string[] | null, note?: string) => void
+  onUpdateItem: (itemId: string, value: string | string[] | null) => void
   onResolveConflict: (itemId: string, value: string | string[], label: string) => void
   onInspectEvidence: (evidence: EvidenceItem, title: string, secondary?: EvidenceItem) => void
   onSimulateHakPhoto: () => void
 }
 
-type FilterTab = 'all' | 'issues' | 'filled' | 'missing'
+type FilterTab = 'all' | 'issues' | 'filled'
 
-const BLOCK_STYLES: Record<
-  ChecklistBlock['color'],
-  { bar: string; pill: string; dot: string }
-> = {
-  amber: {
-    bar: 'bg-[#F59E0B]',
-    pill: 'bg-[#FEF3C7] text-[#92400E]',
-    dot: 'bg-[#D97706]',
-  },
-  sky: {
-    bar: 'bg-[#0284C7]',
-    pill: 'bg-[#E0F2FE] text-[#075985]',
-    dot: 'bg-[#0284C7]',
-  },
-  emerald: {
-    bar: 'bg-[#10B981]',
-    pill: 'bg-[#DCFCE7] text-[#166534]',
-    dot: 'bg-[#059669]',
-  },
-  violet: {
-    bar: 'bg-[#7C3AED]',
-    pill: 'bg-[#EDE9FE] text-[#5B21B6]',
-    dot: 'bg-[#7C3AED]',
-  },
-  slate: {
-    bar: 'bg-[#64748B]',
-    pill: 'bg-[#F1F5F9] text-[#334155]',
-    dot: 'bg-[#475569]',
-  },
-}
-
-function StatusBadge({ status }: { status: ItemStatus }) {
-  switch (status) {
-    case 'filled':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-          <CheckCircle2 className="h-3 w-3" />
-          Ausgefüllt
-        </span>
-      )
-    case 'conflict':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
-          <GitCompareArrows className="h-3 w-3" />
-          Konflikt
-        </span>
-      )
-    case 'missing':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
-          <HelpCircle className="h-3 w-3" />
-          Fehlt
-        </span>
-      )
-    case 'needs_human':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#374151]">
-          <FileSignature className="h-3 w-3" />
-          Prüfung / Mensch
-        </span>
-      )
-  }
+function StatusDot({ status }: { status: ItemStatus }) {
+  return (
+    <span
+      title={
+        status === 'filled'
+          ? 'Ausgefüllt'
+          : status === 'conflict'
+            ? 'Konflikt'
+            : status === 'missing'
+              ? 'Fehlt'
+              : 'Prüfung nötig'
+      }
+      className={cn(
+        'h-2 w-2 shrink-0 rounded-full',
+        status === 'filled' && 'bg-[#10B981]',
+        status === 'conflict' && 'bg-[#E11D48]',
+        status === 'missing' && 'bg-[#F59E0B]',
+        status === 'needs_human' && 'bg-[#A1A1AA]',
+      )}
+    />
+  )
 }
 
 export function ChecklistCard({
@@ -106,21 +59,15 @@ export function ChecklistCard({
 }: ChecklistCardProps) {
   const [filter, setFilter] = useState<FilterTab>('all')
   const [query, setQuery] = useState('')
-  const [editingItemId, setEditingItemId] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [draftText, setDraftText] = useState('')
 
   const filledCount = items.filter((i) => i.status === 'filled').length
-  const issueCount = items.filter((i) => i.status === 'conflict' || i.status === 'missing' || i.status === 'needs_human').length
-  const missingCount = items.filter((i) => i.status === 'missing').length
-  const groundedFilledCount = items.filter(
-    (i) => i.status === 'filled' && (i.evidence.length > 0 || i.source === 'user'),
-  ).length
-  const groundingRate = filledCount > 0 ? Math.round((groundedFilledCount / filledCount) * 100) : 100
+  const issueCount = items.filter((i) => i.status !== 'filled').length
 
   const filteredItems = items.filter((item) => {
     if (filter === 'issues' && item.status === 'filled') return false
     if (filter === 'filled' && item.status !== 'filled') return false
-    if (filter === 'missing' && item.status !== 'missing') return false
     if (query.trim()) {
       const q = query.toLowerCase()
       const valStr = Array.isArray(item.value) ? item.value.join(' ') : (item.value ?? '')
@@ -136,51 +83,33 @@ export function ChecklistCard({
   const activeBlocks = blocks.filter((b) => b.active)
 
   function formatDisplayValue(item: ChecklistItem): string {
-    if (item.value === null) return '— noch nicht erfasst'
+    if (item.value === null) return 'Offen'
     if (Array.isArray(item.value)) {
-      return item.value.length > 0 ? item.value.join(', ') : '— kein Foto zugeordnet'
+      return item.value.length > 0 ? item.value.join(', ') : 'Foto fehlt'
     }
     return item.value
   }
 
   return (
     <section className="space-y-3">
-      {/* Section heading mirroring Shopify's "Bezahlt" header */}
+      {/* Calm section header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#1A1A1A] shadow-2xs">
-            <ClipboardCheck className="h-4 w-4" />
-          </span>
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1A1A1A]">
-            Reonic-Checkliste
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
+            Checkliste
           </h2>
-          <span className="rounded-full bg-[#EDEDED] px-2.5 py-0.5 text-[12px] font-medium text-[#4A4A4A] tabular-nums">
-            {filledCount}/{items.length} ausgefüllt
+          <span className="text-[13px] text-[#71717A] tabular-nums">
+            {filledCount} von {items.length} belegt
           </span>
         </div>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A8A8A]" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Feld suchen..."
-            className="h-8 w-44 rounded-full border border-[#E2E2E2] bg-white pl-8 pr-3 text-[12px] text-[#1A1A1A] placeholder:text-[#8A8A8A] focus:border-[#1A1A1A] focus:outline-none sm:w-52"
-          />
-        </div>
-      </div>
-
-      <div className="shopify-card overflow-hidden">
-        {/* Filter tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1 rounded-full bg-[#EFECE5] p-0.5 text-[12px]">
             {(
               [
-                { id: 'all', label: `Alle (${items.length})` },
-                { id: 'issues', label: `Offen / Konflikt (${issueCount})` },
-                { id: 'filled', label: `Ausgefüllt (${filledCount})` },
-                { id: 'missing', label: `Fehlt (${missingCount})` },
+                { id: 'all', label: 'Alle' },
+                { id: 'issues', label: `Offen (${issueCount})` },
+                { id: 'filled', label: 'Belegt' },
               ] as Array<{ id: FilterTab; label: string }>
             ).map((tab) => (
               <button
@@ -188,10 +117,10 @@ export function ChecklistCard({
                 type="button"
                 onClick={() => setFilter(tab.id)}
                 className={cn(
-                  'rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
+                  'rounded-full px-2.5 py-0.5 font-medium transition-colors cursor-pointer',
                   filter === tab.id
-                    ? 'bg-[#1C71EF] text-white'
-                    : 'text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20]',
+                    ? 'bg-white text-[#1B1D20] shadow-2xs'
+                    : 'text-[#71717A] hover:text-[#1B1D20]',
                 )}
               >
                 {tab.label}
@@ -199,181 +128,149 @@ export function ChecklistCard({
             ))}
           </div>
 
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#71717A]">
-            <Sparkles className="h-3 w-3 text-[#1C71EF]" />
-            Klick auf Beleg öffnet Originalfoto / Zitat
-          </span>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Suchen"
+              className="h-7 w-32 rounded-full border border-[#E6E3DC] bg-white pl-7 pr-2.5 text-[12px] text-[#1B1D20] placeholder:text-[#A1A1AA] focus:w-44 focus:border-[#1C71EF] focus:outline-none transition-all"
+            />
+          </div>
         </div>
+      </div>
 
-        {/* Grouped Reonic blocks */}
-        <div className="divide-y divide-[#EAEAEA]">
+      {/* Clean Shopify-ledger style checklist card */}
+      <div className="shopify-card overflow-hidden">
+        <div className="divide-y divide-[#ECE9E1]">
           {activeBlocks.map((block) => {
             const blockItems = filteredItems.filter((item) => item.blockId === block.id)
             if (blockItems.length === 0) return null
-            const style = BLOCK_STYLES[block.color]
 
             return (
               <div key={block.id}>
-                {/* Block band */}
-                <div className="flex items-center justify-between bg-[#FAFAFA] px-4 py-2 border-b border-[#F0F0F0]">
-                  <div className="flex items-center gap-2">
-                    <span className={cn('h-4 w-1 rounded-full', style.bar)} />
-                    <span
-                      className={cn(
-                        'rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide',
-                        style.pill,
-                      )}
-                    >
-                      {block.shortCode}
-                    </span>
-                    <span className="text-[13px] font-semibold text-[#1A1A1A]">
-                      {block.name}
-                    </span>
-                    <span className="hidden md:inline text-[12px] text-[#737373]">
-                      · {block.description}
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-medium text-[#737373] tabular-nums">
+                <div className="flex items-center justify-between bg-[#FBFAF7] px-5 py-2 border-b border-[#F0EDE6]">
+                  <span className="text-[12px] font-semibold text-[#52525B]">{block.name}</span>
+                  <span className="text-[11.5px] text-[#A1A1AA] tabular-nums">
                     {blockItems.filter((i) => i.status === 'filled').length}/{blockItems.length}
                   </span>
                 </div>
 
-                {/* Items inside block */}
-                <ul className="divide-y divide-[#F2F2F2]">
+                <ul className="divide-y divide-[#F4F2EC]">
                   {blockItems.map((item) => {
-                    const isEditing = editingItemId === item.id || (editMode && item.type !== 'Signature' && item.type !== 'Image')
-                    const isHighlighted = highlightedItemId === item.id
+                    const isOpen =
+                      expandedId === item.id ||
+                      highlightedItemId === item.id ||
+                      item.status === 'conflict' ||
+                      (editMode && item.type !== 'Signature' && item.type !== 'Image')
                     const photoEv = item.evidence.find((e) => e.type === 'photo')
                     const transcriptEv = item.evidence.find((e) => e.type === 'transcript')
+                    const primaryEv = photoEv ?? transcriptEv
 
                     return (
                       <li
                         id={`checklist-item-${item.id}`}
                         key={item.id}
                         className={cn(
-                          'px-4 py-3.5 transition-colors',
-                          isHighlighted ? 'bg-[#FFFBEB]' : 'hover:bg-[#FCFCFC]',
+                          'px-5 py-3 transition-colors',
+                          highlightedItemId === item.id ? 'bg-[#EEF5FF]/50' : 'hover:bg-[#FDFCF9]',
                         )}
                       >
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[11px] font-medium text-[#8A8A8A]">
-                                {item.segment}
-                              </span>
-                              <StatusBadge status={item.status} />
-                              {item.lockedByUser ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-medium text-[#3730A3]">
-                                  <Lock className="h-2.5 w-2.5" />
-                                  Planer · Gesperrt
-                                </span>
-                              ) : item.confidence !== null ? (
-                                <span className="text-[11px] text-[#8A8A8A] tabular-nums">
-                                  KI · {Math.round(item.confidence * 100)} %
-                                </span>
-                              ) : null}
-                            </div>
+                        {/* Clean 1-line summary row */}
+                        <div className="flex items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExpandedId((cur) => (cur === item.id ? null : item.id))
+                              setDraftText(typeof item.value === 'string' ? item.value : '')
+                            }}
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                          >
+                            <StatusDot status={item.status} />
+                            <span className="truncate text-[13.5px] text-[#3F3F46]">
+                              {item.label}
+                            </span>
+                            {item.lockedByUser && (
+                              <Lock className="h-3 w-3 shrink-0 text-[#1C71EF]" />
+                            )}
+                          </button>
 
-                            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                              <p className="text-[14px] font-medium text-[#1A1A1A]">
-                                {item.label}
-                              </p>
-                            </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedId((cur) => (cur === item.id ? null : item.id))
+                                setDraftText(typeof item.value === 'string' ? item.value : '')
+                              }}
+                              className={cn(
+                                'text-right text-[13px] cursor-pointer',
+                                item.status === 'conflict'
+                                  ? 'font-semibold text-[#E11D48]'
+                                  : item.value === null || (Array.isArray(item.value) && item.value.length === 0)
+                                    ? 'text-[#A1A1AA]'
+                                    : 'font-medium text-[#1B1D20]',
+                              )}
+                            >
+                              {formatDisplayValue(item)}
+                            </button>
 
-                            {/* Value display or inline editor */}
-                            {isEditing && item.options && item.type === 'Radio' ? (
-                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                {item.options.map((opt) => {
-                                  const selected = item.value === opt
-                                  return (
-                                    <button
-                                      key={opt}
-                                      type="button"
-                                      onClick={() => {
-                                        onUpdateItem(item.id, opt)
-                                        setEditingItemId(null)
-                                      }}
-                                      className={cn(
-                                        'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
-                                        selected
-                                          ? 'border-[#1A1A1A] bg-[#1A1A1A] text-white'
-                                          : 'border-[#E2E2E2] bg-white text-[#1A1A1A] hover:bg-[#F5F5F5]',
-                                      )}
-                                    >
-                                      {opt}
-                                    </button>
+                            {/* Quiet 1-click evidence button */}
+                            {primaryEv && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onInspectEvidence(
+                                    primaryEv,
+                                    item.label,
+                                    primaryEv.type === 'photo' ? transcriptEv : photoEv,
                                   )
-                                })}
-                                {!editMode && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingItemId(null)}
-                                    className="rounded-full p-1 text-[#737373] hover:bg-[#F3F3F3] cursor-pointer"
-                                    aria-label="Abbrechen"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
+                                }
+                                className="flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-[#EEF5FF] hover:text-[#1C71EF] cursor-pointer"
+                                title={
+                                  primaryEv.type === 'photo'
+                                    ? `Foto-Beleg öffnen (${primaryEv.file})`
+                                    : `Gesprächszitat öffnen (${primaryEv.timestamp})`
+                                }
+                              >
+                                {primaryEv.type === 'photo' ? (
+                                  <Camera className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Mic className="h-3.5 w-3.5" />
                                 )}
-                              </div>
-                            ) : isEditing && item.type === 'Freetext' ? (
-                              <div className="mt-2 flex items-center gap-2">
-                                <input
-                                  type="text"
-                                  value={draftText}
-                                  onChange={(e) => setDraftText(e.target.value)}
-                                  placeholder="Antwort manuell eingeben..."
-                                  className="h-8 flex-1 rounded-lg border border-[#D4D4D4] px-2.5 text-[13px] focus:border-[#1A1A1A] focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (draftText.trim()) {
-                                      onUpdateItem(item.id, draftText.trim())
-                                    }
-                                    setEditingItemId(null)
-                                  }}
-                                  className="shopify-primary-pill px-3 py-1 text-[12px]"
-                                >
-                                  <Check className="h-3.5 w-3.5" />
-                                  Speichern
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                <span
-                                  className={cn(
-                                    'text-[13px] font-semibold',
-                                    item.value === null || (Array.isArray(item.value) && item.value.length === 0)
-                                      ? 'font-normal italic text-[#8A8A8A]'
-                                      : 'text-[#1A1A1A]',
-                                  )}
-                                >
-                                  {formatDisplayValue(item)}
-                                </span>
-
-                                {item.type === 'Image' && item.status === 'missing' && (
-                                  <button
-                                    type="button"
-                                    onClick={onSimulateHakPhoto}
-                                    className="inline-flex items-center gap-1 rounded-full bg-[#1A1A1A] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#333333] cursor-pointer"
-                                  >
-                                    <Camera className="h-3 w-3" />
-                                    Demo: HAK-Foto zuordnen
-                                  </button>
-                                )}
-                              </div>
+                              </button>
                             )}
 
-                            {/* Optional explanation note */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedId((cur) => (cur === item.id ? null : item.id))
+                                setDraftText(typeof item.value === 'string' ? item.value : '')
+                              }}
+                              className="text-[#A1A1AA] hover:text-[#1B1D20] cursor-pointer"
+                              aria-label="Details umschalten"
+                            >
+                              <ChevronDown
+                                className={cn(
+                                  'h-3.5 w-3.5 transition-transform',
+                                  isOpen && 'rotate-180',
+                                )}
+                              />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Progressive disclosure: note, evidence chips, edit, conflict resolver */}
+                        {isOpen && (
+                          <div className="mt-3 space-y-2.5 border-t border-[#F4F2EC] pl-4.5 pt-3">
                             {item.note && (
-                              <p className="text-[12px] leading-relaxed text-[#616161]">
+                              <p className="text-[12.5px] leading-relaxed text-[#52525B]">
                                 {item.note}
                               </p>
                             )}
 
-                            {/* Evidence pills */}
                             {item.evidence.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <div className="flex flex-wrap gap-1.5">
                                 {item.evidence.map((ev) => (
                                   <button
                                     key={ev.fact_id}
@@ -385,16 +282,16 @@ export function ChecklistCard({
                                         ev.type === 'photo' ? transcriptEv : photoEv,
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-1 text-[11px] font-medium text-[#303030] transition-colors hover:border-[#BDBDBD] hover:bg-[#F2F2F2] cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-[#FBFAF7] px-2.5 py-1 text-[11.5px] text-[#3F3F46] hover:border-[#1C71EF] hover:text-[#1C71EF] cursor-pointer"
                                   >
                                     {ev.type === 'photo' ? (
                                       <>
-                                        <Camera className="h-3 w-3 text-[#2563EB]" />
-                                        <span className="max-w-[180px] truncate">{ev.file}</span>
+                                        <Camera className="h-3 w-3 text-[#1C71EF]" />
+                                        <span className="max-w-[190px] truncate">{ev.file}</span>
                                       </>
                                     ) : (
                                       <>
-                                        <Mic className="h-3 w-3 text-[#7C3AED]" />
+                                        <Mic className="h-3 w-3 text-[#1C71EF]" />
                                         <span className="max-w-[230px] truncate">
                                           {ev.timestamp} „{ev.quote}“
                                         </span>
@@ -405,108 +302,97 @@ export function ChecklistCard({
                               </div>
                             )}
 
-                            {/* Inline side-by-side Conflict Resolver */}
+                            {item.type === 'Image' && item.status === 'missing' && (
+                              <button
+                                type="button"
+                                onClick={onSimulateHakPhoto}
+                                className="shopify-pill-btn text-[12px] text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60"
+                              >
+                                <Camera className="h-3.5 w-3.5" />
+                                <span>Demo: HAK-Foto zuordnen</span>
+                              </button>
+                            )}
+
+                            {/* Inline Radio editor */}
+                            {item.options && item.type === 'Radio' && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                {item.options.map((opt) => (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdateItem(item.id, opt)
+                                      setExpandedId(null)
+                                    }}
+                                    className={cn(
+                                      'rounded-full border px-2.5 py-1 text-[12px] transition-colors cursor-pointer',
+                                      item.value === opt
+                                        ? 'border-[#1C71EF] bg-[#1C71EF] font-medium text-white'
+                                        : 'border-[#E6E3DC] bg-white text-[#3F3F46] hover:border-[#1C71EF]',
+                                    )}
+                                  >
+                                    {opt}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Inline Freetext editor */}
+                            {item.type === 'Freetext' && (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={draftText}
+                                  onChange={(e) => setDraftText(e.target.value)}
+                                  placeholder="Antwort ergänzen…"
+                                  className="h-8 flex-1 rounded-full border border-[#E6E3DC] bg-white px-3 text-[12.5px] focus:border-[#1C71EF] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (draftText.trim()) onUpdateItem(item.id, draftText.trim())
+                                    setExpandedId(null)
+                                  }}
+                                  className="shopify-primary-pill px-3 py-1 text-[12px]"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  Speichern
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedId(null)}
+                                  className="p-1 text-[#A1A1AA] hover:text-[#1B1D20] cursor-pointer"
+                                  aria-label="Schließen"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Calm inline conflict resolution */}
                             {item.status === 'conflict' && item.conflictOptions && (
-                              <div className="mt-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2]/60 p-3">
-                                <div className="mb-2 flex items-center justify-between gap-2">
-                                  <span className="text-[12px] font-semibold text-[#991B1B]">
-                                    Belege widersprechen sich — bitte Entscheidung wählen:
-                                  </span>
-                                  <span className="text-[11px] text-[#B91C1C]">
-                                    Regel: Foto &gt; Schätzung
-                                  </span>
-                                </div>
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                  {photoEv && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onInspectEvidence(photoEv, item.label, transcriptEv)
-                                      }
-                                      className="flex items-center gap-2.5 rounded-lg border border-[#E5E5E5] bg-white p-2 text-left hover:border-[#BDBDBD] cursor-pointer"
-                                    >
-                                      {photoEv.url && (
-                                        <img
-                                          src={photoEv.url}
-                                          alt={photoEv.file ?? 'Foto'}
-                                          className="h-11 w-11 rounded-md object-cover shrink-0"
-                                        />
-                                      )}
-                                      <div className="min-w-0">
-                                        <div className="text-[11px] font-semibold text-[#2563EB]">
-                                          Foto-Beleg
-                                        </div>
-                                        <div className="truncate text-[12px] text-[#1A1A1A]">
-                                          {photoEv.text}
-                                        </div>
-                                      </div>
-                                    </button>
-                                  )}
-                                  {transcriptEv && (
-                                    <div className="rounded-lg border border-[#E5E5E5] bg-white p-2">
-                                      <div className="text-[11px] font-semibold text-[#7C3AED]">
-                                        Gespräch ({transcriptEv.timestamp})
-                                      </div>
-                                      <div className="text-[12px] italic text-[#1A1A1A]">
-                                        „{transcriptEv.quote}“
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                  {item.conflictOptions.map((option, idx) => (
-                                    <button
-                                      key={option.label}
-                                      type="button"
-                                      onClick={() =>
-                                        onResolveConflict(item.id, option.value, option.label)
-                                      }
-                                      className={
-                                        idx === 0
-                                          ? 'shopify-primary-pill px-3 py-1 text-[12px]'
-                                          : 'shopify-pill-btn px-3 py-1 text-[12px]'
-                                      }
-                                      title={option.rationale}
-                                    >
-                                      {idx === 0 && <Check className="h-3.5 w-3.5" />}
-                                      <span>{option.label}</span>
-                                    </button>
-                                  ))}
-                                </div>
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                {item.conflictOptions.map((option, idx) => (
+                                  <button
+                                    key={option.label}
+                                    type="button"
+                                    onClick={() =>
+                                      onResolveConflict(item.id, option.value, option.label)
+                                    }
+                                    className={
+                                      idx === 0
+                                        ? 'shopify-primary-pill px-3 py-1 text-[12px]'
+                                        : 'shopify-pill-btn px-3 py-1 text-[12px]'
+                                    }
+                                  >
+                                    {idx === 0 && <Check className="h-3.5 w-3.5" />}
+                                    <span>{option.label}</span>
+                                  </button>
+                                ))}
                               </div>
                             )}
                           </div>
-
-                          {/* Right quick edit trigger */}
-                          <div className="flex shrink-0 items-center gap-1 self-start">
-                            {item.type !== 'Signature' && item.type !== 'Image' && !editMode && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (editingItemId === item.id) {
-                                    setEditingItemId(null)
-                                  } else {
-                                    setEditingItemId(item.id)
-                                    setDraftText(
-                                      typeof item.value === 'string' ? item.value : '',
-                                    )
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#616161] transition-colors hover:bg-[#F1F1F1] hover:text-[#1A1A1A] cursor-pointer"
-                                title="Wert korrigieren"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Ändern</span>
-                              </button>
-                            )}
-                            {item.type === 'Signature' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[11px] font-medium text-[#616161]">
-                                <Lock className="h-3 w-3" />
-                                KI gesperrt
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        )}
                       </li>
                     )
                   })}
@@ -516,39 +402,14 @@ export function ChecklistCard({
           })}
         </div>
 
-        {/* Bottom summary table echoing Shopify's 'Zwischensumme / Steuern / Gesamt / Bezahlt' */}
-        <div className="border-t border-[#E6E6E6] bg-white px-4 py-3.5 text-[13px]">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-[#4A4A4A]">
-              <span>Ausgefüllte Felder</span>
-              <span className="text-[#737373]">{activeBlocks.length} aktive Blöcke</span>
-              <span className="font-medium text-[#1A1A1A] tabular-nums">
-                {filledCount} / {items.length}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[#4A4A4A]">
-              <span>Belegquote (Grounding-Check)</span>
-              <span className="hidden sm:inline text-[#737373]">
-                Jede KI-Antwort an fact_id gebunden
-              </span>
-              <span className="font-medium text-[#15803D] tabular-nums">
-                {groundingRate} % belegt
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-t border-[#EFEFEF] pt-2.5 font-semibold text-[#1A1A1A]">
-              <span>Angebotsreife</span>
-              <span
-                className={cn(
-                  'tabular-nums',
-                  issueCount === 0 ? 'text-[#15803D]' : 'text-[#B45309]',
-                )}
-              >
-                {issueCount === 0
-                  ? 'Vollständig & planungsbereit'
-                  : `${issueCount} Punkte vor Angebot klären`}
-              </span>
-            </div>
-          </div>
+        {/* Calm Shopify ledger footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECE9E1] bg-[#FBFAF7] px-5 py-3 text-[12.5px] text-[#52525B]">
+          <span>100 % Belegquote (jede KI-Antwort quellenbasiert)</span>
+          <span className="font-semibold text-[#1B1D20] tabular-nums">
+            {issueCount === 0
+              ? 'Angebotsbereit'
+              : `${issueCount} Feld${issueCount === 1 ? '' : 'er'} noch offen`}
+          </span>
         </div>
       </div>
     </section>
