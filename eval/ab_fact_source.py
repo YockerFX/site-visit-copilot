@@ -69,6 +69,127 @@ def _non_prior(fact: dict) -> bool:
     return bool(prov) and any(p.get("source_type") != "d3_prior" for p in prov)
 
 
+def _short_id(fact_id: str | None, limit: int = 16) -> str | None:
+    if not fact_id:
+        return None
+    s = str(fact_id)
+    return s if len(s) <= limit else s[:limit]
+
+
+def _clip_quote(quote: str | None, limit: int = 60) -> str | None:
+    if not quote:
+        return None
+    text = " ".join(str(quote).split())
+    if not text:
+        return None
+    if len(text) <= limit:
+        return text
+    return text[: limit - 3] + "..."
+
+
+def _extract_trace(targets: list[str], records: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    trace: dict[str, dict[str, Any]] = {}
+    for ck in targets:
+        rec = records.get(ck)
+        if rec is None:
+            trace[ck] = {
+                "resolved_value": None,
+                "status": "missing",
+                "resolved_fact_id": None,
+                "candidates": [],
+            }
+            continue
+        resolved_fid = getattr(rec, "resolved_fact_id", None)
+        cands = []
+        for cand in getattr(rec, "candidates", []) or []:
+            entry: dict[str, Any] = {
+                "fact_id": _short_id(getattr(cand, "fact_id", None)) or "",
+                "source_type": str(getattr(cand, "source_type", "")),
+                "value": getattr(cand, "value", None),
+                "confidence": round(float(getattr(cand, "confidence", 0.0)), 3),
+                "won": resolved_fid is not None and getattr(cand, "fact_id", None) == resolved_fid,
+            }
+            clipped = _clip_quote(getattr(cand, "quote", None))
+            if clipped:
+                entry["quote"] = clipped
+            cands.append(entry)
+        trace[ck] = {
+            "resolved_value": getattr(rec, "resolved_value", None),
+            "status": str(getattr(rec, "status", "missing")),
+            "resolved_fact_id": _short_id(resolved_fid),
+            "candidates": cands,
+        }
+    return trace
+
+
+def format_trace_lines(row: dict[str, Any], mode: str | None = None, indent: str = "      ") -> list[str]:
+    trace = row.get("trace") or {}
+    if not trace:
+        return []
+    prefix = f"[{mode}] " if mode else ""
+    lines: list[str] = []
+    for ck, info in trace.items():
+        lines.append(
+            f"{indent}{prefix}{ck}: resolved={info.get('resolved_value')!r} status={info.get('status', 'missing')}"
+        )
+        cands = info.get("candidates") or []
+        if not cands:
+            lines.append(f"{indent}  (no candidates)")
+            continue
+        for cand in cands:
+            mark = "*" if cand.get("won") else " "
+            conf = float(cand.get("confidence", 0.0))
+            fid = _short_id(cand.get("fact_id")) or ""
+            clipped = _clip_quote(cand.get("quote"))
+            q_part = f' quote="{clipped}"' if clipped else ""
+            lines.append(
+                f"{indent}  {mark} {cand.get('source_type', '')} value={cand.get('value')!r} "
+                f"conf={conf:.2f} id={fid}{q_part}"
+            )
+    return lines
+
+
+def format_report(results: dict[str, dict[str, Any]], modes: list[str], visits: tuple[str, ...] = VISITS) -> str:
+    out_lines: list[str] = []
+    for v in visits:
+        out_lines.append(f"\n== {v}")
+        for m in modes:
+            r = results[m][v]
+            out_lines.append(
+                f"  {m:9s} correct {r['correct']}/{r['scored']}  hallucinated {r['hallucinated']}  "
+                f"flags {r['flag_recall']}  {r['elapsed_s']}s  raised {r['flags_raised']}"
+            )
+        if len(modes) == 2:
+            a, b = (results[m][v]["rows"] for m in modes)
+            for ra, rb in zip(a, b, strict=True):
+                if ra["result"] != rb["result"]:
+                    out_lines.append(
+                        f"    differs {ra['key']}: {modes[0]}={ra['result']} {modes[1]}={rb['result']}"
+                    )
+                    for m, row in ((modes[0], ra), (modes[1], rb)):
+                        if row["result"] not in ("ok", "unscorable"):
+                            out_lines.extend(format_trace_lines(row, mode=m))
+                elif ra["result"] not in ("ok", "unscorable"):
+                    out_lines.append(
+                        f"    {ra['result']} {ra['key']}: {modes[0]}={ra['result']} {modes[1]}={rb['result']}"
+                    )
+                    for m, row in ((modes[0], ra), (modes[1], rb)):
+                        out_lines.extend(format_trace_lines(row, mode=m))
+            fa, fb = (results[m][v]["flag_rows"] for m in modes)
+            for x, y in zip(fa, fb, strict=True):
+                if x["found"] != y["found"]:
+                    out_lines.append(
+                        f"    flag {x['expected']!r}: {modes[0]}={x['found']} {modes[1]}={y['found']}"
+                    )
+        else:
+            for m in modes:
+                for row in results[m][v]["rows"]:
+                    if row["result"] not in ("ok", "unscorable"):
+                        out_lines.append(f"    {row['result']} {row['key']} ({m})")
+                        out_lines.extend(format_trace_lines(row, mode=m))
+    return "\n".join(out_lines)
+
+
 def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict:
     vdir = visits_dir / visit
     expected = json.loads((vdir / "expected.json").read_text(encoding="utf-8"))
@@ -102,11 +223,12 @@ def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict
         )
         pipeline.sync_events(vid, SyncBatchRequest(visit_id=vid, events=[env]))
         out = pipeline.get_checklist_y(vid).model_dump(mode="json")
+        records = pipeline._get_state(vid).fact_store.all_records()
         elapsed = time.perf_counter() - started
-    return score(expected, out, elapsed)
+    return score(expected, out, elapsed, records=records)
 
 
-def score(expected: dict, view: dict, elapsed: float) -> dict:
+def score(expected: dict, view: dict, elapsed: float, records: dict[str, Any] | None = None) -> dict:
     facts = {f["canonical_key"]: f for f in view.get("canonical_facts", [])}
     rows: list[dict] = []
     for key, exp in expected["items"].items():
@@ -134,6 +256,8 @@ def score(expected: dict, view: dict, elapsed: float) -> dict:
             row["result"] = "ok" if ok else "wrong"
         else:
             row["result"] = "unscorable"
+        if records is not None and row["result"] not in ("ok", "unscorable"):
+            row["trace"] = _extract_trace(targets, records)
         rows.append(row)
 
     flags = view.get("flags", [])
@@ -166,24 +290,7 @@ def main() -> int:
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     results = {m: {v: run_visit(v, m, args.visits_dir) for v in VISITS} for m in modes}
     Path(args.out).write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
-
-    for v in VISITS:
-        print(f"\n== {v}")
-        for m in modes:
-            r = results[m][v]
-            print(
-                f"  {m:9s} correct {r['correct']}/{r['scored']}  hallucinated {r['hallucinated']}  "
-                f"flags {r['flag_recall']}  {r['elapsed_s']}s  raised {r['flags_raised']}"
-            )
-        if len(modes) == 2:
-            a, b = (results[m][v]["rows"] for m in modes)
-            for ra, rb in zip(a, b, strict=True):
-                if ra["result"] != rb["result"]:
-                    print(f"    differs {ra['key']}: {modes[0]}={ra['result']} {modes[1]}={rb['result']}")
-            fa, fb = (results[m][v]["flag_rows"] for m in modes)
-            for x, y in zip(fa, fb, strict=True):
-                if x["found"] != y["found"]:
-                    print(f"    flag {x['expected']!r}: {modes[0]}={x['found']} {modes[1]}={y['found']}")
+    print(format_report(results, modes))
     return 0
 
 
