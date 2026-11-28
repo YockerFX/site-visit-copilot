@@ -1,169 +1,170 @@
-# CLAUDE.md — Hackathon-Guidance (Site Visit Copilot · Reonic-Track · Big Berlin Hack 2026)
+# CLAUDE.md — Hackathon Guidance (Site Visit Copilot · Reonic Track · Big Berlin Hack 2026)
 
-Guidance für Claude Code in diesem Repo. Destilliert aus der Resilix-Arbeitsweise, umgebaut für
-**Tempo**: Wir haben 27 Stunden, eine Jury und eine Live-Demo. Die Disziplin bleibt, die Bürokratie geht.
+Guidance for Claude Code in this repo. Distilled from the Resilix workflow, rebuilt for
+**speed**: we have 27 hours, a jury, and a live demo. The discipline stays, the bureaucracy goes.
 
-> **Reading order:** diese Datei → [docs/ARBEITSWEISE.md](docs/ARBEITSWEISE.md) (Loop, Gates,
-> Modell-Routing, Agent-Prompt, Endspurt). Pläne liegen unter [docs/plaene/](docs/plaene/),
-> Entscheidungen in [docs/ENTSCHEIDUNGEN.md](docs/ENTSCHEIDUNGEN.md) (eine Zeile je Entscheidung).
+> **Reading order:** this file → [docs/WORKFLOW.md](docs/WORKFLOW.md) (loop, gates,
+> model routing, agent prompt, final sprint). Plans are in GitHub Issues (label `plan`),
+> decisions in [docs/DECISIONS.md](docs/DECISIONS.md) (one line per decision).
 
-**Ziel (eine Zeile, vom Team festgelegt):** Fotos + Transkript eines Vor-Ort-Termins rein, Reonic-Checkliste füllt sich mit Beleg je Antwort, Asbestdach und alter Zählerschrank werden geflaggt, ein Konflikt wird korrigiert und die Checkliste aktualisiert sich, eigene Eval-Zahlen belegen, dass es funktioniert.
-**Demo-Pfad (Happy Path, Klick für Klick):** 1. Besuch "Lindenweg 7" anlegen, 14 Fotos + Transkript reinziehen → 2. Pipeline-Schritte laufen sichtbar durch → 3. Checkliste gefüllt, Klick auf eine Antwort zeigt Foto/Zitat → 4. Flags: Asbest, Zählerschrank, Warmwasser-Konflikt, fehlendes Foto → 5. Konflikt auflösen + fehlendes Foto nachladen → Checkliste/Flags aktualisieren sich → 6. Eval-Leiste mit 5 Testbesuchen. 2 min live, keine Folien. Details: [docs/DEMO.md](docs/DEMO.md). Alles andere (Voice, 2FA) ist Kür.
-**Deadline:** So 29.11.2026, 14:00. Feature-Freeze: Deadline minus 2 h (ARBEITSWEISE §7).
-
----
-
-## 0. OBERSTE REGEL: Der Demo-Pfad ist immer grün
-
-Jeder Commit auf `main` lässt den Demo-Pfad laufen. Nicht "kompiliert", sondern: App starten,
-Happy Path durchklicken, es funktioniert. Ein kaputtes `main` 30 min vor der Deadline ist das
-einzige wirklich teure Szenario dieses Wochenendes.
-
-- **Build-Erfolg ≠ Feature-Erfolg.** "Fertig" heißt: im laufenden System gesehen (Screenshot,
-  `curl`-Antwort, Log-Zeile). Ein Feature ohne Beleg ist ein Gerücht.
-- **Nie raten bei Dingen, die crashen.** API-Shapes externer Dienste, Datenformate, Env-Variablen:
-  einmal echt aufrufen, Antwort ansehen, dann bauen. 2 min Nachsehen sparen 40 min Debuggen.
-- **Fake it, aber ehrlich.** Mock-Daten, hartkodierte Werte und Stubs sind erlaubt, wenn sie im Code
-  mit `// HACK:` markiert und in [docs/ENTSCHEIDUNGEN.md](docs/ENTSCHEIDUNGEN.md) gelistet sind. Wir
-  wissen jederzeit, was echt ist und was Kulisse.
+**Goal (one line, set by the team):** Uwe (60, not a tech person) walks through a site visit with an iPhone app that guides every photo and listens to his notes; the Reonic checklist fills itself with evidence per answer; the planner sees the visit in a Shopify-order-style backoffice with flags (asbestos, old meter cabinet, conflicts, missing photos), fixes one, and everything updates live. Own eval numbers prove it works.
+**Demo path (happy path, click by click):** 1. iPhone (mirrored): Uwe opens today's visit "Lindenweg 7" with one tap → 2. Guided capture: app says "Next: meter cabinet", he snaps; push-to-talk note, copilot answers by voice what is still missing → 3. Laptop backoffice: visit appears live, pipeline steps run → 4. Visit page: checklist with evidence per answer, photos in slots, flags, timeline, contact → 5. Planner resolves the hot-water conflict, Uwe adds the missing photo from the phone → page updates live → 6. Eval bar with 5 test visits. 2 min live, no slides. Details: [docs/DEMO.md](docs/DEMO.md).
+**Deadline:** Sun 29.11.2026, 14:00. Feature freeze: deadline minus 2 h (WORKFLOW §7).
 
 ---
 
-## 1. Was das Projekt ist (und was nicht)
+## 0. TOP RULE: The demo path is always green
 
-**Ist:** Copilot für Installateure (Reonic-Kunden). Berater fotografieren beim Vor-Ort-Termin und reden mit dem Hausbesitzer; danach füllt jemand von Hand die Checkliste aus, und teure Details (alter Zählerschrank, Asbest, fehlendes Foto) gehen unter. Wir füllen die Checkliste aus Fotos + Transkript in getrennten Schritten (Foto-Triage, Fakten-Extraktion, schema-getriebenes Füllen mit Belegpflicht, Abgleich), zeigen den Beleg je Antwort und flaggen Lücken, Konflikte und Übersehenes. Nutzer: Berater (vor Ort) und Planer (Büro).
+Every commit on `main` keeps the demo path working. Not "compiles", but: start the app,
+click through the happy path, it works. A broken `main` 30 min before the deadline is the
+only truly expensive scenario this weekend.
 
-**Ist nicht:** Kein Reonic-Import/Export, kein Multi-User/Rollenmodell, keine native App, kein Checklisten-Editor, keine Skalierung. Echte Kundendaten gibt es nicht (alles fiktiv, DSGVO).
+- **Build success ≠ feature success.** "Done" means: seen in the running system (screenshot,
+  `curl` response, log line). A feature without evidence is a rumor.
+- **Never guess on things that crash.** External service API shapes, data formats, env variables:
+  call once for real, inspect the response, then build. 2 min of checking saves 40 min of debugging.
+- **Fake it, but honestly.** Mock data, hardcoded values, and stubs are allowed if marked in code
+  with `// HACK:` and listed in [docs/DECISIONS.md](docs/DECISIONS.md). We
+  know at all times what is real and what is stage prop.
 
-**Bereiche:**
-| Bereich | Stack | Gate (ARBEITSWEISE §2) |
+---
+
+## 1. What the project is (and is not)
+
+**Is:** Copilot for installers (Reonic customers). Two surfaces: (1) a native iOS app for the consultant on site, built for a 60-year-old non-tech user: linear steps, huge buttons, guided photo slots, push-to-talk notes, a voice that tells him what is missing before he leaves; (2) a web backoffice for the planner: per visit the photos in checklist slots, transcribed notes, the filled checklist with evidence, flags, history and homeowner contact. Behind both, a pipeline in separate steps (photo triage, fact extraction, schema-driven filling with mandatory evidence, cross-check).
+
+**Is not:** No Reonic import/export, no auth/role model, no Android, no App Store/TestFlight (dev build on our own iPhone), no checklist editor, no scaling. No real customer data (all fictional, GDPR).
+
+**Areas:**
+| Area | Stack | Gate (WORKFLOW §2) |
 |---|---|---|
-| `app/` | Python 3.12 (uv), FastAPI, google-genai | `uv run ruff check . && uv run pytest -q` |
-| `app/static/` | eine `index.html`, Vanilla JS, kein Build | Teil von L2 (`scripts/smoke.sh`) |
-| `eval/` | Testbesuche (Fixtures) + `eval.py` | `uv run python eval/eval.py --fast` |
+| `app/` | Backend: Python 3.12 (uv), FastAPI, google-genai | `uv run ruff check . && uv run pytest -q` |
+| `ios/` | Native iOS app: SwiftUI, iOS 17+, AVFoundation (camera, audio), Xcode | `xcodebuild -scheme SiteVisit -destination 'generic/platform=iOS Simulator' build` |
+| `backoffice/` | React + Vite + TypeScript + Tailwind + shadcn/ui | `npm run lint && npm run build` |
+| `eval/` | Test visits (fixtures) + `eval.py` | `uv run python eval/eval.py --fast` |
 
-**Externe Systeme:** Gemini (Kern: Vision, Extraktion, Füllen, Abgleich, Testbild-Generierung), ClickHouse Cloud (Belege, Flags, Eval-Läufe), Gradium (Voice: STT/TTS, Kür), Vonage Verify (2FA, Kür), Aikido (Security-Scan des Repos). Ein Client-Modul je Dienst unter `app/clients/`, jeder mit Mock-Schalter (`MOCK_<DIENST>=1`). Zugänge stehen in `.env` (§6).
+**External systems:** Gemini (core: vision, extraction, filling, cross-check, test image generation), ClickHouse Cloud (visit events, evidence, eval runs, live feed), Gradium (voice: STT for notes, TTS for copilot replies), Aikido (repo security scan). Optional: Tavily. One client module per service under `app/clients/`, each with a mock switch (`MOCK_<SERVICE>=1`). Keys live only in the backend `.env`; the iOS app and backoffice talk only to our backend.
 
-**Start in einem Befehl:** `uv run uvicorn app.main:app --reload` → http://localhost:8000 — wenn das nicht stimmt, ist das der erste Fix.
-
----
-
-## 2. Sprache & Antwort-Stil
-
-- **Deutsch**; Fachbegriffe englisch. Antworten kurz, Code vor Prosa.
-- Keine Emojis in Code, Commits, Doku.
-- Kommentare nur für das Warum, nicht für das Was.
-- Behauptungen über das System ("Endpoint existiert", "Test grün", "Datei hat X Zeilen") nur mit
-  Beleg aus dieser Session (Befehl + Kurz-Ergebnis). Nicht aus dem Gedächtnis.
+**Start:** backend `uv run --env-file .env uvicorn app.main:app --host 0.0.0.0 --reload` (port 8000, reachable from the iPhone on the same network/hotspot), backoffice `cd backoffice && npm run dev`, iOS: open `ios/SiteVisit.xcodeproj`, run on the iPhone. If any of these does not work, that is the first fix.
 
 ---
 
-## 3. Goldene Regeln
+## 2. Language & Response Style
 
-1. **Demo-Pfad zuerst, Breite später.** Erst ein dünner, durchgehender Faden vom UI bis zur Datenquelle
-   (Walking Skeleton), dann Features daran aufhängen. Nie drei halbe Features statt einem ganzen.
-2. **Gate vor jedem Commit** (ARBEITSWEISE §2). Schnell (< 1 min), aber nicht verhandelbar.
-   Kein `--no-verify`, kein `@ts-ignore` ohne Kommentar, kein auskommentierter Test.
-3. **Belegen, nicht behaupten.** Jede UI-/Verhaltensänderung: einmal echt ansehen (Screenshot mit dem
-   Read-Tool anschauen oder `curl`). Bei Agents: der Beleg gehört in den Bericht.
-4. **STOPP statt still patchen** — aber nur bei echten Blockern (ARBEITSWEISE §6): externer Dienst
-   down/anders als gedacht, Scope-Frage, die das Team entscheiden muss, Gate rot ohne klare Ursache.
-   Alles andere: entscheiden, in ENTSCHEIDUNGEN.md eine Zeile schreiben, weitermachen.
-5. **Kleine Commits, oft pushen.** Jeder grüne Zwischenstand ist ein Rückzugspunkt für die Demo.
-6. **Namens-Kollision greppen, bevor du taufst** (Routen, Komponenten, Env-Keys, DB-Tabellen).
-7. **Ehrlich berichten.** Rot heißt rot, mit Ausgabe. Übersprungen heißt übersprungen.
+- **Repo language is English:** code, comments, docs, commits, issues, PRs. Chat with the team in German.
+- No emojis in code, commits, or docs.
+- Comments only for the why, not for the what.
+- Claims about the system ("endpoint exists", "test green", "file has X lines") only with
+  evidence from this session (command + short output). Not from memory.
 
 ---
 
-## 4. Code-Konventionen
+## 3. Golden Rules
 
-- **Schichten minimal, aber getrennt:** UI kennt keine SQL, API kennt kein DOM, externe Dienste nur
-  über je ein Modul (`app/clients/<dienst>.py`). Das ist kein Purismus: so lässt sich ein Dienst
-  in 5 min gegen einen Mock tauschen, wenn er in der Demo zickt.
-- **Fehler sichtbar machen, nicht verschlucken.** Leeres `catch {}` ist verboten. Im UI lieber eine
-  hässliche Fehlermeldung als ein ewiger Spinner.
-- **Config/Secrets nur aus Env** (`os.environ`), Defaults für lokale Entwicklung.
-- **Keine neue Dependency ohne Grund.** Erst Stdlib, dann Plattform, dann vorhandene Pakete.
-  Eine Lib, die 2 h Arbeit spart: sofort rein. Eine, die 5 Zeilen spart: nein.
-- **Tests:** dort, wo Logik verzweigt (Parser, Berechnung, Zustandsmaschine) ein kleiner Test.
-  UI-Tests nur für den Demo-Pfad, und auch nur, wenn er sonst wiederholt bricht.
-- **Performance:** egal, bis die Demo sichtbar ruckelt. Dann messen, nicht raten.
-
----
-
-## 5. Security — Hackathon-Niveau
-
-Bewusst gelockert. Das hier ist ein Prototyp, kein Produkt.
-
-**Erlaubt:** hartkodierter Demo-User, offene CORS, kein Rate-Limit, SQLite-Datei im Repo-Ordner,
-`localhost`-only-Shortcuts, Admin-Routen ohne Rollenmodell.
-
-**Trotzdem Pflicht (kostet je < 5 min, kann das Wochenende retten):**
-- `.env` ist gitignored, `.env.example` mit allen Keys (ohne Werte) ist eingecheckt.
-- Keine API-Keys im Frontend-Bundle. LLM- und Bezahl-Keys nur serverseitig.
-- Keine echten personenbezogenen Daten in Fixtures, Screenshots oder Commits.
-- Wenn öffentlich deployed: kein Endpoint, der beliebige Shell-Befehle, Dateipfade oder SQL vom Client nimmt.
-- `.env` nie per `cat` ausgeben, keine Tokens in Logs.
+1. **Demo path first, breadth later.** First a thin, end-to-end thread from UI to data source
+   (walking skeleton), then hang features on it. Never three half features instead of one complete one.
+2. **Gate before every commit** (WORKFLOW §2). Fast (< 1 min), but non-negotiable.
+   No `--no-verify`, no `@ts-ignore` without a comment, no commented-out test.
+3. **Prove, don't claim.** Every UI/behavior change: inspect once for real (view screenshot with the
+   Read tool or `curl`). For agents: the evidence belongs in the report.
+4. **STOP instead of silently patching** — but only on real blockers (WORKFLOW §6): external service
+   down/different than expected, scope question the team must decide, gate red with no clear cause.
+   Everything else: decide, write one line in DECISIONS.md, keep going.
+5. **Small commits, push often.** Every green intermediate state is a fallback point for the demo.
+6. **Grep for name collisions before you name anything** (routes, components, env keys, DB tables).
+7. **Report honestly.** Red means red, with output. Skipped means skipped.
 
 ---
 
-## 6. Secrets & Daten
+## 4. Code Conventions
 
-- `.env` lokal, `.env.example` im Repo. Neue Variable = beide Dateien im selben Commit.
-- Testdaten: `eval/visits/<id>/` (photos/, transcript.json, expected.json). Reonic-Originaldaten unter `data/reonic/` (nicht committen, nur für den Hackathon). Seed: keiner nötig, Demo lädt `eval/visits/demo-lindenweg/`. Die Demo läuft gegen geseedete, nicht
-  gegen zufällige Daten.
+- **Layers minimal, but separated:** UI knows no SQL, API knows no DOM, external services only
+  via one module each (`app/clients/<service>.py`). This isn't purism: this way a service can be
+  swapped for a mock in 5 min if it acts up during the demo.
+- **Make errors visible, don't swallow them.** Empty `catch {}` is forbidden. Better an ugly
+  error message in the UI than an eternal spinner.
+- **Config/secrets only from env** (`os.environ`), defaults for local development.
+- **No new dependency without a reason.** Stdlib first, then platform, then existing packages.
+  A lib that saves 2 h of work: in immediately. One that saves 5 lines: no.
+- **Tests:** a small test wherever logic branches (parser, calculation, state machine).
+  UI tests only for the demo path, and even then only if it otherwise breaks repeatedly.
+- **Performance:** irrelevant until the demo visibly stutters. Then measure, don't guess.
+
+---
+
+## 5. Security — Hackathon Level
+
+Deliberately relaxed. This is a prototype, not a product.
+
+**Allowed:** hardcoded demo user, open CORS, no rate limit, SQLite file in the repo folder,
+`localhost`-only shortcuts, admin routes without a role model.
+
+**Still mandatory (costs < 5 min each, can save the weekend):**
+- `.env` is gitignored, `.env.example` with all keys (without values) is checked in.
+- No API keys in the frontend bundle. LLM and payment keys server-side only.
+- No real personal data in fixtures, screenshots, or commits.
+- If deployed publicly: no endpoint that takes arbitrary shell commands, file paths, or SQL from the client.
+- Never print `.env` via `cat`, no tokens in logs.
+
+---
+
+## 6. Secrets & Data
+
+- `.env` locally, `.env.example` in the repo. New variable = both files in the same commit.
+- Test data: `eval/visits/<id>/` (photos/, transcript.json, expected.json). Original Reonic data under `data/reonic/` (do not commit, for the hackathon only). Seed: none needed, demo loads `eval/visits/demo-lindenweg/`. The demo runs against seeded, not
+  random data.
 
 ---
 
 ## 7. Commits & Push
 
-- **Ein Commit je logischer Einheit.** Präfix nach Bereich (`app:`, `ui:`, `eval:`, `docs:`), Subject ≤ 70 Zeichen.
-- Vor jedem Commit: `git branch --show-current`, `git status --short` (keine Build-Outputs, `.env`, Riesen-Dateien).
-- `main` = demo-fähig. Arbeit in Feature-Branches/Worktrees, Merge nach grünem Gate.
-- Push nach jedem Merge. Kein Force-Push auf `main`.
-- Trailer gemäß Session-Vorgabe.
+- **One commit per logical unit.** Prefix by area (`app:`, `ios:`, `backoffice:`, `eval:`, `docs:`), subject ≤ 70 chars.
+- Before every commit: `git branch --show-current`, `git status --short` (no build outputs, `.env`, huge files).
+- `main` = demo-ready. Work in feature branches/worktrees, merge after green gate.
+- Push after every merge. No force-push to `main`.
+- Trailers per session instructions.
 
 ---
 
-## 8. Wann Plan, wann direkt
+## 8. When to Plan, When Direct
 
-| Änderung | Vorgehen |
+| Change | Approach |
 |---|---|
-| ≤ 2 Dateien, klar | direkt machen, Gate, Commit |
-| > 2 Dateien oder Schnittstelle (API-Shape, DB-Schema, geteilte Typen) | Mini-Plan (ARBEITSWEISE §4), dann bauen |
-| Parallel durch einen Agent | Mini-Plan Pflicht (der Agent hat sonst keinen Kontext), Prompt nach ARBEITSWEISE §5.3 |
-| Riskant/unklar (neue externe API, große Umstellung) | 15-min-Spike in `scratch/`, Ergebnis eine Zeile in ENTSCHEIDUNGEN.md, dann Plan |
+| ≤ 2 files, clear | do directly, gate, commit |
+| > 2 files or interface (API shape, DB schema, shared types) | mini-plan (WORKFLOW §4), then build |
+| In parallel by an agent | mini-plan mandatory (the agent otherwise has no context), prompt per WORKFLOW §5.3 |
+| Risky/unclear (new external API, big migration) | 15-min spike in `scratch/`, result one line in DECISIONS.md, then plan |
 
 ---
 
-## 9. Modell-Routing (Kurzform, Details ARBEITSWEISE §5)
+## 9. Model Routing (Short Form, Details WORKFLOW §5)
 
-| Rolle | Modell |
+| Role | Model |
 |---|---|
-| Hauptsession: Planung, Integration, Demo-Bewertung | Opus |
-| Ausführung eines Mini-Plans (parallel, Worktree) | Opus oder Sonnet |
-| Gegenlesen eines Plans / Review vor Merge | frischer Agent (Sonnet reicht meist) |
-| Codebase-Suche | Explore |
+| Main session: planning, integration, demo evaluation | Opus |
+| Execution of a mini-plan (parallel, worktree) | Opus or Sonnet |
+| Proofreading a plan / review before merge | fresh agent (Sonnet usually suffices) |
+| Codebase search | Explore |
 
 ---
 
-## 10. Wenn etwas kaputt ist
+## 10. When Something Is Broken
 
-1. `git status` + `git log -5 --oneline`. Richtiger Branch?
-2. Läuft der Start-Befehl aus §1? Env vollständig (`.env.example` vs. `.env`)?
-3. Logs lesen (Browser-Konsole, Server-Log). Fehlermeldung wörtlich nehmen.
-4. Externer Dienst? Einmal direkt mit `curl` aufrufen.
-5. Letzter grüner Commit? `git bisect` ist schneller als Raten.
+1. `git status` + `git log -5 --oneline`. Right branch?
+2. Does the start command from §1 run? Env complete (`.env.example` vs. `.env`)?
+3. Read logs (browser console, server log). Take the error message literally.
+4. External service? Call once directly with `curl`.
+5. Last green commit? `git bisect` is faster than guessing.
 
-**Erst diagnostizieren, dann fixen.** Nach 20 min ohne Fortschritt: Mock einsetzen, `// HACK:`,
-weiter. Die Jury sieht die Demo, nicht den Stacktrace.
+**Diagnose first, then fix.** After 20 min without progress: put in a mock, `// HACK:`,
+move on. The jury sees the demo, not the stacktrace.
 
 ---
 
-## 11. Was NICHT tun
+## 11. What NOT to Do
 
-- Kein "fertig" ohne Gate + gesehenen Beleg.
-- Keine Secrets ins Repo, keine Keys ins Frontend.
-- Kein Refactoring nach dem Feature-Freeze.
-- Keine neue Technologie, die niemand im Team kennt, nach Sa 20:00.
-- Nicht still Scope erweitern: Ideen kommen in die Parkliste (ARBEITSWEISE §4.3), nicht in den Code.
+- No "done" without gate + observed evidence.
+- No secrets in the repo, no keys in the frontend.
+- No refactoring after the feature freeze.
+- No new technology nobody on the team knows after Sat 20:00.
+- Do not silently expand scope: ideas go into the parking lot (WORKFLOW §4.3), not into the code.
