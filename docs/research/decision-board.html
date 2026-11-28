@@ -595,12 +595,18 @@
     /* Scope Kanban */
     .board-columns {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 14px;
       align-items: start;
     }
 
-    @media (max-width: 960px) {
+    @media (max-width: 1180px) {
+      .board-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
       .board-columns {
         grid-template-columns: 1fr;
       }
@@ -642,6 +648,7 @@
     .col-dot.must { background: var(--red); }
     .col-dot.should { background: var(--amber); }
     .col-dot.cut { background: var(--text-muted); }
+    .col-dot.proposed { background: var(--accent); }
 
     .col-title {
       margin: 0;
@@ -736,6 +743,42 @@
       background: var(--amber-soft);
       border-color: var(--amber-border);
       color: var(--amber);
+    }
+
+    .chip.proposed {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    .decision-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--text-secondary);
+    }
+
+    .decision-sources {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .prd-impact {
+      margin: 0;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--surface-muted);
+      border-left: 2px solid var(--accent);
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-secondary);
     }
 
     .issue-controls {
@@ -858,6 +901,7 @@
     .col-pill.must { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
     .col-pill.should { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
     .col-pill.cut { background: var(--slate-soft); color: var(--text-secondary); border: 1px solid var(--slate-border); }
+    .col-pill.proposed { background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); }
 
     .wave-empty {
       font-size: 13px;
@@ -1042,11 +1086,11 @@
       <div class="header-top">
         <div class="brand">
           <h1 class="brand-title">Site Visit Copilot — Decision Board</h1>
-          <p class="brand-sub">Big Berlin Hack 2026 · Reonic Track · Deadline Sun 14:00 (2 min live demo: Lindenweg 7)</p>
+          <p class="brand-sub">Big Berlin Hack 2026 · Reonic Track · Deadline Sun 14:00 (2 min live demo: Lindenweg 7) · includes PRD (PR #19) by @8dorik</p>
         </div>
         <div class="header-controls">
           <div class="counters">
-            <span id="counter-decisions" class="counter-pill">Decisions: 0/8</span>
+            <span id="counter-decisions" class="counter-pill">Decisions: 0/10</span>
             <span id="counter-must-owners" class="counter-pill">Must w/ owner: 0/10</span>
           </div>
           <button id="btn-export-copy" type="button" class="btn btn-primary">Export MD</button>
@@ -1056,13 +1100,13 @@
       </div>
       <nav class="tab-bar" role="tablist" aria-label="Board sections">
         <button class="tab-btn active" role="tab" aria-selected="true" data-tab="decisions">
-          1. Decisions <span class="tab-badge" id="badge-decisions">0/8</span>
+          1. Decisions <span class="tab-badge" id="badge-decisions">0/10</span>
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="conflicts">
-          2. Conflicts <span class="tab-badge" id="badge-conflicts">0/8</span>
+          2. Conflicts <span class="tab-badge" id="badge-conflicts">0/10</span>
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="scope">
-          3. Scope Board <span class="tab-badge" id="badge-scope">17</span>
+          3. Scope Board <span class="tab-badge" id="badge-scope">20</span>
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="timeline">
           4. Timeline
@@ -1080,7 +1124,7 @@
       <div class="section-intro">
         <div>
           <h2 class="section-title">Open Questions &amp; Decisions</h2>
-          <p class="section-desc">8 critical human decisions from Synthesis §4. Pick an option, assign an owner, and toggle Decided once locked.</p>
+          <p class="section-desc">10 consolidated decisions from <code>11-prd-delta.md</code> §4 &amp; @8dorik's PRD (PR #19). Pick an option, assign an owner, and toggle Decided once locked.</p>
         </div>
       </div>
       <div id="decisions-grid" class="grid-cards"></div>
@@ -1090,8 +1134,8 @@
     <section id="tab-conflicts" class="tab-panel hidden" role="tabpanel">
       <div class="section-intro">
         <div>
-          <h2 class="section-title">Conflicts (Team KB vs. Our Docs)</h2>
-          <p class="section-desc">Resolve the 8 spec conflicts from Synthesis §1 by picking Team KB, Our docs, or Hybrid.</p>
+          <h2 class="section-title">Conflicts (PRD vs. Existing Docs &amp; Team KB)</h2>
+          <p class="section-desc">Resolve the 6 PRD delta conflicts from <code>11-prd-delta.md</code> §2 plus 4 remaining KB/doc conflicts by choosing a side or Hybrid.</p>
         </div>
       </div>
       <div id="conflicts-list" class="conflict-list"></div>
@@ -1101,8 +1145,8 @@
     <section id="tab-scope" class="tab-panel hidden" role="tabpanel">
       <div class="section-intro">
         <div>
-          <h2 class="section-title">Scope Board (#1–#17)</h2>
-          <p class="section-desc">Drag cards between Must / Should / Cut on desktop, or use the quick move buttons on mobile. Initial columns from Synthesis §5.</p>
+          <h2 class="section-title">Scope Board (#1–#17 + Proposed P-12–P-14)</h2>
+          <p class="section-desc">Drag cards between Must / Should / Cut / Proposed on desktop, or use quick move buttons on mobile. Includes PRD impact from <code>11-prd-delta.md</code> §3.</p>
         </div>
       </div>
 
@@ -1143,6 +1187,17 @@
             <span class="col-count" id="count-cut">0</span>
           </div>
           <div class="col-cards" id="col-cut"></div>
+        </div>
+
+        <div class="board-col" data-col="proposed">
+          <div class="col-header">
+            <div class="col-title-wrap">
+              <span class="col-dot proposed"></span>
+              <h3 class="col-title">Proposed</h3>
+            </div>
+            <span class="col-count" id="count-proposed">0</span>
+          </div>
+          <div class="col-cards" id="col-proposed"></div>
         </div>
       </div>
     </section>
@@ -1228,7 +1283,7 @@
     (function () {
       "use strict";
 
-      const STORAGE_KEY = "siteVisitCopilot_decisionBoard_v2";
+      const STORAGE_KEY = "siteVisitCopilot_decisionBoard_v3";
 
       const DEFAULT_OWNERS = [
         "@YockerFX",
@@ -1248,84 +1303,123 @@
 
       const DECISIONS_DATA = [
         {
-          id: "q1",
-          num: "Q1",
-          question: "Where is the Reonic challenge bundle (schema.json, images/, transcripts/) to place in data/reonic/ and lock item IDs?",
+          id: "d1",
+          num: "D1 · #6",
+          question: "Which mobile client powers Uwe's on-site Capture List, offline queue, and 'Before You Leave' check?",
+          why: "If Xcode signing or Expo stalls on Sunday, Uwe has no live phone capture for the demo.",
+          sources: "out/pr19-PRD.md §1, §5; docs/research/11-prd-delta.md §2, §4; docs/RESEARCH_HANDOFF.md §7.3",
           options: [
-            { id: "o1", label: "Download from Reonic challenge portal into data/reonic/ now", recommended: true },
-            { id: "o2", label: "Get bundle directly from Reonic booth / mentors", recommended: false },
-            { id: "o3", label: "Stub mock schema.json from KB specs until bundle arrives", recommended: false }
+            { id: "o1", label: "AI Vision Duo zero-install PWA (instant iPhone Safari, zero Xcode/signing risk)", recommended: true },
+            { id: "o2", label: "Native SwiftUI iOS app (per PRD §1/§5 & CLAUDE.md — best camera/torch/offline UX if signing works)", recommended: false },
+            { id: "o3", label: "Hybrid SwiftUI shell + WebView for fast iteration", recommended: false }
           ]
         },
         {
-          id: "q2",
-          num: "Q2",
-          question: "Which mobile client do we build for #6: SwiftUI (CLAUDE.md), Expo Go (02-mobile-stack.md), or AI Vision Duo PWA (RESEARCH_HANDOFF.md)?",
+          id: "d2",
+          num: "D2 · Demo",
+          question: "Which demo length and deliverable set do we lock for Sunday's jury presentation?",
+          why: "Locks one stage run-of-show while satisfying both Reonic live-demo rules and submission deck/video requirements.",
+          sources: "docs/DEMO.md; out/pr19-PRD.md §4 Stage 7; out/10-synthesis.md §2; Demo Script.md",
           options: [
-            { id: "o1", label: "AI Vision Duo PWA (zero Xcode/signing risk, instant iPhone Safari)", recommended: true },
-            { id: "o2", label: "Expo Go SDK 58 (native camera/audio, USB/hotspot fallback)", recommended: false },
-            { id: "o3", label: "SwiftUI native iOS app (only if already compiling on device)", recommended: false }
+            { id: "o1", label: "2-min live Lindenweg 7 + 5-visit eval scoreboard + pitch deck & backup video", recommended: true },
+            { id: "o2", label: "2-min live Lindenweg 7 only, zero slides (strict DEMO.md)", recommended: false },
+            { id: "o3", label: "5-min Demo Script.md walkthrough with a 2nd Reonic template", recommended: false }
           ]
         },
         {
-          id: "q3",
-          num: "Q3",
-          question: "What did Reonic mentors answer on schema.json conditional syntax, DE vs. EN transcripts, and blank-vs-prefill policy?",
+          id: "d3",
+          num: "D3 · Data",
+          question: "Where do we source the Reonic bundle (schema.json, ~40 photos, transcripts) so P-12 Capture List and #4 fill can start?",
+          why: "Dynamic Capture List (P-12), show/hide fill (#4), and test fixtures (#10) all depend on real schema.json item IDs.",
+          sources: "out/pr19-PRD.md §4 Stage 2, §6; out/pr19-research-product-design.md §1; out/10-synthesis.md §3",
           options: [
-            { id: "o1", label: "Confirm with Reonic mentors now & lock rules in #4/#5", recommended: true },
-            { id: "o2", label: "Assume DE+EN transcripts & strict abstention (blank if uncertain)", recommended: false },
-            { id: "o3", label: "Prefill low-confidence answers with needs_human flag", recommended: false }
+            { id: "o1", label: "Drop official Reonic bundle into gitignored data/reonic/ before #1 starts", recommended: true },
+            { id: "o2", label: "Pin local path or download URL in docs/DECISIONS.md for all agents", recommended: false },
+            { id: "o3", label: "Unblock #1/#4/P-12 with synthetic mock schema.json matching ~75 fields / 18 slots", recommended: false }
           ]
         },
         {
-          id: "q4",
-          num: "Q4",
-          question: "Are live API keys/credits in .env ready for ClickHouse Cloud, Gradium EU, Aikido (app.aikido.dev), and (if used) Vonage?",
+          id: "d4",
+          num: "D4 · Owners",
+          question: "How do we split #1–#12 (and proposed P-12–P-14) across @YockerFX, @Matteomio16, @r00tnomade, and @8dorik?",
+          why: "Clean file-ownership boundaries let up to 4 parallel AI agents build without merge conflicts.",
+          sources: "docs/research/11-prd-delta.md §4 #4; CLAUDE.md §9; docs/WORKFLOW.md §5.4",
           options: [
-            { id: "o1", label: "Core keys ready in .env (Gemini, ClickHouse, Gradium, Aikido)", recommended: true },
-            { id: "o2", label: "Partial keys — run missing services with MOCK_<SERVICE>=1", recommended: false },
-            { id: "o3", label: "Still need accounts/credits redeemed in Hour 1", recommended: false }
+            { id: "o1", label: "@YockerFX: #1–#5 + P-12 (Backend/Pipeline); @Matteomio16: #6 + P-14 + #7 (Mobile/Voice); @r00tnomade: #8 + P-13 + #9 (Backoffice/ClickHouse); @8dorik: #10–#12 (Eval/Aikido/Pitch)", recommended: true },
+            { id: "o2", label: "Pair Backend (#1–#5) between two owners and split Mobile (#6) vs. Backoffice (#8)", recommended: false },
+            { id: "o3", label: "Keep #1–#8 split by surface and rotate #9 ClickHouse + #11 Aikido to Backend owner", recommended: false }
           ]
         },
         {
-          id: "q5",
-          num: "Q5",
-          question: "Do we integrate @Matteomio16's live-copilot/ (AI Vision Duo) or build #2-#7 from scratch against docs/API.md?",
+          id: "d5",
+          num: "D5 · P-13",
+          question: "How much of the PRD's House Record and 5-Minute House Brief (P-13) do we ship in the hackathon MVP?",
+          why: "Delivers the PRD's signature 'new technician understands the house in <5 min' story without overloading W2/W3.",
+          sources: "out/pr19-PRD.md §4 Stage 1, Stage 7, §5; out/pr19-research-product-design.md §4, §5",
           options: [
-            { id: "o1", label: "Integrate live-copilot/ & adapt backend contract to docs/API.md", recommended: true },
-            { id: "o2", label: "Build #2-#7 from scratch cleanly against docs/API.md", recommended: false },
-            { id: "o3", label: "Reuse live-copilot/ UI only, build FastAPI pipeline fresh", recommended: false }
+            { id: "o1", label: "Lightweight House Snapshot + 1-screen 5-Min Brief card + curated best shots & timeline", recommended: true },
+            { id: "o2", label: "Full multi-visit House Passport with cross-visit diffs and voice Q&A", recommended: false },
+            { id: "o3", label: "Defer House Record & 5-Minute Brief post-core (single-visit view only)", recommended: false }
           ]
         },
         {
-          id: "q6",
-          num: "Q6",
-          question: "Which Gemini model IDs should app/config.py lock (gemini-4-neon/3.8-flash vs. gemini-decision-1/4-hydrogen/4-carbon)?",
+          id: "d6",
+          num: "D6 · Sync",
+          question: "How do we reconcile the PRD's strictly async office review with DEMO.md's live phone-to-backoffice update on stage?",
+          why: "Technicians must never wait on an office planner in real life, yet live SSE makes the 2-min stage demo work.",
+          sources: "out/pr19-PRD.md §3, §4 Stage 4–6; out/pr19-research-product-design.md §2; docs/DEMO.md",
           options: [
-            { id: "o1", label: "Verify via scripts/gemini_check.py & lock decision-1 / 4-hydrogen / 4-carbon", recommended: true },
-            { id: "o2", label: "Lock gemini-4-neon + gemini-3.8-flash", recommended: false },
-            { id: "o3", label: "4-hydrogen primary + 3.8-flash fallback on 503", recommended: false }
+            { id: "o1", label: "Pitch Layer 1/Layer 2 async split, while keeping live SSE phone+backoffice updates for the 2-min demo", recommended: true },
+            { id: "o2", label: "Purely async handoff (phone submits only at end; no live backoffice updates during capture)", recommended: false },
+            { id: "o3", label: "Live office planner acts as a blocking gate before Uwe can leave the house", recommended: false }
           ]
         },
         {
-          id: "q7",
-          num: "Q7",
-          question: "Do #13-#17 stay in parking, or do we promote #15 (Homeowner SMS photo link) if time allows after core freeze?",
+          id: "d7",
+          num: "D7 · #7",
+          question: "How should Gradium PTT voice notes/TTS (#7) and Gemini Live video mode (live-copilot/) coexist?",
+          why: "Dual active audio pipelines cause mic conflicts and echo, while decoupled Gradium PTT preserves the voice prize path.",
+          sources: "out/pr19-PRD.md §4 Stage 3, Stage 5; docs/research/11-prd-delta.md §4 #7; docs/RESEARCH_HANDOFF.md §7.2",
           options: [
-            { id: "o1", label: "Keep #13-#17 in parking; promote only if Core + Should green before freeze", recommended: true },
-            { id: "o2", label: "Promote #15 (Homeowner SMS photo link) to Should", recommended: false },
-            { id: "o3", label: "Promote #13 (Tavily flag sources) post-core", recommended: false },
-            { id: "o4", label: "Hard cut all parking issues (#13-#17)", recommended: false }
+            { id: "o1", label: "Gradium EU PTT (#7) for field notes, 'Cannot Capture' reasons & TTS + optional Gemini Live video mode (never both mic streams active)", recommended: true },
+            { id: "o2", label: "Gradium EU PTT + TTS only (skip Gemini Live video stream)", recommended: false },
+            { id: "o3", label: "Gemini Live audio/video only (drops Gradium voice side-challenge)", recommended: false }
           ]
         },
         {
-          id: "q8",
-          num: "Q8",
-          question: "Which physical phone/hotspot setup will run on stage Sunday, and who owns the fallback video + submission pitch deck?",
+          id: "d8",
+          num: "D8 · Extras",
+          question: "Which RESEARCH_HANDOFF.md extras belong in MVP vs. post-core after the PRD's blind visual-first & DE rules?",
+          why: "Core pipeline accuracy, clickable evidence, and DE risk recall beat half-finished visual extras in 20 hours.",
+          sources: "out/pr19-PRD.md §4 Stage 4, §5; out/pr19-research-product-design.md §3, §5; docs/RESEARCH_HANDOFF.md §4.3, §6.2",
           options: [
-            { id: "o1", label: "iPhone + QuickTime mirror + private phone hotspot + named video/deck owner", recommended: true },
-            { id: "o2", label: "iPhone via USB Reverse Internet Sharing to Mac", recommended: false },
-            { id: "o3", label: "Play pre-recorded iPhone clip + live backoffice on stage", recommended: false }
+            { id: "o1", label: "Ship #1–#12 + PRD blind visual-first, speaker-split, & DE rule pack first; defer Spatial Twin, Zensus/TABULA, EgoBlur", recommended: true },
+            { id: "o2", label: "Include Spatial Twin (@xyflow/react + react-konva) in #8 Backoffice", recommended: false },
+            { id: "o3", label: "Include 5-loop ClickHouse Zensus/TABULA/HNSW priors in #9", recommended: false }
+          ]
+        },
+        {
+          id: "d9",
+          num: "D9 · Parking",
+          question: "Do we keep #13–#17 (Tavily, Vonage, Homeowner SMS link, EXIF linking, pre-visit) parked while focusing on core challenges?",
+          why: "Protects Sunday's demo path from side-track overruns while keeping clean Phase 2 pitch hooks.",
+          sources: "out/pr19-PRD.md §4 Stage 6, §5; out/pr19-research-product-design.md §2, §3; docs/DECISIONS.md",
+          options: [
+            { id: "o1", label: "Keep Gemini, ClickHouse, Aikido, Gradium core; keep #13–#17 parked until freeze-2h", recommended: true },
+            { id: "o2", label: "Promote #15 (Homeowner SMS/QR photo request from PRD Stage 6) to Should", recommended: false },
+            { id: "o3", label: "Promote #13 (Tavily live grid/asbestos citations from Tier 3 rules) post-core", recommended: false }
+          ]
+        },
+        {
+          id: "d10",
+          num: "D10 · Models",
+          question: "Which Gemini model IDs should app/config.py lock, and should #11 add aikido_zen runtime protection?",
+          why: "Unverified model strings cause 404/503 crashes mid-demo, and Aikido rewards both static scans and runtime hygiene.",
+          sources: "docs/research/11-prd-delta.md §4 #10; docs/RESEARCH_HANDOFF.md; docs/DEMO.md",
+          options: [
+            { id: "o1", label: "Verify gemini-4-neon / 3.8-flash & gemini-3.1-flash-live-preview via scripts/gemini_check.py and add aikido_zen.protect()", recommended: true },
+            { id: "o2", label: "Static Aikido scan + pre-commit hook only (skip aikido_zen runtime)", recommended: false },
+            { id: "o3", label: "Lock gemini-3.8-flash everywhere without live model probing", recommended: false }
           ]
         }
       ];
@@ -1333,80 +1427,207 @@
       const CONFLICTS_DATA = [
         {
           id: "c1",
-          topic: "Mobile stack",
-          kb: "Mobile pre-departure check (06 Pitch/UX Concept.md); framework unspecified.",
-          ours: "3-way split: SwiftUI (CLAUDE.md, DECISIONS.md), Expo Go SDK 58 (02-mobile-stack.md), AI Vision Duo PWA (RESEARCH_HANDOFF.md §7.3).",
-          rec: "Pick 1 client in hour 1: AI Vision Duo PWA or Expo Go (zero Xcode/signing risk); drop SwiftUI unless already compiling."
+          topic: "Mobile client",
+          leftLabel: "PRD (PR #19)",
+          rightLabel: "Other docs",
+          left: "Native iOS SwiftUI + offline queue + PTT (out/pr19-PRD.md §1, §5).",
+          right: "CLAUDE.md/DEMO.md match SwiftUI; RESEARCH_HANDOFF.md §7.3 & 10-synthesis.md §1 favor AI Vision Duo PWA (zero Xcode risk).",
+          rec: "Pick one primary client in Decision D1 (AI Vision Duo PWA or SwiftUI); keep Gradium PTT decoupled from Gemini Live.",
+          choices: ["PRD", "Other docs", "Hybrid"]
         },
         {
           id: "c2",
-          topic: "Backoffice UI",
-          kb: "Simple React/Next or Streamlit (04 Architecture/Tech Stack & Partners.md).",
-          ours: "React + Vite + TS + shadcn/ui (DECISIONS.md, 07-backoffice-ux.md); RESEARCH_HANDOFF.md §4.3 adds @xyflow/react, react-konva, wavesurfer.js.",
-          rec: "Ship Vite + React + shadcn/ui (/visits, /visits/:id) first; defer Spatial Twin / DIN ruler / waveform to post-core."
+          topic: "Pipeline steps",
+          leftLabel: "PRD (PR #19)",
+          rightLabel: "Other docs",
+          left: "5 steps: quality/sort -> visual facts -> voice facts -> fill -> cross-check (out/pr19-PRD.md §4 Stage 4).",
+          right: "DEMO.md/docs/API.md/#2–#5: 4 steps (triage -> facts -> fill -> crosscheck); RESEARCH_HANDOFF.md adds NLI/EVPI/6-pass compiler.",
+          rec: "Keep 4-step docs/API.md progress keys externally; enforce PRD's blind visual-first vs. speaker-split transcript internally in #2/#3.",
+          choices: ["PRD", "Other docs", "Hybrid"]
         },
         {
           id: "c3",
-          topic: "Pipeline & state",
-          kb: "Shared domain-keyed Fact Layer + Source Priority Rules + needs human (04 Architecture/Fact Layer.md, Status Logic.md).",
-          ours: "item_ids-tagged facts + segment fill (docs/API.md, #2-#4); RESEARCH_HANDOFF.md adds 6-pass compiler, 4-way NLI, EVPI.",
-          rec: "Keep docs/API.md (fact_id grounding) for parallel agents; implement KB's Source Priority Rules & needs_human in #5."
+          topic: "Live vs. async flow",
+          leftLabel: "PRD (PR #19)",
+          rightLabel: "Other docs",
+          left: "Strictly async office; homeowner photo request is Phase 2 (out/pr19-PRD.md §3, §5).",
+          right: "DEMO.md shows live simultaneous iPhone + backoffice sync; Demo Script.md & RESEARCH_HANDOFF.md §5.3 include Vonage SMS upload.",
+          rec: "Keep PRD async story in pitch, but retain live SSE updates in DEMO.md so phone + backoffice update live on stage.",
+          choices: ["PRD", "Other docs", "Hybrid"]
         },
         {
           id: "c4",
-          topic: "Quality & models",
-          kb: "CV blur/glare/dark + LLM check; Flash + stronger reconcile (Pipeline Overview.md, Tech Stack & Partners.md).",
-          ours: "DECISIONS.md bans OpenCV; app/config.py uses gemini-4-neon + 3.8-flash; 05-gemini.md uses decision-1/hydrogen/carbon; RESEARCH_HANDOFF.md uses NumPy VideoGate.",
-          rec: "Verify live IDs via scripts/gemini_check.py, lock app/config.py once, use pure-NumPy blur gate (0 OpenCV) only if needed."
+          topic: "5-Min Brief & addons",
+          leftLabel: "PRD (PR #19)",
+          rightLabel: "Other docs",
+          left: "5-Minute House Brief + House Record + Cannot Capture in MVP (out/pr19-PRD.md §5).",
+          right: "CLAUDE.md/#1–#12 omit 5-Min Brief; RESEARCH_HANDOFF.md adds ClickHouse 5-loop priors, Spatial Twin, EgoBlur/Presidio.",
+          rec: "Add lightweight House Snapshot + 5-Min Brief card + human-edit locks; defer Spatial Twin, Zensus/TABULA, and PII blur post-core.",
+          choices: ["PRD", "Other docs", "Hybrid"]
         },
         {
           id: "c5",
-          topic: "ClickHouse & data",
-          kb: "ClickHouse optional; SQLite/JSON fine (Tech Stack & Partners.md).",
-          ours: "DECISIONS.md bans SQLite; CLAUDE.md/DEMO.md require ClickHouse visit_events + eval_runs; RESEARCH_HANDOFF.md §6.2 adds 5-loop Zensus/TABULA/HNSW.",
-          rec: "JSON on disk (#1) + ClickHouse visit_events & eval_runs (#9); cut Zensus/TABULA/HNSW loops for 20h scope."
+          topic: "Demo & eval matrix",
+          leftLabel: "PRD (PR #19)",
+          rightLabel: "Other docs",
+          left: "4–5 test visits; single-pipeline MVP (out/pr19-PRD.md §4 Stage 7).",
+          right: "DEMO.md: 2-min live Lindenweg 7 + 5 visits; Demo Script.md: 5-min + 2nd template; KB (10-synthesis.md §2): 6 visits A–F.",
+          rec: "Run DEMO.md 2-min Lindenweg 7 live + 5-visit eval.py (#10); keep show/hide visibility check in #4 and pitch deck + video (#12).",
+          choices: ["PRD", "Other docs", "Hybrid"]
         },
         {
           id: "c6",
-          topic: "Demo format",
-          kb: "5-min demo, Visit B (1972) + C + 2nd template (Demo Script.md); pitch deck required (CONTEXT.md).",
-          ours: "2-min live demo, no slides, single 'Lindenweg 7' (1968, 6 traps) + 5-visit eval bar (DEMO.md, CLAUDE.md).",
-          rec: "Run DEMO.md 2-min Lindenweg 7 flow live; still deliver a short pitch deck + backup video per Timeline & Submission.md."
+          topic: "Side challenges",
+          leftLabel: "PRD (PR #19)",
+          rightLabel: "Other docs",
+          left: "Tavily Phase 2; omits ClickHouse/Gradium/Aikido wiring (out/pr19-PRD.md §5).",
+          right: "CLAUDE.md/DEMO.md/#7,#9,#11: Gemini, ClickHouse, Aikido, Gradium core; #13–#15 parked (docs/DECISIONS.md).",
+          rec: "Keep Gemini + ClickHouse + Aikido + Gradium core; add PRD's R290 + <5 m noise rules to #5; keep #13–#17 parked until core green.",
+          choices: ["PRD", "Other docs", "Hybrid"]
         },
         {
           id: "c7",
-          topic: "Side challenges & security",
-          kb: "Voice, photo quality, Vonage, any-checklist are stretch; Tavily optional (Challenge Brief.md).",
-          ours: "Core: Gemini, ClickHouse, Aikido, Gradium (DEMO.md); 09-stolpersteine cuts Vonage; RESEARCH_HANDOFF.md adds aikido_zen RASP, EgoBlur/Presidio, Vonage.",
-          rec: "Keep Gemini, ClickHouse, Aikido (scan/hygiene), Gradium (decoupled) core; cut Vonage/Tavily/PII-blurring unless core finishes early."
+          topic: "Backoffice UI (old KB vs. docs)",
+          leftLabel: "Team KB",
+          rightLabel: "Our docs + PRD",
+          left: "Simple React/Next or Streamlit (04 Architecture/Tech Stack & Partners.md).",
+          right: "React + Vite + TS + shadcn/ui + PRD colored Reonic blocks/highlight boxes; RESEARCH_HANDOFF.md §4.3 adds @xyflow/react, react-konva, wavesurfer.js.",
+          rec: "Ship Vite + React + shadcn/ui (/visits, /visits/:id) with PRD colored blocks first; defer Spatial Twin / DIN ruler / waveform.",
+          choices: ["Team KB", "Our docs", "Hybrid"]
         },
         {
           id: "c8",
-          topic: "Pitch & ROI claims",
-          kb: "'Reliable data layer under Reonic agents'; unknown visit duration/revisit rate (Reonic Company.md, Business Impact.md).",
-          ours: "White-space pitch + REST v3 export (08-reonic.md); modeled 4.0h -> 1.75h ROI + Destatis/BWP baselines (RESEARCH_HANDOFF.md §1.3).",
-          rec: "Pitch Consultation Checklist data layer + REST v3 export button; clearly label modeled vs. cited industry numbers."
+          topic: "Quality & models (old KB vs. docs)",
+          leftLabel: "Team KB",
+          rightLabel: "Our docs",
+          left: "CV blur/glare/dark + LLM check; Flash + stronger reconcile (Pipeline Overview.md, Tech Stack & Partners.md).",
+          right: "DECISIONS.md bans OpenCV; app/config.py uses gemini-4-neon + 3.8-flash; 05-gemini.md uses decision-1/hydrogen/carbon; RESEARCH_HANDOFF.md uses NumPy VideoGate.",
+          rec: "Verify live IDs via scripts/gemini_check.py, lock app/config.py once, use pure-NumPy blur gate (0 OpenCV) only if needed.",
+          choices: ["Team KB", "Our docs", "Hybrid"]
+        },
+        {
+          id: "c9",
+          topic: "ClickHouse & data (old KB vs. docs)",
+          leftLabel: "Team KB",
+          rightLabel: "Our docs",
+          left: "ClickHouse optional; SQLite/JSON fine (Tech Stack & Partners.md).",
+          right: "DECISIONS.md bans SQLite; CLAUDE.md/DEMO.md require ClickHouse visit_events + eval_runs; RESEARCH_HANDOFF.md §6.2 adds 5-loop Zensus/TABULA/HNSW.",
+          rec: "JSON on disk (#1) + ClickHouse visit_events & eval_runs (#9); cut Zensus/TABULA/HNSW loops for 20h scope.",
+          choices: ["Team KB", "Our docs", "Hybrid"]
+        },
+        {
+          id: "c10",
+          topic: "Pitch & ROI claims (old KB vs. docs)",
+          leftLabel: "Team KB",
+          rightLabel: "Our docs",
+          left: "'Reliable data layer under Reonic agents'; unknown visit duration/revisit rate (Reonic Company.md, Business Impact.md).",
+          right: "White-space pitch + REST v3 export (08-reonic.md); modeled 4.0h -> 1.75h ROI + Destatis/BWP baselines (RESEARCH_HANDOFF.md §1.3).",
+          rec: "Pitch Consultation Checklist data layer + REST v3 export button; clearly label modeled vs. cited industry numbers.",
+          choices: ["Team KB", "Our docs", "Hybrid"]
         }
       ];
 
       const ISSUES_RAW = [
-        { n: 1, t: "P-00 Backend walking skeleton + API contract", l: ["plan", "status:ready", "backend"], col: "must", wave: "W1 Sat 15-18" },
-        { n: 11, t: "P-10 Security hygiene + Aikido report", l: ["plan", "status:ready", "infra", "aikido"], col: "must", wave: "W1 Sat 15-18" },
-        { n: 2, t: "P-01 Pipeline: photo triage (Gemini vision + quality)", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W2 Sat 18-23" },
-        { n: 3, t: "P-02 Pipeline: facts from voice notes / transcript", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W2 Sat 18-23" },
-        { n: 8, t: "P-07 Backoffice: visit list + visit page (Shopify-order layout)", l: ["plan", "status:draft", "backoffice"], col: "must", wave: "W2 Sat 18-23" },
-        { n: 6, t: "P-05 iOS: project + guided capture for Uwe", l: ["plan", "status:draft", "ios"], col: "must", wave: "W2 Sat 18-23" },
-        { n: 4, t: "P-03 Pipeline: schema-driven fill + grounding check", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W3 night" },
-        { n: 5, t: "P-04 Pipeline: cross-check + flag rules", l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W3 night" },
-        { n: 10, t: "P-09 Eval: synthetic test visits + eval.py", l: ["plan", "status:draft", "eval", "gemini"], col: "must", wave: "W3 night" },
-        { n: 12, t: "P-11 Release: README, model docs, public repo, demo video", l: ["plan", "status:draft", "infra", "gemini"], col: "must", wave: "Freeze" },
-        { n: 9, t: "P-08 ClickHouse: visit_events + eval_runs + live feed", l: ["plan", "status:draft", "backend", "clickhouse"], col: "should", wave: "W3 night" },
-        { n: 7, t: "P-06 Voice: push-to-talk notes + copilot answers (Gradium)", l: ["plan", "status:draft", "ios", "backend", "gradium"], col: "should", wave: "W3 night" },
-        { n: 13, t: "Tavily: sources on flags (asbestos, grid operator rules)", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" },
-        { n: 14, t: "Vonage: 2FA login for backoffice", l: ["parking"], col: "cut", wave: "Freeze" },
-        { n: 15, t: "Ask homeowner for missing photo via SMS", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" },
-        { n: 16, t: "Time-based photo/voice linking (EXIF, capture time)", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" },
-        { n: 17, t: "Homeowner sends photos before the visit (pre-visit mode)", l: ["parking"], col: "cut", wave: "W4 Sun 06-11" }
+        {
+          n: "1", display: "#1", t: "P-00 Backend walking skeleton + API contract",
+          l: ["plan", "status:ready", "backend"], col: "must", wave: "W1 Sat 15-18",
+          prdImpact: "Add skip_reason ('Cannot Capture'), locked_by_user on PATCH, capture-list endpoint, and house_record stub; keep docs/API.md 4-step progress."
+        },
+        {
+          n: "11", display: "#11", t: "P-10 Security hygiene + Aikido report",
+          l: ["plan", "status:ready", "infra", "aikido"], col: "must", wave: "W1 Sat 15-18",
+          prdImpact: "No breaking scope change (keep Aikido scan, pre-commit hook & hygiene)."
+        },
+        {
+          n: "2", display: "#2", t: "P-01 Pipeline: photo triage (Gemini vision + quality)",
+          l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W2 Sat 18-23",
+          prdImpact: "Enforce blind visual-first extraction (no transcript input), auto-sort extra photos, emit actionable retake hints (glare, closed_cover)."
+        },
+        {
+          n: "3", display: "#3", t: "P-02 Pipeline: facts from voice notes / transcript",
+          l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W2 Sat 18-23",
+          prdImpact: "Add technician/homeowner speaker split, off-topic filtering, and latest-correction-wins (pr19-PRD.md §4 Stage 4)."
+        },
+        {
+          n: "8", display: "#8", t: "P-07 Backoffice: visit list + visit page (Shopify-order layout)",
+          l: ["plan", "status:draft", "backoffice"], col: "must", wave: "W2 Sat 18-23",
+          prdImpact: "Add colored Reonic block groups, Photo Quality checkmarks, 1-click 'Trust Photo'/'Trust Transcript', lock badge, Signature badge, and House Snapshot."
+        },
+        {
+          n: "6", display: "#6", t: "P-05 iOS: project + guided capture for Uwe",
+          l: ["plan", "status:draft", "ios"], col: "must", wave: "W2 Sat 18-23",
+          prdImpact: "Replace static slots with schema-driven 4-zone Capture List, 5-Min Brief, 'Add Extra Photo', 'Cannot Capture', and 'Before You Leave' screen."
+        },
+        {
+          n: "4", display: "#4", t: "P-03 Pipeline: schema-driven fill + grounding check",
+          l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W3 night",
+          prdImpact: "Evaluate schema.json show/hide conditions (hidden != missing), block AI on Signature items, respect locked_by_user."
+        },
+        {
+          n: "5", display: "#5", t: "P-04 Pipeline: cross-check + flag rules",
+          l: ["plan", "status:draft", "backend", "gemini"], col: "must", wave: "W3 night",
+          prdImpact: "Structure app/rules.py as pluggable DE module; add R290 lightwell/drain, 35 A / closed cover, <5 m noise, and follow-up prompts."
+        },
+        {
+          n: "10", display: "#10", t: "P-09 Eval: synthetic test visits + eval.py",
+          l: ["plan", "status:draft", "eval", "gemini"], col: "must", wave: "W3 night",
+          prdImpact: "Add PRD metrics (photo sorting accuracy, clean-home 0 false flags, known limitations)."
+        },
+        {
+          n: "12", display: "#12", t: "P-11 Release: README, model docs, public repo, demo video",
+          l: ["plan", "status:draft", "infra", "gemini"], col: "must", wave: "Freeze",
+          prdImpact: "Document async Layer 1/2 split + DE rules in README and model docs."
+        },
+        {
+          n: "9", display: "#9", t: "P-08 ClickHouse: visit_events + eval_runs + live feed",
+          l: ["plan", "status:draft", "backend", "clickhouse"], col: "should", wave: "W3 night",
+          prdImpact: "No breaking scope change (optional: log house_record events)."
+        },
+        {
+          n: "7", display: "#7", t: "P-06 Voice: push-to-talk notes + copilot answers (Gradium)",
+          l: ["plan", "status:draft", "ios", "backend", "gradium"], col: "should", wave: "W3 night",
+          prdImpact: "Add spoken 'Cannot Capture' reasons, 5 s conflict confirmation notes, and spoken missing/follow-up summary."
+        },
+        {
+          n: "13", display: "#13", t: "Tavily: sources on flags (asbestos, grid operator rules)",
+          l: ["parking"], col: "cut", wave: "W4 Sun 06-11",
+          prdImpact: "Maps to Tier 3 local utility & company rules (pr19-research-product-design.md §3) — remains Phase 2 / parked."
+        },
+        {
+          n: "14", display: "#14", t: "Vonage: 2FA login for backoffice",
+          l: ["parking"], col: "cut", wave: "Freeze",
+          prdImpact: "Unchanged — stays parked (not in PRD MVP)."
+        },
+        {
+          n: "15", display: "#15", t: "Ask homeowner for missing photo via SMS",
+          l: ["parking"], col: "cut", wave: "W4 Sun 06-11",
+          prdImpact: "Maps to PRD Stage 6 Safe Homeowner Photo Request async escalation — remains Phase 2 / parked."
+        },
+        {
+          n: "16", display: "#16", t: "Time-based photo/voice linking (EXIF, capture time)",
+          l: ["parking"], col: "cut", wave: "W4 Sun 06-11",
+          prdImpact: "Unchanged — stays parked."
+        },
+        {
+          n: "17", display: "#17", t: "Homeowner sends photos before the visit (pre-visit mode)",
+          l: ["parking"], col: "cut", wave: "W4 Sun 06-11",
+          prdImpact: "Unchanged — stays parked."
+        },
+        {
+          n: "P-12", display: "P-12", t: "P-12 Dynamic Capture List generator from schema.json",
+          l: ["proposed", "backend", "schema"], col: "proposed", wave: "W2 Sat 18-23",
+          prdImpact: "Convert Reonic schema.json blocks/slots/show-hide rules into walking-order Capture List (pr19-PRD.md §4 Stage 2)."
+        },
+        {
+          n: "P-13", display: "P-13", t: "P-13 House Record & 5-Minute House Brief",
+          l: ["proposed", "backend", "backoffice", "ios"], col: "proposed", wave: "W3 night",
+          prdImpact: "Persist property snapshot, best shots, and timeline to render 1-screen pre-visit brief (pr19-PRD.md §4 Stage 1, Stage 7)."
+        },
+        {
+          n: "P-14", display: "P-14", t: "P-14 On-site Follow-Up screen & incremental re-check",
+          l: ["proposed", "ios", "backend"], col: "proposed", wave: "W3 night",
+          prdImpact: "Surface quality retakes, risk-triggered secondary shots, and 'Cannot Capture' skips before submit (pr19-PRD.md §4 Stage 5)."
+        }
       ];
 
       const DEMO_RUN_OF_SHOW = [
@@ -1604,7 +1825,7 @@
                 const col = parsed.issues[iss.n].col;
                 const wave = parsed.issues[iss.n].wave;
                 state.issues[iss.n] = {
-                  col: ["must", "should", "cut"].includes(col) ? col : iss.col,
+                  col: ["must", "should", "cut", "proposed"].includes(col) ? col : iss.col,
                   ownerIdx: String(parsed.issues[iss.n].ownerIdx ?? ""),
                   wave: WAVES.some((w) => w.id === wave) ? wave : iss.wave
                 };
@@ -1694,6 +1915,7 @@
 
         document.getElementById("badge-decisions").textContent = `${decidedCount}/${totalDecisions}`;
         document.getElementById("badge-conflicts").textContent = `${conflictsPicked}/${CONFLICTS_DATA.length}`;
+        document.getElementById("badge-scope").textContent = String(ISSUES_RAW.length);
         document.getElementById("badge-risks").textContent = `${risksMitigated}/${RISKS_DATA.length}`;
       }
 
@@ -1723,6 +1945,10 @@
                   <span>${st.decided ? "✓ Decided" : "Mark Decided"}</span>
                 </button>
               </div>
+              <div class="decision-meta">
+                <div><strong>Why it matters:</strong> ${esc(d.why)}</div>
+                <div class="decision-sources">Sources: ${esc(d.sources)}</div>
+              </div>
               <div class="options-list">${optionsHtml}</div>
               <div class="field-row">
                 <div>
@@ -1743,10 +1969,9 @@
 
       function renderConflicts() {
         const list = document.getElementById("conflicts-list");
-        const choices = ["Team KB", "Our docs", "Hybrid"];
         list.innerHTML = CONFLICTS_DATA.map((c, idx) => {
           const st = state.conflicts[c.id];
-          const btns = choices.map((ch) => {
+          const btns = c.choices.map((ch) => {
             const active = st.pick === ch ? " active" : "";
             return `<button type="button" class="seg-btn${active}" data-action="pick-conflict" data-cid="${c.id}" data-pick="${esc(ch)}">${esc(ch)}</button>`;
           }).join("");
@@ -1759,15 +1984,15 @@
               </div>
               <div class="conflict-cols">
                 <div class="conflict-box">
-                  <span class="conflict-box-label">Team KB says</span>
-                  ${esc(c.kb)}
+                  <span class="conflict-box-label">${esc(c.leftLabel)}</span>
+                  ${esc(c.left)}
                 </div>
                 <div class="conflict-box">
-                  <span class="conflict-box-label">Our docs say</span>
-                  ${esc(c.ours)}
+                  <span class="conflict-box-label">${esc(c.rightLabel)}</span>
+                  ${esc(c.right)}
                 </div>
                 <div class="conflict-box rec">
-                  <span class="conflict-box-label">Synthesis Recommendation</span>
+                  <span class="conflict-box-label">Suggested Resolution</span>
                   ${esc(c.rec)}
                 </div>
               </div>
@@ -1791,13 +2016,13 @@
       }
 
       function renderScopeBoard() {
-        const cols = { must: [], should: [], cut: [] };
+        const cols = { must: [], should: [], cut: [], proposed: [] };
         for (const iss of ISSUES_RAW) {
           const st = state.issues[iss.n];
           cols[st.col].push({ ...iss, st });
         }
 
-        ["must", "should", "cut"].forEach((colKey) => {
+        ["must", "should", "cut", "proposed"].forEach((colKey) => {
           document.getElementById(`count-${colKey}`).textContent = String(cols[colKey].length);
           const container = document.getElementById(`col-${colKey}`);
           container.innerHTML = cols[colKey].map((item) => {
@@ -1805,30 +2030,33 @@
               let cls = "chip";
               if (lbl === "status:ready") cls += " status-ready";
               if (lbl === "parking") cls += " parking";
+              if (lbl === "proposed") cls += " proposed";
               return `<span class="${cls}">${esc(lbl)}</span>`;
             }).join("");
 
             const moveButtons = [
               { id: "must", label: "Must" },
               { id: "should", label: "Should" },
-              { id: "cut", label: "Cut" }
+              { id: "cut", label: "Cut" },
+              { id: "proposed", label: "Proposed" }
             ].map((target) => {
               const isCur = item.st.col === target.id ? " current" : "";
-              return `<button type="button" class="move-btn${isCur}" data-action="move-issue" data-num="${item.n}" data-col="${target.id}">${target.label}</button>`;
+              return `<button type="button" class="move-btn${isCur}" data-action="move-issue" data-num="${esc(item.n)}" data-col="${target.id}">${target.label}</button>`;
             }).join("");
 
             return `
-              <div class="issue-card" draggable="true" data-issue-num="${item.n}">
+              <div class="issue-card" draggable="true" data-issue-num="${esc(item.n)}">
                 <div class="issue-top">
-                  <span class="issue-num">#${item.n}</span>
+                  <span class="issue-num">${esc(item.display)}</span>
                   <p class="issue-title">${esc(item.t)}</p>
                 </div>
                 <div class="chips">${chipsHtml}</div>
+                <p class="prd-impact"><strong>PRD impact:</strong> ${esc(item.prdImpact)}</p>
                 <div class="issue-controls">
-                  <select class="select-input" aria-label="Owner for issue #${item.n}" data-action="issue-owner" data-num="${item.n}">
+                  <select class="select-input" aria-label="Owner for issue ${esc(item.display)}" data-action="issue-owner" data-num="${esc(item.n)}">
                     ${buildOwnerOptions(item.st.ownerIdx)}
                   </select>
-                  <select class="select-input" aria-label="Wave for issue #${item.n}" data-action="issue-wave" data-num="${item.n}">
+                  <select class="select-input" aria-label="Wave for issue ${esc(item.display)}" data-action="issue-wave" data-num="${esc(item.n)}">
                     ${buildWaveOptions(item.st.wave)}
                   </select>
                 </div>
@@ -1844,12 +2072,16 @@
 
       function renderTimeline() {
         const list = document.getElementById("waves-list");
-        const colOrder = { must: 0, should: 1, cut: 2 };
+        const colOrder = { must: 0, should: 1, proposed: 2, cut: 3 };
+        const sortNum = (n) => {
+          const parsed = Number(n);
+          return Number.isFinite(parsed) ? parsed : 1000 + String(n).charCodeAt(0);
+        };
 
         list.innerHTML = WAVES.map((w) => {
           const assigned = ISSUES_RAW
             .filter((i) => state.issues[i.n].wave === w.id)
-            .sort((a, b) => colOrder[state.issues[a.n].col] - colOrder[state.issues[b.n].col] || a.n - b.n);
+            .sort((a, b) => colOrder[state.issues[a.n].col] - colOrder[state.issues[b.n].col] || sortNum(a.n) - sortNum(b.n));
 
           const mustCount = assigned.filter((i) => state.issues[i.n].col === "must").length;
           const cardsHtml = assigned.length
@@ -1858,7 +2090,7 @@
                 return `
                   <div class="wave-item">
                     <div class="wave-item-top">
-                      <span class="issue-num">#${i.n}</span>
+                      <span class="issue-num">${esc(i.display)}</span>
                       <span class="col-pill ${st.col}">${st.col}</span>
                     </div>
                     <strong style="font-size:14px;line-height:1.35;">${esc(i.t)}</strong>
@@ -1967,7 +2199,7 @@
           sel.innerHTML = buildOwnerOptions(state.decisions[qid].ownerIdx);
         });
         document.querySelectorAll("select[data-action='issue-owner']").forEach((sel) => {
-          const num = Number(sel.dataset.num);
+          const num = sel.dataset.num;
           sel.innerHTML = buildOwnerOptions(state.issues[num].ownerIdx);
         });
         if (state.activeTab === "timeline") {
@@ -1994,13 +2226,15 @@
           const chosen = d.options.find((o) => o.id === st.optionId);
           const status = st.decided ? "DECIDED" : "OPEN";
           lines.push(`- **${d.num} [${status}]** ${d.question}`);
+          lines.push(`  - Why it matters: ${d.why}`);
+          lines.push(`  - Sources: ${d.sources}`);
           lines.push(`  - Pick: ${chosen ? chosen.label : "_None selected_"}`);
           lines.push(`  - Owner: ${ownerName(st.ownerIdx)}`);
           if (st.notes.trim()) lines.push(`  - Notes: ${st.notes.trim()}`);
         }
         lines.push("");
 
-        lines.push("## 2. Conflicts (Team KB vs. Our Docs)");
+        lines.push("## 2. Conflicts (PRD vs. Existing Docs & Team KB)");
         for (const c of CONFLICTS_DATA) {
           const st = state.conflicts[c.id];
           lines.push(`- **${c.topic}**: ${st.pick || "_Unresolved_"}`);
@@ -2009,13 +2243,14 @@
         lines.push("");
 
         lines.push("## 3. Scope Board");
-        for (const colKey of ["must", "should", "cut"]) {
+        for (const colKey of ["must", "should", "cut", "proposed"]) {
           const label = colKey.charAt(0).toUpperCase() + colKey.slice(1);
           const items = ISSUES_RAW.filter((i) => state.issues[i.n].col === colKey);
           lines.push(`### ${label} (${items.length})`);
           for (const i of items) {
             const st = state.issues[i.n];
-            lines.push(`- #${i.n} ${i.t} — Owner: ${ownerName(st.ownerIdx)} | Wave: ${st.wave}`);
+            lines.push(`- ${i.display} ${i.t} — Owner: ${ownerName(st.ownerIdx)} | Wave: ${st.wave}`);
+            lines.push(`  - PRD impact: ${i.prdImpact}`);
           }
           lines.push("");
         }
@@ -2029,7 +2264,7 @@
           } else {
             for (const i of items) {
               const st = state.issues[i.n];
-              lines.push(`- [${st.col.toUpperCase()}] #${i.n} ${i.t} — ${ownerName(st.ownerIdx)}`);
+              lines.push(`- [${st.col.toUpperCase()}] ${i.display} ${i.t} — ${ownerName(st.ownerIdx)}`);
             }
           }
           lines.push("");
@@ -2131,7 +2366,7 @@
             renderConflicts();
             updateCounters();
           } else if (action === "move-issue") {
-            const num = Number(el.dataset.num);
+            const num = el.dataset.num;
             const col = el.dataset.col;
             if (state.issues[num] && state.issues[num].col !== col) {
               state.issues[num].col = col;
@@ -2152,13 +2387,13 @@
             state.decisions[el.dataset.qid].ownerIdx = el.value;
             saveState();
           } else if (action === "issue-owner") {
-            const num = Number(el.dataset.num);
+            const num = el.dataset.num;
             state.issues[num].ownerIdx = el.value;
             saveState();
             updateCounters();
             if (state.activeTab === "timeline") renderTimeline();
           } else if (action === "issue-wave") {
-            const num = Number(el.dataset.num);
+            const num = el.dataset.num;
             state.issues[num].wave = el.value;
             saveState();
             if (state.activeTab === "timeline") renderTimeline();
@@ -2193,7 +2428,7 @@
         document.addEventListener("dragstart", (e) => {
           const card = e.target.closest(".issue-card");
           if (!card) return;
-          draggedIssueNum = Number(card.dataset.issueNum);
+          draggedIssueNum = card.dataset.issueNum;
           card.classList.add("dragging");
           if (e.dataTransfer) {
             e.dataTransfer.effectAllowed = "move";
@@ -2224,9 +2459,9 @@
           colEl.addEventListener("drop", (e) => {
             e.preventDefault();
             colEl.classList.remove("drag-over");
-            const num = draggedIssueNum || Number(e.dataTransfer && e.dataTransfer.getData("text/plain"));
+            const num = draggedIssueNum || (e.dataTransfer && e.dataTransfer.getData("text/plain"));
             const targetCol = colEl.dataset.col;
-            if (num && state.issues[num] && ["must", "should", "cut"].includes(targetCol)) {
+            if (num && state.issues[num] && ["must", "should", "cut", "proposed"].includes(targetCol)) {
               state.issues[num].col = targetCol;
               saveState();
               renderScopeBoard();
