@@ -63,3 +63,8 @@ def test_choice_map_matches_slots_and_vocabulary():
     for s in slots.values():
         if s["kind"] == "choice":
             assert s["id"] in cmap, s["id"]
+
+
+def test_roof_overview_1_asks_for_existing_systems():
+    slots = {s["id"]: s for s in _slots()}
+    assert "roof.existing_systems" in slots["roof_overview_1"]["fact_keys"]
