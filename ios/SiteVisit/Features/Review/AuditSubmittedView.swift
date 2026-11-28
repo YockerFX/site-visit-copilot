@@ -17,11 +17,14 @@ struct AuditSubmittedView: View {
                     Image(systemName: wasForcePassed ? "checkmark.shield.fill" : "checkmark.circle.fill")
                         .font(.system(size: 68))
                         .foregroundStyle(wasForcePassed ? ReonicTheme.Colors.warning : ReonicTheme.Colors.success)
+                        .accessibilityHidden(true)
 
                     Text(wasForcePassed ? "Audit Sent with Field Exception" : "Audit Sent to Office")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                         .multilineTextAlignment(.center)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 24)
 
@@ -32,24 +35,36 @@ struct AuditSubmittedView: View {
                                 Text(visit.streetAddress)
                                     .font(.headline)
                                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                    .lineLimit(nil)
                                 Text(visit.fullAddressLine)
                                     .font(.subheadline)
                                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                    .lineLimit(nil)
                             }
                             JobTypeTagRow(jobTypes: visit.jobTypes)
                             Divider()
                         }
 
-                        Label("\(photoCount) photos and \(audioCount) voice notes submitted", systemImage: "photo.stack.fill")
+                        Label("\(photoCount) photos and \(audioCount) voice notes captured", systemImage: "photo.stack.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        let syncLine = syncSnapshot.pendingCount == 0 && syncSnapshot.isOnline
-                            ? "All files synced"
-                            : "Saved offline — uploads automatically when signal returns"
-                        Label(syncLine, systemImage: syncSnapshot.pendingCount == 0 ? "checkmark.icloud.fill" : "icloud.and.arrow.up")
+                        let syncLine = SyncStatusFormatter.statusText(for: syncSnapshot)
+                        let syncIcon: String = {
+                            if syncSnapshot.syncingCount > 0 { return "arrow.triangle.2.circlepath" }
+                            if syncSnapshot.failedCount > 0 { return "exclamationmark.icloud" }
+                            if syncSnapshot.pendingCount > 0 { return "icloud.and.arrow.up" }
+                            if syncSnapshot.uploadedCount > 0 || syncSnapshot.lastSyncedAt != nil { return "checkmark.icloud.fill" }
+                            return "icloud.and.arrow.up"
+                        }()
+                        Label(syncLine, systemImage: syncIcon)
                             .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                            .foregroundStyle(syncSnapshot.failedCount > 0 ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textSecondary)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityElement(children: .combine)
 
                         if wasForcePassed {
                             Divider()
@@ -61,11 +76,13 @@ struct AuditSubmittedView: View {
                                     Text(reasonLabel)
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                        .lineLimit(nil)
                                 }
                                 if let note, !note.isEmpty {
                                     Text(note)
                                         .font(.footnote)
                                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                        .lineLimit(nil)
                                 }
                             }
                         }

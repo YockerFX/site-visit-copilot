@@ -76,7 +76,7 @@ struct AutoCaptureView: View {
                             .font(.headline)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 20)
-                            .frame(minHeight: 52)
+                            .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                             .background(Capsule().fill(ReonicTheme.Colors.primaryBlue))
                     }
                     .buttonStyle(.plain)
@@ -106,8 +106,8 @@ struct AutoCaptureView: View {
                 }
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .frame(minWidth: ReonicTheme.Metrics.minButtonHeight, minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(Capsule().fill(ReonicTheme.Colors.danger))
             } else if viewModel.activeAlertMessage != nil {
                 Button("OK") {
@@ -115,8 +115,8 @@ struct AutoCaptureView: View {
                 }
                 .font(.caption.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .frame(minWidth: ReonicTheme.Metrics.minButtonHeight, minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(Capsule().fill(ReonicTheme.Colors.card))
             }
         }
@@ -129,6 +129,7 @@ struct AutoCaptureView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(style.border, lineWidth: 1.5)
         )
+        .accessibilityElement(children: .contain)
     }
 
     private var utilityControlRow: some View {
@@ -139,11 +140,13 @@ struct AutoCaptureView: View {
                 Label("Note", systemImage: "square.and.pencil")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 44)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                     .background(Capsule().fill(ReonicTheme.Colors.card))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Add quick field note")
+            .accessibilityHint("Opens text field to save a quick note for this visit")
 
             Spacer()
 
@@ -152,15 +155,20 @@ struct AutoCaptureView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: viewModel.autoSnapEnabled ? "sparkles" : "pause.circle.fill")
+                        .accessibilityHidden(true)
                     Text(viewModel.autoSnapEnabled ? "AI Auto-Snap: ON" : "AI Auto-Snap: OFF")
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.caption.weight(.bold))
                 .foregroundStyle(viewModel.autoSnapEnabled ? ReonicTheme.Colors.success : ReonicTheme.Colors.textPrimary)
-                .padding(.horizontal, 12)
-                .frame(height: 44)
+                .padding(.horizontal, 14)
+                .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(Capsule().fill(ReonicTheme.Colors.card))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(viewModel.autoSnapEnabled ? "AI Auto-Snap is on" : "AI Auto-Snap is off")
+            .accessibilityHint("Toggles automatic photo capture when equipment is detected")
 
             Button {
                 viewModel.toggleTorch()
@@ -168,11 +176,12 @@ struct AutoCaptureView: View {
                 Image(systemName: viewModel.isTorchEnabled ? "flashlight.on.fill" : "flashlight.off.fill")
                     .font(.title3.weight(.bold))
                     .foregroundStyle(viewModel.isTorchEnabled ? ReonicTheme.Colors.warning : ReonicTheme.Colors.textPrimary)
-                    .frame(width: 48, height: 48)
+                    .frame(width: ReonicTheme.Metrics.minButtonHeight, height: ReonicTheme.Metrics.minButtonHeight)
                     .background(Circle().fill(ReonicTheme.Colors.card))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(viewModel.isTorchEnabled ? "Turn flashlight off" : "Turn flashlight on")
+            .accessibilityHint("Toggles camera flashlight for dark basements")
         }
     }
 
@@ -199,7 +208,7 @@ struct AutoCaptureView: View {
                     } label: {
                         VStack(spacing: 3) {
                             photoThumbnail(photo)
-                                .frame(width: 56, height: 56)
+                                .frame(width: 60, height: 60)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -208,7 +217,7 @@ struct AutoCaptureView: View {
                             Text(photo.dynamicLabel ?? photo.detectedCategory?.shortLabel ?? "Site")
                                 .font(.caption2.weight(.bold))
                                 .lineLimit(1)
-                                .frame(maxWidth: 72)
+                                .frame(maxWidth: 76)
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -216,6 +225,8 @@ struct AutoCaptureView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Inspect captured photo: \(photo.dynamicLabel ?? photo.detectedCategory?.displayName ?? "Site photo")")
+                    .accessibilityHint("Opens photo details to reassign slot or delete")
                 }
             }
             .padding(.horizontal, 4)
@@ -267,6 +278,8 @@ struct AutoCaptureView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(viewModel.isRecordingAudio ? "Stop audio recording" : "Record audio note")
+                .accessibilityHint("Tap to start or stop recording a voice note")
 
                 Spacer(minLength: 4)
 
@@ -287,6 +300,7 @@ struct AutoCaptureView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Take manual photo")
+                .accessibilityHint("Captures a photo immediately")
 
                 Spacer(minLength: 4)
 
@@ -296,11 +310,16 @@ struct AutoCaptureView: View {
                     VStack(spacing: 3) {
                         Text("Submit Audit")
                             .font(.subheadline.weight(.bold))
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("\(viewModel.capturedPhotos.count) photos • \(viewModel.audioNotes.count) audio")
                             .font(.caption2.weight(.semibold))
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                     .frame(minWidth: 112, minHeight: 64)
                     .background(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -309,6 +328,7 @@ struct AutoCaptureView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!viewModel.canSubmit)
+                .accessibilityLabel("Submit Audit, \(viewModel.capturedPhotos.count) photos and \(viewModel.audioNotes.count) audio notes")
             }
         }
         .padding(.horizontal, 14)

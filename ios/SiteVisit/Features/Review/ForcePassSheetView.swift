@@ -29,10 +29,13 @@ struct ForcePassSheetView: View {
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                                         .multilineTextAlignment(.leading)
+                                        .lineLimit(nil)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 14)
-                                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight, alignment: .leading)
                                 .background(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .fill(isSelected ? ReonicTheme.DomainColors.electricalTint : ReonicTheme.Colors.card)

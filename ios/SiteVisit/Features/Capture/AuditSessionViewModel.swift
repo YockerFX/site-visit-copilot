@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 import UIKit
@@ -416,6 +417,70 @@ final class AuditSessionViewModel {
 
     func dismissAlertBanner() {
         activeAlertMessage = nil
+    }
+
+    func handleAppDidEnterBackground() async {
+        if isRecordingAudio {
+            await stopRecordingForInterruption(
+                notice: "Recording stopped in background — WAV note saved locally."
+            )
+        }
+        await persistAll()
+        stopCameraPipeline()
+    }
+
+    func handleAppDidBecomeActive() async {
+        await loadPersistedSession()
+        await startCameraPipeline()
+    }
+
+    func handleAudioSessionInterruption(type: AVAudioSession.InterruptionType) async {
+        switch type {
+        case .began:
+            if isRecordingAudio {
+                await stopRecordingForInterruption(
+                    notice: "Recording interrupted by phone call or system audio — WAV note saved locally."
+                )
+            }
+        case .ended:
+            await loadPersistedSession()
+        @unknown default:
+            break
+        }
+    }
+
+    private func stopRecordingForInterruption(notice: String) async {
+        audioPollingTask?.cancel()
+        audioPollingTask = nil
+        do {
+            let recorded = try await audioRecorder.stopRecording(
+                visitId: visitId,
+                zoneId: activeRecordingZoneId,
+                slotId: nil
+            )
+            isRecordingAudio = false
+            audioDurationSeconds = 0
+            audioMeterLevel = 0
+            activeRecordingZoneId = nil
+
+            let queued = try await offlineQueue.enqueueAudio(
+                visitId: visitId,
+                zoneId: recorded.zoneId,
+                slotId: recorded.slotId,
+                sourceURL: URL(fileURLWithPath: recorded.localFilePath),
+                durationSeconds: recorded.durationSeconds,
+                transcriptPreview: recorded.transcriptPreview
+            )
+            audioNotes.append(queued)
+            audioTranscriptionNotice = notice
+            await persistAll()
+        } catch {
+            isRecordingAudio = false
+            audioDurationSeconds = 0
+            audioMeterLevel = 0
+            activeRecordingZoneId = nil
+            await persistAll()
+        }
     }
 
     // MARK: - Private Helpers

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 enum ReviewPhase: Equatable, Sendable {
     case idle
@@ -18,6 +19,7 @@ final class AuditReviewViewModel {
     private(set) var phase: ReviewPhase = .idle
     private(set) var result: VerificationResult?
     private(set) var errorMessage: String?
+    private(set) var isSpeechMuted: Bool
     var isShowingForcePassSheet = false
     var selectedForcePassReason: ForcePassReason = .consultantVerified
     var forcePassNote: String = ""
@@ -31,15 +33,43 @@ final class AuditReviewViewModel {
 
     private let syncService: AuditSyncService
     private let visitRepository: VisitRepository
+    private let speechSynthesizer: SpeechSynthesizing
+    private let setMutedHandler: (Bool) -> Void
+    private let isRecordingProvider: () -> Bool
+    private let hapticHandler: @MainActor (UINotificationFeedbackGenerator.FeedbackType) -> Void
 
     init(
         visitId: String,
         syncService: AuditSyncService,
-        visitRepository: VisitRepository
+        visitRepository: VisitRepository,
+        speechSynthesizer: SpeechSynthesizing? = nil,
+        isMutedProvider: () -> Bool = { false },
+        setMutedHandler: @escaping (Bool) -> Void = { _ in },
+        isRecordingProvider: @escaping () -> Bool = { false },
+        hapticHandler: (@MainActor (UINotificationFeedbackGenerator.FeedbackType) -> Void)? = nil
     ) {
         self.visitId = visitId
         self.syncService = syncService
         self.visitRepository = visitRepository
+        self.speechSynthesizer = speechSynthesizer ?? AVSpeechSynthesizerAdapter()
+        self.isSpeechMuted = isMutedProvider()
+        self.setMutedHandler = setMutedHandler
+        self.isRecordingProvider = isRecordingProvider
+        self.hapticHandler = hapticHandler ?? { type in
+            UINotificationFeedbackGenerator().notificationOccurred(type)
+        }
+    }
+
+    func toggleSpeechMute() {
+        isSpeechMuted.toggle()
+        setMutedHandler(isSpeechMuted)
+        if isSpeechMuted {
+            speechSynthesizer.stopSpeaking()
+        }
+    }
+
+    func stopSpeaking() {
+        speechSynthesizer.stopSpeaking()
     }
 
     func runSubmission(
@@ -62,21 +92,34 @@ final class AuditReviewViewModel {
             )
             phase = .submitting(stepIndex: 2)
             result = verification
-            if verification.outcome == .passed || !verification.hasBlockingIssues {
-                phase = verification.unresolvedIssues.isEmpty ? .passed : .actionRequired
+            if verification.outcome == .passed || verification.unresolvedIssues.isEmpty {
+                phase = .passed
+                hapticHandler(.success)
             } else {
                 phase = .actionRequired
+                hapticHandler(.warning)
+                speakTopFollowUpIfAllowed(for: verification)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            let message = error.localizedDescription
+            errorMessage = message
+            let summary: String
+            if case APIClientError.httpStatus(401, _) = error {
+                summary = LiveUploadJobTransport.authFailureMessage
+            } else if case APIClientError.httpStatus(403, _) = error {
+                summary = LiveUploadJobTransport.authFailureMessage
+            } else {
+                summary = "Offline or server unreachable. All photos and notes are safely saved on this iPhone."
+            }
             result = VerificationResult(
                 visitId: visitId,
                 checkedAt: Date(),
                 outcome: .backendUnavailable,
-                summaryMessage: "Offline or server unreachable. All photos and notes are safely saved on this iPhone.",
+                summaryMessage: summary,
                 issues: []
             )
             phase = .backendUnavailable
+            hapticHandler(.warning)
         }
     }
 
@@ -87,11 +130,14 @@ final class AuditReviewViewModel {
             result = current
             if current.unresolvedIssues.isEmpty {
                 phase = .passed
+                speechSynthesizer.stopSpeaking()
+                hapticHandler(.success)
             }
         }
     }
 
     func confirmStandardFinish() async -> Bool {
+        speechSynthesizer.stopSpeaking()
         phase = .completing
         errorMessage = nil
         do {
@@ -108,6 +154,7 @@ final class AuditReviewViewModel {
 
     func confirmForcePass() async -> Bool {
         guard canConfirmForcePass else { return false }
+        speechSynthesizer.stopSpeaking()
         phase = .completing
         errorMessage = nil
 
@@ -129,5 +176,11 @@ final class AuditReviewViewModel {
         isShowingForcePassSheet = false
         phase = .submitted(wasForcePassed: true)
         return true
+    }
+
+    private func speakTopFollowUpIfAllowed(for verification: VerificationResult) {
+        guard !isSpeechMuted, !isRecordingProvider() else { return }
+        guard let prompt = FollowUpSpeechSelector.topSpokenPrompt(for: verification) else { return }
+        speechSynthesizer.speak(prompt, language: "en-US")
     }
 }

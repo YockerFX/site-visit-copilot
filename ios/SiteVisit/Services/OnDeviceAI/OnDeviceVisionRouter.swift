@@ -5,17 +5,30 @@ final class OnDeviceVisionRouter: OnDeviceVisionService, @unchecked Sendable {
     private let gemmaEngine: OnDeviceVisionService
     private let appleVisionEngine: OnDeviceVisionService
     private let mockEngine: OnDeviceVisionService
+    private let thermalStateProvider: @Sendable () -> ProcessInfo.ThermalState
+    private let lowPowerModeProvider: @Sendable () -> Bool
 
     init(
         preferenceProvider: @escaping @Sendable () -> OnDeviceAIEnginePreference,
         gemmaEngine: OnDeviceVisionService = GemmaLiteRTVisionEngine(),
         appleVisionEngine: OnDeviceVisionService = AppleVisionOCREngine(),
-        mockEngine: OnDeviceVisionService = MockOnDeviceVisionEngine()
+        mockEngine: OnDeviceVisionService = MockOnDeviceVisionEngine(),
+        thermalStateProvider: @escaping @Sendable () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
+        lowPowerModeProvider: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
     ) {
         self.preferenceProvider = preferenceProvider
         self.gemmaEngine = gemmaEngine
         self.appleVisionEngine = appleVisionEngine
         self.mockEngine = mockEngine
+        self.thermalStateProvider = thermalStateProvider
+        self.lowPowerModeProvider = lowPowerModeProvider
+    }
+
+    private var shouldSkipGemmaForDeviceHealth: Bool {
+        GemmaRuntimeGuard.shouldSkipGemmaForDeviceHealth(
+            thermalState: thermalStateProvider(),
+            isLowPowerModeEnabled: lowPowerModeProvider()
+        )
     }
 
     private func resolvedEngine() -> OnDeviceVisionService {
@@ -23,26 +36,17 @@ final class OnDeviceVisionRouter: OnDeviceVisionService, @unchecked Sendable {
         case .mock:
             return mockEngine
         case .appleVisionOCR:
-            #if targetEnvironment(simulator)
-            return mockEngine
-            #else
             return appleVisionEngine
-            #endif
         case .gemmaLiteRT:
-            if gemmaEngine.isReady {
+            if !shouldSkipGemmaForDeviceHealth && gemmaEngine.isReady {
                 return gemmaEngine
             }
-            #if targetEnvironment(simulator)
-            return mockEngine
-            #else
             return appleVisionEngine
-            #endif
         case .auto:
-            #if targetEnvironment(simulator)
-            return mockEngine
-            #else
-            return gemmaEngine.isReady ? gemmaEngine : appleVisionEngine
-            #endif
+            if !shouldSkipGemmaForDeviceHealth && gemmaEngine.isReady {
+                return gemmaEngine
+            }
+            return appleVisionEngine
         }
     }
 

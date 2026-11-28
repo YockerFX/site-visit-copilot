@@ -264,6 +264,7 @@ struct TestPanelSettingsView: View {
                                 try container.config.saveAPIToken(apiTokenInput)
                                 apiTokenInput = ""
                                 tokenStatusMessage = "API token saved to Keychain."
+                                Task { await container.retryFailedUploads() }
                             } catch {
                                 tokenStatusMessage = error.localizedDescription
                             }

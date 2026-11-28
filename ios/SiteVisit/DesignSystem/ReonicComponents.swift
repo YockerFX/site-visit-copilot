@@ -22,11 +22,13 @@ struct ReonicPrimaryButton: View {
                 Text(title)
                     .font(.system(.title3, design: .default, weight: .bold))
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: minHeight)
             .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(isDisabled || isLoading ? ReonicTheme.Colors.textSecondary.opacity(0.45) : fillColor)
@@ -56,11 +58,13 @@ struct ReonicSecondaryButton: View {
                 Text(title)
                     .font(.system(.headline, design: .default, weight: .semibold))
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(isDisabled ? ReonicTheme.Colors.textSecondary : foregroundColor)
             .frame(maxWidth: .infinity, minHeight: minHeight)
             .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(ReonicTheme.Colors.card)
@@ -110,6 +114,7 @@ struct DomainAccentBar: View {
             Capsule().fill(ReonicTheme.DomainColors.heatPumpTint)
         }
         .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -147,14 +152,17 @@ struct StatusBadge: View {
         HStack(spacing: 5) {
             Image(systemName: systemImage)
                 .font(.caption.weight(.bold))
+                .accessibilityHidden(true)
             Text(title)
                 .font(.caption.weight(.semibold))
-                .lineLimit(1)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(Capsule().fill(background))
+        .accessibilityElement(children: .combine)
     }
 
     static func forVisitStatus(_ status: VisitStatus) -> StatusBadge {
@@ -266,20 +274,23 @@ struct SyncStatusPill: View {
     }
 
     private var displayTuple: (String, String, Color, Color) {
+        let title = SyncStatusFormatter.statusText(for: snapshot)
         if snapshot.syncingCount > 0 {
-            return ("Syncing...", "arrow.triangle.2.circlepath", ReonicTheme.Colors.primaryBlue, ReonicTheme.DomainColors.electricalTint)
-        }
-        if !snapshot.isOnline {
-            let text = snapshot.pendingCount > 0 ? "\(snapshot.pendingCount) Pending Offline" : "Offline Mode"
-            return (text, "wifi.slash", ReonicTheme.Colors.warning, ReonicTheme.Colors.warningTint)
-        }
-        if snapshot.pendingCount > 0 {
-            return ("\(snapshot.pendingCount) Pending", "icloud.and.arrow.up", ReonicTheme.Colors.warning, ReonicTheme.Colors.warningTint)
+            return (title, "arrow.triangle.2.circlepath", ReonicTheme.Colors.primaryBlue, ReonicTheme.DomainColors.electricalTint)
         }
         if snapshot.failedCount > 0 {
-            return ("\(snapshot.failedCount) Retry Needed", "exclamationmark.icloud", ReonicTheme.Colors.danger, ReonicTheme.Colors.dangerTint)
+            return (title, "exclamationmark.icloud", ReonicTheme.Colors.danger, ReonicTheme.Colors.dangerTint)
         }
-        return ("Synced", "checkmark.icloud.fill", ReonicTheme.Colors.success, ReonicTheme.Colors.successTint)
+        if !snapshot.isOnline {
+            return (title, "wifi.slash", ReonicTheme.Colors.warning, ReonicTheme.Colors.warningTint)
+        }
+        if snapshot.pendingCount > 0 {
+            return (title, "icloud.and.arrow.up", ReonicTheme.Colors.warning, ReonicTheme.Colors.warningTint)
+        }
+        if snapshot.uploadedCount > 0 || snapshot.lastSyncedAt != nil {
+            return (title, "checkmark.icloud.fill", ReonicTheme.Colors.success, ReonicTheme.Colors.successTint)
+        }
+        return (title, "icloud.and.arrow.up", ReonicTheme.Colors.textSecondary, ReonicTheme.Colors.neutralTint)
     }
 }
 
@@ -326,6 +337,8 @@ struct WaveformCard: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(isRecording ? ReonicTheme.Colors.danger.opacity(0.6) : ReonicTheme.Colors.border, lineWidth: 1.5)
         )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(formattedDuration(elapsedSeconds))")
     }
 
     private func formattedDuration(_ duration: TimeInterval) -> String {

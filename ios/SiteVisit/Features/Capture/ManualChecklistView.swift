@@ -61,18 +61,21 @@ struct ManualChecklistView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: recordingThisZone ? "stop.circle.fill" : "mic.fill")
+                            .accessibilityHidden(true)
                         Text(recordingThisZone ? "Stop Note" : "Zone Audio")
+                            .lineLimit(nil)
                     }
                     .font(.caption.weight(.bold))
                     .foregroundStyle(recordingThisZone ? .white : ReonicTheme.Colors.accentIndigo)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 48)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                     .background(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(recordingThisZone ? ReonicTheme.Colors.danger : ReonicTheme.Colors.accentIndigoTint)
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(recordingThisZone ? "Stop recording audio note for \(zone.title)" : "Record audio note for \(zone.title)")
             }
 
             ForEach(zone.slots) { slot in
@@ -126,27 +129,37 @@ struct ManualChecklistView: View {
                             Image(systemName: "waveform.circle.fill")
                                 .font(.title2)
                                 .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Voice Note • \(Int(note.durationSeconds.rounded()))s")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                    .lineLimit(nil)
                                 if let preview = note.transcriptPreview, !preview.isEmpty {
                                     Text(preview)
                                         .font(.caption)
                                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                        .lineLimit(nil)
                                 }
                             }
                             Spacer()
                             StatusBadge(
-                                title: note.syncState == .synced ? "Synced" : "Saved",
-                                systemImage: "checkmark.circle.fill",
-                                foreground: ReonicTheme.Colors.success,
-                                background: ReonicTheme.Colors.successTint
+                                title: SyncStatusFormatter.itemStatusText(for: note.syncState),
+                                systemImage: note.syncState == .synced
+                                    ? "checkmark.icloud.fill"
+                                    : (note.syncState == .failed ? "exclamationmark.icloud" : "icloud.and.arrow.up"),
+                                foreground: note.syncState == .synced
+                                    ? ReonicTheme.Colors.success
+                                    : (note.syncState == .failed ? ReonicTheme.Colors.danger : ReonicTheme.Colors.warning),
+                                background: note.syncState == .synced
+                                    ? ReonicTheme.Colors.successTint
+                                    : (note.syncState == .failed ? ReonicTheme.Colors.dangerTint : ReonicTheme.Colors.warningTint)
                             )
                         }
                         .padding(10)
                         .background(ReonicTheme.Colors.canvas)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityElement(children: .combine)
                     }
                 }
 
@@ -290,6 +303,8 @@ private struct ChecklistSlotCard: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Inspect captured photo for \(slot.title)")
+                            .accessibilityHint("Opens photo details to reassign slot or delete")
                         }
                     }
                 }
@@ -307,14 +322,20 @@ private struct ChecklistSlotCard: View {
                     Text("Cannot\nCapture")
                         .font(.caption.weight(.bold))
                         .multilineTextAlignment(.center)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        .frame(width: 82, height: ReonicTheme.Metrics.minButtonHeight)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(minWidth: 82, minHeight: ReonicTheme.Metrics.minButtonHeight)
                         .background(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .stroke(ReonicTheme.Colors.border, lineWidth: 1.5)
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Cannot capture \(slot.title)")
+                .accessibilityHint("Marks this slot as skipped with a reason")
             }
         }
     }
@@ -328,15 +349,19 @@ private struct ChecklistSlotCard: View {
                 } label: {
                     Text(choice)
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(isSelected ? .white : ReonicTheme.Colors.textPrimary)
                         .padding(.horizontal, 14)
-                        .frame(minHeight: 52)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(isSelected ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.neutralTint)
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }
@@ -347,7 +372,7 @@ private struct ChecklistSlotCard: View {
                 .keyboardType(.decimalPad)
                 .font(.title3.weight(.semibold))
                 .padding(.horizontal, 14)
-                .frame(height: 56)
+                .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(ReonicTheme.Colors.canvas)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
@@ -364,7 +389,7 @@ private struct ChecklistSlotCard: View {
                     .font(.headline)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     .padding(.horizontal, 12)
-                    .frame(height: 56)
+                    .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                     .background(ReonicTheme.Colors.neutralTint)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -389,7 +414,7 @@ private struct ChecklistSlotCard: View {
             ReonicSecondaryButton(
                 title: "Record Audio Note",
                 systemImage: "mic.fill",
-                minHeight: 52,
+                minHeight: ReonicTheme.Metrics.minButtonHeight,
                 action: onToggleAudio
             )
         }

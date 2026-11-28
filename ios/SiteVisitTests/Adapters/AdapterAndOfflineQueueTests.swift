@@ -143,7 +143,11 @@ final class AdapterAndOfflineQueueTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         let store = LocalStorageStore(rootURL: tempRoot)
-        let queue1 = DefaultOfflineQueueService(store: store, startNetworkMonitor: false, transport: { _ in false })
+        let queue1 = DefaultOfflineQueueService(
+            store: store,
+            startNetworkMonitor: false,
+            transport: { _ in .retryableFailure(reason: "Offline") }
+        )
 
         let jpeg = try makeTestJPEGWithEXIF()
         let photo = try await queue1.enqueuePhoto(
@@ -164,7 +168,7 @@ final class AdapterAndOfflineQueueTests: XCTestCase {
         let ackLock = NSLock()
         let queue2 = DefaultOfflineQueueService(store: store, startNetworkMonitor: false) { job in
             ackLock.withLock { seenIds.append(job.id) }
-            return true
+            return .acknowledged
         }
         await queue2.flushPendingJobs()
 
@@ -179,7 +183,11 @@ final class AdapterAndOfflineQueueTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         let store = LocalStorageStore(rootURL: tempRoot)
-        let queue = DefaultOfflineQueueService(store: store, startNetworkMonitor: false, transport: { _ in false })
+        let queue = DefaultOfflineQueueService(
+            store: store,
+            startNetworkMonitor: false,
+            transport: { _ in .retryableFailure(reason: "Offline") }
+        )
 
         let recorder = MockAudioRecorderService()
         let wavURL = try await recorder.startRecording(visitId: "v-wav")

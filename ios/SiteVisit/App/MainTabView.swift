@@ -17,6 +17,12 @@ struct MainTabView: View {
                         container.rememberVisit(visit)
                         homePath.append(.objectDetail(visit))
                     }
+                    .task {
+                        await container.refreshSyncSnapshot()
+                        if homePath.isEmpty, let activeId = container.config.activeVisitId {
+                            homePath.append(.activeAudit(visitId: activeId, initialMode: .auto))
+                        }
+                    }
                     .navigationDestination(for: AppRoute.self) { route in
                         destinationView(for: route, path: $homePath)
                     }
@@ -51,6 +57,7 @@ struct MainTabView: View {
                 container: container,
                 onStartAudit: { checklist in
                     container.rememberChecklist(checklist)
+                    container.config.activeVisitId = visit.id
                     path.wrappedValue.append(.activeAudit(visitId: visit.id, initialMode: .auto))
                 }
             )
@@ -61,6 +68,7 @@ struct MainTabView: View {
                 viewModel: session,
                 focusSlotId: focusSlotId,
                 onSaveAndExit: {
+                    container.config.activeVisitId = nil
                     Task { await container.refreshSyncSnapshot() }
                     if !path.wrappedValue.isEmpty {
                         path.wrappedValue.removeLast()
@@ -91,6 +99,7 @@ struct MainTabView: View {
                     }
                 },
                 onCompleted: { wasForcePassed, reasonLabel, note in
+                    container.config.activeVisitId = nil
                     Task {
                         await container.visitListViewModel.refresh()
                         await container.refreshSyncSnapshot()

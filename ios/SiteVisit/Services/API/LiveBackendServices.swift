@@ -3,22 +3,30 @@ import Foundation
 final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncService, @unchecked Sendable {
     private let client: APIClient
     private let store: LocalStorageStore
+    private let flushBeforeSync: (@Sendable (String) async -> Void)?
 
-    init(client: APIClient, store: LocalStorageStore = LocalStorageStore()) {
+    init(
+        client: APIClient,
+        store: LocalStorageStore = LocalStorageStore(),
+        flushBeforeSync: (@Sendable (String) async -> Void)? = nil
+    ) {
         self.client = client
         self.store = store
+        self.flushBeforeSync = flushBeforeSync
     }
 
     // MARK: - VisitRepository
 
     func fetchVisits() async throws -> [VisitSummary] {
-        let url = APIEndpoints.visits(baseURL: client.baseURL)
+        let baseURL = await client.baseURL()
+        let url = APIEndpoints.visits(baseURL: baseURL)
         let dtos = try await client.get(url, as: [VisitSummaryDTO].self)
         return dtos.map(VisitAdapter.mapVisitSummary)
     }
 
     func fetchObjectBrief(visitId: String) async throws -> ObjectBrief {
-        let url = APIEndpoints.checklistY(baseURL: client.baseURL, visitId: visitId)
+        let baseURL = await client.baseURL()
+        let url = APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId)
         let dto = try await client.get(url, as: ChecklistYDTO.self)
         return VisitAdapter.mapObjectBrief(dto)
     }
@@ -34,13 +42,14 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             return persisted
         }
 
+        let baseURL = await client.baseURL()
         let checklist: AuditChecklist
         do {
-            let packetURL = APIEndpoints.packet(baseURL: client.baseURL, visitId: visit.id, jobTypes: visit.jobTypes)
+            let packetURL = APIEndpoints.packet(baseURL: baseURL, visitId: visit.id, jobTypes: visit.jobTypes)
             let packet = try await client.get(packetURL, as: VisitPacketDTO.self)
             checklist = ChecklistAdapter.mapPacket(packet)
         } catch {
-            let checklistURL = APIEndpoints.checklistY(baseURL: client.baseURL, visitId: visit.id)
+            let checklistURL = APIEndpoints.checklistY(baseURL: baseURL, visitId: visit.id)
             let dto = try await client.get(checklistURL, as: ChecklistYDTO.self)
             checklist = ChecklistAdapter.mapChecklistY(dto)
         }
@@ -66,13 +75,30 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         audioNotes: [AudioNote],
         draftFacts: [OnDeviceDraftFact]
     ) async throws -> VerificationResult {
+        // Flush photo and audio jobs first so the backend has photo bytes and transcripts before building follow-ups.
+        await flushBeforeSync?(visitId)
+
+        var mergedAudioNotes = audioNotes
+        if let persistedSession = await store.loadSession(visitId: visitId) {
+            let transcriptsById = Dictionary(
+                uniqueKeysWithValues: persistedSession.audioNotes.map { ($0.id, $0.transcriptPreview) }
+            )
+            for index in mergedAudioNotes.indices {
+                if mergedAudioNotes[index].transcriptPreview == nil,
+                   let stored = transcriptsById[mergedAudioNotes[index].id] ?? nil {
+                    mergedAudioNotes[index].transcriptPreview = stored
+                }
+            }
+        }
+
+        let baseURL = await client.baseURL()
         let batch = SyncBatchEncoder.buildBatch(
             checklist: checklist,
             photos: photos,
-            audioNotes: audioNotes,
+            audioNotes: mergedAudioNotes,
             draftFacts: draftFacts
         )
-        let syncURL = APIEndpoints.syncBatch(baseURL: client.baseURL, visitId: visitId)
+        let syncURL = APIEndpoints.syncBatch(baseURL: baseURL, visitId: visitId)
         let syncResponse = try await client.post(
             syncURL,
             body: batch,
@@ -82,7 +108,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
 
         var flags: [FlagDTO] = []
         if let checklistY = try? await client.get(
-            APIEndpoints.checklistY(baseURL: client.baseURL, visitId: visitId),
+            APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId),
             as: ChecklistYDTO.self
         ) {
             flags = checklistY.flags ?? []
@@ -96,13 +122,14 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
     }
 
     func fetchVerification(visitId: String) async throws -> VerificationResult {
+        let baseURL = await client.baseURL()
         let followUps = (try? await client.get(
-            APIEndpoints.followUps(baseURL: client.baseURL, visitId: visitId),
+            APIEndpoints.followUps(baseURL: baseURL, visitId: visitId),
             as: [FollowUpDTO].self
         )) ?? []
 
         let checklistY = try await client.get(
-            APIEndpoints.checklistY(baseURL: client.baseURL, visitId: visitId),
+            APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId),
             as: ChecklistYDTO.self
         )
 
@@ -114,13 +141,14 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
     }
 
     func completeVisit(visitId: String, forcePass: ForcePassRecord?) async throws {
+        let baseURL = await client.baseURL()
         let payload = SubmitVisitRequestDTO(
             submission_completeness: forcePass == nil ? "complete" : "exception",
             exception_reason: forcePass?.reason.rawValue,
             exception_note: forcePass?.note,
             overridden_issue_ids: forcePass?.overriddenIssueIds ?? []
         )
-        let submitURL = APIEndpoints.submitVisit(baseURL: client.baseURL, visitId: visitId)
+        let submitURL = APIEndpoints.submitVisit(baseURL: baseURL, visitId: visitId)
 
         do {
             _ = try await client.postEmptyResponse(
@@ -134,7 +162,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             let note = "Field exception (\(forcePass.reason.label)): \(forcePass.note)"
             for issueId in forcePass.overriddenIssueIds where issueId.hasPrefix("flag-") {
                 let flagId = String(issueId.dropFirst("flag-".count))
-                let patchURL = APIEndpoints.flagPatch(baseURL: client.baseURL, visitId: visitId, flagId: flagId)
+                let patchURL = APIEndpoints.flagPatch(baseURL: baseURL, visitId: visitId, flagId: flagId)
                 try? await client.patchEmptyResponse(
                     patchURL,
                     body: FlagPatchDTO(status: "resolved", actor: "consultant", resolution_note: note),

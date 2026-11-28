@@ -260,7 +260,32 @@ enum GemmaRuntimeGuard {
     }
 
     static var canActivateGemma: Bool {
-        isCompiledWithLiteRTLM && locateModelURL() != nil && hasEnoughMemory()
+        isCompiledWithLiteRTLM && locateModelURL() != nil && hasEnoughMemory() && !shouldSkipGemmaForDeviceHealth()
+    }
+
+    static func shouldSkipGemmaForDeviceHealth(
+        thermalState: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
+        isLowPowerModeEnabled: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+    ) -> Bool {
+        if isLowPowerModeEnabled {
+            return true
+        }
+        switch thermalState {
+        case .serious, .critical:
+            return true
+        case .nominal, .fair:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    static func makeWifiOnlyDownloadConfiguration() -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.default
+        config.allowsCellularAccess = false
+        config.allowsExpensiveNetworkAccess = false
+        config.allowsConstrainedNetworkAccess = false
+        return config
     }
 }
 
@@ -298,9 +323,13 @@ final class GemmaModelManager: NSObject {
         guard !isDownloading else { return }
         isDownloading = true
         downloadProgress = 0
-        statusMessage = "Downloading Gemma 4 E2B (~2.58 GB)..."
+        statusMessage = "Downloading Gemma 4 E2B (~2.58 GB, Wi-Fi only)..."
 
-        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        let session = URLSession(
+            configuration: GemmaRuntimeGuard.makeWifiOnlyDownloadConfiguration(),
+            delegate: self,
+            delegateQueue: nil
+        )
         downloadSession = session
         let task = session.downloadTask(with: GemmaRuntimeGuard.modelDownloadURL)
         downloadTask = task

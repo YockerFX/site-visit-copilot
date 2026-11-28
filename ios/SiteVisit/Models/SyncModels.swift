@@ -12,15 +12,72 @@ struct SyncQueueSnapshot: Equatable, Sendable {
     let pendingCount: Int
     let syncingCount: Int
     let failedCount: Int
+    let uploadedCount: Int
     let lastSyncedAt: Date?
+    let lastFailureReason: String?
+
+    init(
+        isOnline: Bool,
+        pendingCount: Int,
+        syncingCount: Int,
+        failedCount: Int,
+        uploadedCount: Int = 0,
+        lastSyncedAt: Date?,
+        lastFailureReason: String? = nil
+    ) {
+        self.isOnline = isOnline
+        self.pendingCount = pendingCount
+        self.syncingCount = syncingCount
+        self.failedCount = failedCount
+        self.uploadedCount = uploadedCount
+        self.lastSyncedAt = lastSyncedAt
+        self.lastFailureReason = lastFailureReason
+    }
 
     static let idle = SyncQueueSnapshot(
         isOnline: true,
         pendingCount: 0,
         syncingCount: 0,
         failedCount: 0,
-        lastSyncedAt: nil
+        uploadedCount: 0,
+        lastSyncedAt: nil,
+        lastFailureReason: nil
     )
+}
+
+enum SyncStatusFormatter {
+    static func statusText(for snapshot: SyncQueueSnapshot) -> String {
+        if snapshot.syncingCount > 0 {
+            return "Uploading"
+        }
+        if snapshot.failedCount > 0 {
+            let reason = snapshot.lastFailureReason?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayReason = (reason?.isEmpty == false) ? reason! : "Upload error"
+            return "Failed: \(displayReason)"
+        }
+        if snapshot.pendingCount > 0 {
+            return "Waiting to upload (\(snapshot.pendingCount))"
+        }
+        if snapshot.uploadedCount > 0 || snapshot.lastSyncedAt != nil {
+            return "Uploaded"
+        }
+        return "Waiting to upload (0)"
+    }
+
+    static func itemStatusText(for state: SyncItemState, failureReason: String? = nil) -> String {
+        switch state {
+        case .capturedOffline:
+            return "Waiting to upload (1)"
+        case .syncing:
+            return "Uploading"
+        case .synced:
+            return "Uploaded"
+        case .failed:
+            let reason = failureReason?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayReason = (reason?.isEmpty == false) ? reason! : "Upload error"
+            return "Failed: \(displayReason)"
+        }
+    }
 }
 
 enum OnDeviceAIEnginePreference: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {

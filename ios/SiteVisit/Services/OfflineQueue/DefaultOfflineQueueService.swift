@@ -1,7 +1,13 @@
 import Foundation
 import Network
 
-typealias UploadJobTransport = @Sendable (PendingUploadJob) async throws -> Bool
+enum UploadJobOutcome: Equatable, Sendable {
+    case acknowledged
+    case retryableFailure(reason: String)
+    case permanentFailure(reason: String)
+}
+
+typealias UploadJobTransport = @Sendable (PendingUploadJob) async throws -> UploadJobOutcome
 
 actor DefaultOfflineQueueService: OfflineQueueService {
     private let store: LocalStorageStore
@@ -10,6 +16,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
     private let monitorQueue = DispatchQueue(label: "com.reonic.sitevisit.network-monitor")
 
     private var jobs: [PendingUploadJob] = []
+    private var hasLoadedManifest = false
     private var isPathOnline = true
     private var simulatedOffline = false
     private var lastSyncedAt: Date?
@@ -18,7 +25,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
     init(
         store: LocalStorageStore = LocalStorageStore(),
         startNetworkMonitor: Bool = true,
-        transport: @escaping UploadJobTransport = { _ in true }
+        transport: @escaping UploadJobTransport
     ) {
         self.store = store
         self.transport = transport
@@ -47,12 +54,15 @@ actor DefaultOfflineQueueService: OfflineQueueService {
     }
 
     private func loadInitialManifest() async {
+        guard !hasLoadedManifest else { return }
         jobs = await store.loadManifest()
+        hasLoadedManifest = true
     }
 
     private func ensureLoaded() async {
-        if jobs.isEmpty {
+        if !hasLoadedManifest {
             jobs = await store.loadManifest()
+            hasLoadedManifest = true
         }
     }
 
@@ -165,6 +175,10 @@ actor DefaultOfflineQueueService: OfflineQueueService {
     }
 
     func flushPendingJobs() async {
+        await flushPendingJobs(forVisitId: nil)
+    }
+
+    func flushPendingJobs(forVisitId visitId: String?) async {
         await ensureLoaded()
         guard isPathOnline, !simulatedOffline, !isFlushing else { return }
         isFlushing = true
@@ -173,26 +187,44 @@ actor DefaultOfflineQueueService: OfflineQueueService {
         let now = Date()
         for index in jobs.indices {
             let job = jobs[index]
-            guard job.state == .capturedOffline || job.state == .failed else { continue }
+            if let visitId, job.visitId != visitId { continue }
+            guard job.state == .capturedOffline || (job.state == .failed && !job.isPermanentFailure) else {
+                continue
+            }
             if let retryAt = job.nextRetryAt, retryAt > now { continue }
 
             jobs[index].state = .syncing
             try? await store.saveManifest(jobs)
 
             do {
-                let acknowledged = try await transport(jobs[index])
-                if acknowledged {
+                let outcome = try await transport(jobs[index])
+                switch outcome {
+                case .acknowledged:
                     jobs[index].state = .synced
                     jobs[index].nextRetryAt = nil
+                    jobs[index].lastError = nil
+                    jobs[index].isPermanentFailure = false
                     lastSyncedAt = Date()
-                } else {
-                    markRetry(&jobs[index])
+                case .retryableFailure(let reason):
+                    markRetry(&jobs[index], reason: reason)
+                case .permanentFailure(let reason):
+                    markPermanentFailure(&jobs[index], reason: reason)
                 }
             } catch {
-                markRetry(&jobs[index])
+                markRetry(&jobs[index], reason: error.localizedDescription)
             }
             try? await store.saveManifest(jobs)
         }
+    }
+
+    func retryFailedJobs() async {
+        await ensureLoaded()
+        for index in jobs.indices where jobs[index].state == .failed {
+            jobs[index].isPermanentFailure = false
+            jobs[index].nextRetryAt = nil
+        }
+        try? await store.saveManifest(jobs)
+        await flushPendingJobs()
     }
 
     func loadSessionSnapshot(visitId: String) async -> AuditSessionSnapshot? {
@@ -207,13 +239,19 @@ actor DefaultOfflineQueueService: OfflineQueueService {
         await ensureLoaded()
         let pending = jobs.filter { $0.state == .capturedOffline }.count
         let syncing = jobs.filter { $0.state == .syncing }.count
-        let failed = jobs.filter { $0.state == .failed }.count
+        let failedJobs = jobs.filter { $0.state == .failed }
+        let uploaded = jobs.filter { $0.state == .synced }.count
+        let failureReason = failedJobs.first(where: { $0.isPermanentFailure })?.lastError
+            ?? failedJobs.first?.lastError
+
         return SyncQueueSnapshot(
             isOnline: isPathOnline && !simulatedOffline,
             pendingCount: pending,
             syncingCount: syncing,
-            failedCount: failed,
-            lastSyncedAt: lastSyncedAt
+            failedCount: failedJobs.count,
+            uploadedCount: uploaded,
+            lastSyncedAt: lastSyncedAt,
+            lastFailureReason: failureReason
         )
     }
 
@@ -226,6 +264,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
 
     func clearAllLocalData() async throws {
         jobs.removeAll()
+        hasLoadedManifest = true
         lastSyncedAt = nil
         try await store.clearAll()
     }
@@ -235,10 +274,20 @@ actor DefaultOfflineQueueService: OfflineQueueService {
         return jobs
     }
 
-    private func markRetry(_ job: inout PendingUploadJob) {
+    private func markRetry(_ job: inout PendingUploadJob, reason: String) {
         job.attemptCount += 1
         job.state = .failed
+        job.isPermanentFailure = false
+        job.lastError = reason
         let delay = min(60.0, pow(2.0, Double(job.attemptCount)))
         job.nextRetryAt = Date().addingTimeInterval(delay)
+    }
+
+    private func markPermanentFailure(_ job: inout PendingUploadJob, reason: String) {
+        job.attemptCount += 1
+        job.state = .failed
+        job.isPermanentFailure = true
+        job.lastError = reason
+        job.nextRetryAt = nil
     }
 }

@@ -21,6 +21,8 @@ protocol OfflineQueueService: AnyObject, Sendable {
     ) async throws -> AudioNote
 
     func flushPendingJobs() async
+    func flushPendingJobs(forVisitId visitId: String?) async
+    func retryFailedJobs() async
     func loadSessionSnapshot(visitId: String) async -> AuditSessionSnapshot?
     func saveSessionSnapshot(_ snapshot: AuditSessionSnapshot) async throws
     func currentSnapshot() async -> SyncQueueSnapshot

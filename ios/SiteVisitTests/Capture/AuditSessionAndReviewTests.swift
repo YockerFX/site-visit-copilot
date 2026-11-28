@@ -83,7 +83,11 @@ final class AuditSessionAndReviewTests: XCTestCase {
 
         let store = LocalStorageStore(rootURL: tempRoot)
         let mockService = MockVisitService(store: store)
-        let offlineQueue = DefaultOfflineQueueService(store: store, startNetworkMonitor: false)
+        let offlineQueue = DefaultOfflineQueueService(
+            store: store,
+            startNetworkMonitor: false,
+            transport: LiveUploadJobTransport.makeMockTransport()
+        )
         let vm = AuditSessionViewModel(
             visitId: "v-test",
             initialMode: .auto,
@@ -158,7 +162,11 @@ final class AuditSessionAndReviewTests: XCTestCase {
 
         let store = LocalStorageStore(rootURL: tempRoot)
         let mockService = MockVisitService(store: store)
-        let offlineQueue = DefaultOfflineQueueService(store: store, startNetworkMonitor: false)
+        let offlineQueue = DefaultOfflineQueueService(
+            store: store,
+            startNetworkMonitor: false,
+            transport: LiveUploadJobTransport.makeMockTransport()
+        )
         let failingSTT = MockVoiceTranscriptionService(simulatedError: VoiceServiceError.transportFailure("No basement signal"))
 
         let vm = AuditSessionViewModel(

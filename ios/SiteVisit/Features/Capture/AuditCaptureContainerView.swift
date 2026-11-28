@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -7,6 +8,7 @@ struct AuditCaptureContainerView: View {
     let onSaveAndExit: () -> Void
     let onSubmitAudit: () -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isShowingChecklistOverview = false
     @State private var isShowingQuickNote = false
     @State private var quickNoteText = ""
@@ -46,6 +48,23 @@ struct AuditCaptureContainerView: View {
         }
         .onDisappear {
             viewModel.stopCameraPipeline()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            switch newPhase {
+            case .background:
+                Task { await viewModel.handleAppDidEnterBackground() }
+            case .active:
+                Task { await viewModel.handleAppDidBecomeActive() }
+            default:
+                break
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+            guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+                return
+            }
+            Task { await viewModel.handleAudioSessionInterruption(type: type) }
         }
         .sheet(isPresented: $isShowingChecklistOverview) {
             ChecklistOverviewSheet(checklist: viewModel.checklist)
@@ -90,15 +109,20 @@ struct AuditCaptureContainerView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left")
                         .font(.subheadline.weight(.bold))
+                        .accessibilityHidden(true)
                     Text("Save & Exit")
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
+                .padding(.horizontal, 12)
+                .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Save and Exit")
+            .accessibilityHint("Saves captured photos and notes and returns to visit details")
 
             Spacer(minLength: 4)
 
@@ -112,15 +136,18 @@ struct AuditCaptureContainerView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "checklist")
                         .font(.caption.weight(.bold))
+                        .accessibilityHidden(true)
                     Text("\(viewModel.checklist.completedRequiredCount) / \(viewModel.checklist.totalRequiredCount)")
                         .font(.subheadline.weight(.bold))
                 }
                 .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
+                .padding(.horizontal, 12)
+                .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Checklist progress: \(viewModel.checklist.completedRequiredCount) of \(viewModel.checklist.totalRequiredCount) required items completed")
+            .accessibilityHint("Opens full visit checklist overview")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -141,13 +168,15 @@ struct AuditCaptureContainerView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(isSelected ? .white : ReonicTheme.Colors.textPrimary)
                         .padding(.horizontal, 14)
-                        .frame(minHeight: 38)
+                        .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                         .background(
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(isSelected ? ReonicTheme.Colors.primaryBlue : Color.clear)
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(mode.title) capture mode")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(3)
@@ -334,17 +363,21 @@ private struct CapturedPhotoInspectorSheet: View {
                                     Text(slot.title)
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                        .lineLimit(nil)
                                     Spacer()
                                     if selected {
                                         Image(systemName: "checkmark.circle.fill")
                                             .foregroundStyle(ReonicTheme.Colors.success)
+                                            .accessibilityHidden(true)
                                     }
                                 }
                                 .padding(12)
+                                .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                                 .background(ReonicTheme.Colors.card)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
 

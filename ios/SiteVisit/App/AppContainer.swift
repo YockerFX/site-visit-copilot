@@ -46,15 +46,48 @@ final class AppContainer {
         self.storage = storage
         self.mockService = MockVisitService(store: storage)
 
-        let apiClient = APIClient { [resolvedConfig] in
-            MainActor.assumeIsolated { resolvedConfig.resolvedBaseURL }
-        }
-        self.liveService = LiveBackendServices(client: apiClient, store: storage)
-        self.mockVoiceTranscriptionService = MockVoiceTranscriptionService()
-        self.liveVoiceTranscriptionService = GradiumTranscriptionClient { [resolvedConfig] in
+        let apiClient = APIClient(
+            baseURLProvider: { [resolvedConfig] in
+                await MainActor.run { resolvedConfig.resolvedBaseURL }
+            },
+            tokenProvider: { [resolvedConfig] in
+                await MainActor.run { resolvedConfig.currentAPIToken() }
+            }
+        )
+        let mockVoice = MockVoiceTranscriptionService()
+        let liveVoice = GradiumTranscriptionClient { [resolvedConfig] in
             await MainActor.run { resolvedConfig.voiceConnectionSnapshot() }
         }
-        self.offlineQueue = DefaultOfflineQueueService(store: storage, startNetworkMonitor: true)
+        self.mockVoiceTranscriptionService = mockVoice
+        self.liveVoiceTranscriptionService = liveVoice
+
+        let transport = LiveUploadJobTransport.makeLiveTransport(
+            apiClient: apiClient,
+            store: storage,
+            transcriptionServiceProvider: { [resolvedConfig] in
+                let useLive = await MainActor.run { resolvedConfig.shouldUseLiveVoiceTranscription }
+                return useLive ? liveVoice : mockVoice
+            },
+            voiceLanguageProvider: { [resolvedConfig] in
+                await MainActor.run { resolvedConfig.voiceLanguage }
+            },
+            isMockModeProvider: { [resolvedConfig] in
+                await MainActor.run { resolvedConfig.useMockBackend }
+            }
+        )
+        let queue = DefaultOfflineQueueService(
+            store: storage,
+            startNetworkMonitor: true,
+            transport: transport
+        )
+        self.offlineQueue = queue
+        self.liveService = LiveBackendServices(
+            client: apiClient,
+            store: storage,
+            flushBeforeSync: { visitId in
+                await queue.flushPendingJobs(forVisitId: visitId)
+            }
+        )
 
         // Defer repository capture through weak self so toggling Mock <-> Live works immediately.
         var repoBox: (() -> VisitRepository)?
@@ -150,12 +183,26 @@ final class AppContainer {
         AuditReviewViewModel(
             visitId: visitId,
             syncService: auditSyncService,
-            visitRepository: visitRepository
+            visitRepository: visitRepository,
+            isMutedProvider: { [weak self] in
+                self?.config.isFollowUpSpeechMuted ?? false
+            },
+            setMutedHandler: { [weak self] muted in
+                self?.config.isFollowUpSpeechMuted = muted
+            },
+            isRecordingProvider: { [weak self] in
+                self?.activeSessions[visitId]?.isRecordingAudio ?? false
+            }
         )
     }
 
     func refreshSyncSnapshot() async {
         syncSnapshot = await offlineQueue.currentSnapshot()
+    }
+
+    func retryFailedUploads() async {
+        await offlineQueue.retryFailedJobs()
+        await refreshSyncSnapshot()
     }
 
     func applyOfflineSimulation(_ offline: Bool) async {

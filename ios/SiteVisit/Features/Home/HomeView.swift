@@ -177,7 +177,8 @@ private struct VisitRowCard: View {
                 Text(visit.jobDescription)
                     .font(.subheadline)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 8) {
                     StatusBadge.forVisitStatus(visit.status)
@@ -196,7 +197,9 @@ private struct VisitRowCard: View {
                     Image(systemName: "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                        .accessibilityHidden(true)
                 }
+                .accessibilityElement(children: .combine)
             }
             .frame(minHeight: 88, alignment: .leading)
         }

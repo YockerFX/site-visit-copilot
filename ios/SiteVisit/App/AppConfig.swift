@@ -12,6 +12,8 @@ final class AppConfig {
         static let voiceLanguage = "sitevisit.config.voiceLanguage"
         static let aiEnginePreference = "sitevisit.config.aiEnginePreference"
         static let simulateOffline = "sitevisit.config.simulateOffline"
+        static let isFollowUpSpeechMuted = "sitevisit.config.isFollowUpSpeechMuted"
+        static let activeVisitId = "sitevisit.session.activeVisitId"
     }
 
     static let defaultBaseURLString = "http://localhost:8000"
@@ -45,6 +47,20 @@ final class AppConfig {
 
     var simulateOffline: Bool {
         didSet { defaults.set(simulateOffline, forKey: Keys.simulateOffline) }
+    }
+
+    var isFollowUpSpeechMuted: Bool {
+        didSet { defaults.set(isFollowUpSpeechMuted, forKey: Keys.isFollowUpSpeechMuted) }
+    }
+
+    var activeVisitId: String? {
+        didSet {
+            if let activeVisitId {
+                defaults.set(activeVisitId, forKey: Keys.activeVisitId)
+            } else {
+                defaults.removeObject(forKey: Keys.activeVisitId)
+            }
+        }
     }
 
     private(set) var hasStoredAPIToken: Bool = false
@@ -123,6 +139,8 @@ final class AppConfig {
         }
 
         self.simulateOffline = userDefaults.bool(forKey: Keys.simulateOffline)
+        self.isFollowUpSpeechMuted = userDefaults.bool(forKey: Keys.isFollowUpSpeechMuted)
+        self.activeVisitId = userDefaults.string(forKey: Keys.activeVisitId)
         refreshAPITokenStatus(environment: environment)
     }
 

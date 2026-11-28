@@ -18,6 +18,8 @@ struct AuditReviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                speechMuteControlRow
+
                 switch viewModel.phase {
                 case .idle, .submitting:
                     submittingCard
@@ -57,6 +59,42 @@ struct AuditReviewView: View {
                 await triggerSubmission()
             }
         }
+        .onDisappear {
+            viewModel.stopSpeaking()
+        }
+    }
+
+    private var speechMuteControlRow: some View {
+        Button {
+            viewModel.toggleSpeechMute()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: viewModel.isSpeechMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(viewModel.isSpeechMuted ? ReonicTheme.Colors.textSecondary : ReonicTheme.Colors.accentIndigo)
+                Text(viewModel.isSpeechMuted ? "Spoken Follow-Up: Muted" : "Spoken Follow-Up: On")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(viewModel.isSpeechMuted ? "Unmute" : "Mute")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(ReonicTheme.Colors.primaryBlue)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight)
+            .background(ReonicTheme.Colors.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute spoken follow-ups" : "Mute spoken follow-ups")
+        .accessibilityHint("Toggles automatic spoken voice guidance on the verification screen")
     }
 
     private func triggerSubmission() async {
@@ -83,7 +121,10 @@ struct AuditReviewView: View {
                     Text("Checking Your Site Visit")
                         .font(.headline)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .accessibilityElement(children: .combine)
 
                 ForEach(Array(submissionSteps.enumerated()), id: \.offset) { index, title in
                     HStack(spacing: 10) {
@@ -100,7 +141,10 @@ struct AuditReviewView: View {
                         Text(title)
                             .font(.subheadline.weight(index <= currentStep ? .semibold : .regular))
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .accessibilityElement(children: .combine)
                 }
 
                 ReonicSecondaryButton(title: "Cancel / Back to Capture", systemImage: "arrow.left") {
@@ -117,8 +161,10 @@ struct AuditReviewView: View {
                 Text("Sending audit to office...")
                     .font(.headline)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .lineLimit(nil)
             }
             .padding(.vertical, 12)
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -141,7 +187,9 @@ struct AuditReviewView: View {
             bg = count == 0 ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.warningTint
             stripe = fg
         case .backendUnavailable:
-            title = "Offline or server unreachable. All photos and notes are safely saved on this iPhone."
+            title = result.summaryMessage.isEmpty
+                ? "Offline or server unreachable. All photos and notes are safely saved on this iPhone."
+                : result.summaryMessage
             icon = "wifi.slash"
             fg = ReonicTheme.Colors.accentIndigo
             bg = ReonicTheme.Colors.accentIndigoTint
@@ -153,15 +201,21 @@ struct AuditReviewView: View {
                 Image(systemName: icon)
                     .font(.title2.weight(.bold))
                     .foregroundStyle(fg)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("\(photos.count) photos • \(audioNotes.count) voice notes captured")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -209,6 +263,8 @@ struct AuditReviewView: View {
             Text(header)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
 
             ForEach(issues) { issue in
                 ReonicAccentCard(accentColor: severityColor(issue.severity)) {
@@ -222,19 +278,26 @@ struct AuditReviewView: View {
                             }
                             Spacer()
                         }
+                        .accessibilityElement(children: .combine)
 
                         Text(issue.title)
                             .font(.headline)
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Text(issue.instruction)
                             .font(.subheadline)
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         if let detail = issue.reasonDetail, !detail.isEmpty {
                             Text(detail)
                                 .font(.footnote)
                                 .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                .lineLimit(nil)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         VStack(spacing: 8) {

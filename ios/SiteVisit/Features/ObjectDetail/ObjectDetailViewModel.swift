@@ -10,6 +10,7 @@ final class ObjectDetailViewModel {
     private(set) var isLoadingBrief = false
     private(set) var isLoadingChecklist = false
     private(set) var errorMessage: String?
+    private(set) var lowStorageWarning: String?
 
     var canStartAudit: Bool { checklist != nil && !isLoadingChecklist }
 
@@ -24,18 +25,29 @@ final class ObjectDetailViewModel {
 
     private let repository: VisitRepository
     private let checklistService: ChecklistService
+    private let availableStorageBytesProvider: () -> Int64?
 
     init(
         visit: VisitSummary,
         repository: VisitRepository,
-        checklistService: ChecklistService
+        checklistService: ChecklistService,
+        availableStorageBytesProvider: @escaping () -> Int64? = { DeviceStorageCheck.availableBytes() }
     ) {
         self.visit = visit
         self.repository = repository
         self.checklistService = checklistService
+        self.availableStorageBytesProvider = availableStorageBytesProvider
+        refreshStorageWarning()
+    }
+
+    func refreshStorageWarning() {
+        lowStorageWarning = DeviceStorageCheck.lowSpaceWarningMessage(
+            availableBytes: availableStorageBytesProvider()
+        )
     }
 
     func load() async {
+        refreshStorageWarning()
         async let briefTask: Void = loadBrief()
         async let checklistTask: Void = loadOrFetchChecklist()
         _ = await (briefTask, checklistTask)

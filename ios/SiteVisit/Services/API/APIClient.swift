@@ -1,37 +1,51 @@
 import Foundation
 
-enum APIClientError: Error, LocalizedError {
+enum APIClientError: Error, LocalizedError, Equatable {
     case invalidResponse
     case httpStatus(Int, String)
+    case payloadTooLarge(maxBytes: Int)
 
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
             return "Invalid response from backend server."
+        case .httpStatus(401, _), .httpStatus(403, _):
+            return "Check API token in Settings"
         case .httpStatus(let code, let body):
-            return "Server returned HTTP \(code): \(body)"
+            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "Server returned HTTP \(code)." : "Server returned HTTP \(code): \(trimmed)"
+        case .payloadTooLarge(let maxBytes):
+            let maxMB = maxBytes / (1024 * 1024)
+            return "Photo exceeds \(maxMB) MB upload limit."
         }
     }
 }
 
 final class APIClient: Sendable {
+    static let maxPhotoUploadBytes = 15 * 1024 * 1024
+
     private let session: URLSession
-    private let baseURLProvider: @Sendable () -> URL
+    private let baseURLProvider: @Sendable () async -> URL
+    private let tokenProvider: @Sendable () async -> String?
 
     init(
         session: URLSession = .shared,
-        baseURLProvider: @escaping @Sendable () -> URL
+        baseURLProvider: @escaping @Sendable () async -> URL,
+        tokenProvider: @escaping @Sendable () async -> String? = { nil }
     ) {
         self.session = session
         self.baseURLProvider = baseURLProvider
+        self.tokenProvider = tokenProvider
     }
 
-    var baseURL: URL { baseURLProvider() }
+    func baseURL() async -> URL {
+        await baseURLProvider()
+    }
 
     func get<T: Decodable>(_ url: URL, as type: T.Type) async throws -> T {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        applyCommonHeaders(&request, idempotencyKey: nil)
+        await applyCommonHeaders(&request, idempotencyKey: nil)
         let (data, _) = try await perform(request)
         return try JSONDecoder().decode(T.self, from: data)
     }
@@ -46,7 +60,7 @@ final class APIClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
+        await applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
         request.httpBody = try JSONEncoder().encode(body)
         let (data, _) = try await perform(request)
         return try JSONDecoder().decode(Response.self, from: data)
@@ -60,7 +74,7 @@ final class APIClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
+        await applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
         request.httpBody = try JSONEncoder().encode(body)
         let (_, statusCode) = try await perform(request)
         return statusCode
@@ -74,16 +88,76 @@ final class APIClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
+        await applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
         request.httpBody = try JSONEncoder().encode(body)
         _ = try await perform(request)
     }
 
-    private func applyCommonHeaders(_ request: inout URLRequest, idempotencyKey: String?) {
+    @discardableResult
+    func uploadPhotoMultipart(
+        visitId: String,
+        jpegData: Data,
+        filename: String,
+        hintPartId: String?,
+        idempotencyKey: String
+    ) async throws -> Int {
+        guard jpegData.count <= Self.maxPhotoUploadBytes else {
+            throw APIClientError.payloadTooLarge(maxBytes: Self.maxPhotoUploadBytes)
+        }
+
+        let url = APIEndpoints.uploadPhoto(baseURL: await baseURL(), visitId: visitId)
+        let boundary = "Boundary-\(UUID().uuidString)"
+        let body = Self.buildPhotoMultipartBody(
+            jpegData: jpegData,
+            filename: filename,
+            hintPartId: hintPartId,
+            boundary: boundary
+        )
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        await applyCommonHeaders(&request, idempotencyKey: idempotencyKey)
+        request.httpBody = body
+
+        let (_, statusCode) = try await perform(request)
+        return statusCode
+    }
+
+    static func buildPhotoMultipartBody(
+        jpegData: Data,
+        filename: String,
+        hintPartId: String?,
+        boundary: String
+    ) -> Data {
+        var body = Data()
+        let lineBreak = "\r\n"
+
+        if let hintPartId = hintPartId?.trimmingCharacters(in: .whitespacesAndNewlines), !hintPartId.isEmpty {
+            body.append("--\(boundary)\(lineBreak)".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"hint_part_id\"\(lineBreak)\(lineBreak)".data(using: .utf8)!)
+            body.append("\(hintPartId)\(lineBreak)".data(using: .utf8)!)
+        }
+
+        let safeFilename = filename.replacingOccurrences(of: "\"", with: "_")
+        body.append("--\(boundary)\(lineBreak)".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeFilename)\"\(lineBreak)".data(using: .utf8)!)
+        body.append("Content-Type: image/jpeg\(lineBreak)\(lineBreak)".data(using: .utf8)!)
+        body.append(jpegData)
+        body.append(lineBreak.data(using: .utf8)!)
+        body.append("--\(boundary)--\(lineBreak)".data(using: .utf8)!)
+        return body
+    }
+
+    private func applyCommonHeaders(_ request: inout URLRequest, idempotencyKey: String?) async {
         request.setValue("ios", forHTTPHeaderField: "X-Client-Surface")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "X-Request-Id")
         if let idempotencyKey {
             request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+        }
+        if let token = await tokenProvider()?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
     }
 

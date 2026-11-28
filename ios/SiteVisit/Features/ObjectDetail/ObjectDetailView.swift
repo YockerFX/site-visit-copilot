@@ -7,6 +7,27 @@ struct ObjectDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let storageWarning = viewModel.lowStorageWarning {
+                    ReonicAccentCard(accentColor: ReonicTheme.Colors.danger, backgroundColor: ReonicTheme.Colors.dangerTint) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "externaldrive.badge.exclamationmark")
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(ReonicTheme.Colors.danger)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Low Device Storage")
+                                    .font(.headline)
+                                    .foregroundStyle(ReonicTheme.Colors.danger)
+                                Text(storageWarning)
+                                    .font(.subheadline)
+                                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                    .lineLimit(nil)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
                 headerAndJobSection
                 objectDescriptionSection
                 collectedDataSection
