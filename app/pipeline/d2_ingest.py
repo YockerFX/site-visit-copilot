@@ -330,6 +330,10 @@ _LLM_ENUM_VALUES: dict[str, frozenset[str]] = {
     ),
     "grid.enwg_14a_module": frozenset({"Module 1", "Module 2"}),
     "grid.control_box_connection": frozenset({"EEBUS (digital)", "Relay contact"}),
+    "electrical.meter_type": frozenset({"ferraris", "digital_mme", "smart_imsys"}),
+    "heating.type": frozenset(
+        {"gas", "oil", "heat_pump", "pellet", "district", "electric", "other"}
+    ),
 }
 
 
@@ -422,7 +426,7 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
             return "Yes"
         if low in {"no", "false", "nein", "0", "absent", "none"}:
             return "No"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "electrical.meter_cabinet_replacement":
         if isinstance(raw_value, bool):
@@ -432,9 +436,20 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
             return "Yes"
         if low in {"no", "false", "nein", "keep", "ok", "compliant"}:
             return "No"
-        if any(tok in low for tok in ("not sure", "unsure", "uncertain", "maybe", "electrician")):
+        if any(
+            tok in low
+            for tok in (
+                "not sure",
+                "unsure",
+                "uncertain",
+                "maybe",
+                "electrician",
+                "nicht sicher",
+                "unsicher",
+            )
+        ):
             return "Not sure"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "pv.roof_tile_type":
         low = str(raw_value).strip().lower()
@@ -442,22 +457,35 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
             return "Frankfurt pan tile"
         if "beaver" in low or "biberschwanz" in low:
             return "Beaver tail"
-        if "flat" in low:
+        if "flat" in low or "flachziegel" in low:
             return "Flat tile"
         if "pantile" in low or "hohlpfanne" in low:
             return "Pantile"
-        if low in {"other", "slate", "metal", "corrugated", "asbestos", "fiber cement", "eternit"}:
+        if low in {
+            "other",
+            "slate",
+            "metal",
+            "corrugated",
+            "asbestos",
+            "asbest",
+            "fiber cement",
+            "eternit",
+            "sonstige",
+        }:
             return "Other"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "hp.hot_water_supply":
-        def _norm_hw(item: Any) -> str:
+        def _norm_hw(item: Any) -> str | None:
             low = str(item).strip().lower()
-            if any(tok in low for tok in ("instantaneous", "durchlauferhitzer", "under-sink", "under the sink")):
+            if any(
+                tok in low
+                for tok in ("instantaneous", "durchlauferhitzer", "under-sink", "under the sink")
+            ):
                 return "Instantaneous water heater"
             if any(tok in low for tok in ("tank", "storage", "speicher", "cylinder", "boiler")):
                 return "Hot water storage tank"
-            return str(item).strip()
+            return None
 
         if isinstance(raw_value, (list, tuple, set)):
             normalized = []
@@ -465,14 +493,19 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
                 nx = _norm_hw(x)
                 if nx and nx not in normalized:
                     normalized.append(nx)
+            if not normalized:
+                return None
             return normalized[0] if len(normalized) == 1 else normalized
         return _norm_hw(raw_value)
 
     if canonical_key == "pv.desired_size_kwp":
-        if isinstance(raw_value, (int, float)):
+        if isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
             return kwp_to_bucket(float(raw_value))
         low = str(raw_value).strip().lower()
-        if any(tok in low for tok in ("as much as possible", "whole roof", "max", "all of it")):
+        if any(
+            tok in low
+            for tok in ("as much as possible", "whole roof", "max", "all of it", "so viel wie möglich")
+        ):
             return "As much as possible"
         if "10-15" in low or "10 to 15" in low:
             return "10-15 kWp"
@@ -485,11 +518,21 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
         num_m = re.search(r"(\d+(?:\.\d+)?)", low)
         if num_m:
             return kwp_to_bucket(float(num_m.group(1)))
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "pv.target_timeline":
         low = str(raw_value).strip().lower()
-        if any(tok in low for tok in ("asap", "as soon as possible", "immediately", "right away")):
+        if any(
+            tok in low
+            for tok in (
+                "asap",
+                "as soon as possible",
+                "immediately",
+                "right away",
+                "so schnell wie möglich",
+                "sofort",
+            )
+        ):
             return "As soon as possible"
         if any(tok in low for tok in ("2-3", "2 to 3", "two to three", "two, three")):
             return "In 2-3 months"
@@ -497,38 +540,44 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
             return "In 4-6 months"
         if any(tok in low for tok in ("6-12", "6 to 12", "six to twelve", "next year")):
             return "In 6-12 months"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "building.ownership_status":
         low = str(raw_value).strip().lower()
-        if "not" in low or "tenant" in low or "rent" in low:
-            return "Not the owner"
-        if "owner only" in low or "landlord" in low:
+        if any(tok in low for tok in ("owner only", "landlord", "nur eigentümer", "vermieter")):
             return "Owner only"
-        if "owner" in low or "primary" in low:
+        if any(
+            tok in low
+            for tok in ("not", "tenant", "rent", "nicht eigentümer", "mieter", "zur miete")
+        ):
+            return "Not the owner"
+        if any(
+            tok in low
+            for tok in ("owner", "primary", "eigentümer", "hauptwohnsitz", "selbstbewohnt")
+        ):
             return "Owner and primary residence"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "building.property_type":
         low = str(raw_value).strip().lower()
-        if "single" in low or low == "sfh":
+        if "single" in low or low in {"sfh", "efh"} or "einfamilienhaus" in low:
             return "Single-family house"
-        if "multi" in low or low == "mfh":
+        if "multi" in low or low == "mfh" or "mehrfamilienhaus" in low:
             return "Multi-family house"
-        if "semi" in low:
+        if "semi" in low or "doppelhaushälfte" in low or low == "dhh":
             return "Semi-detached house"
-        if "apartment" in low or "flat" in low:
+        if "apartment" in low or "flat" in low or "wohnung" in low:
             return "Apartment"
-        if "barn" in low:
+        if "barn" in low or "scheune" in low:
             return "Barn"
         if "garage" in low:
             return "Garage"
         if "carport" in low:
             return "Carport"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "hp.neighbour_distance_bucket":
-        if isinstance(raw_value, (int, float)):
+        if isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
             return distance_meters_to_bucket(float(raw_value))
         low = str(raw_value).strip().lower()
         if "50" in low and (">" in low or "detached" in low):
@@ -544,7 +593,7 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
         num_m = re.search(r"(\d+(?:\.\d+)?)", low)
         if num_m:
             return distance_meters_to_bucket(float(num_m.group(1)))
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "grid.enwg_14a_module":
         low = str(raw_value).strip().lower()
@@ -552,25 +601,57 @@ def normalize_value_for_key(canonical_key: str, raw_value: Any) -> Any:
             return "Module 2"
         if "1" in low or "one" in low:
             return "Module 1"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "grid.control_box_connection":
         low = str(raw_value).strip().lower()
         if "eebus" in low or "digital" in low:
             return "EEBUS (digital)"
-        if "relay" in low:
+        if "relay" in low or "relais" in low:
             return "Relay contact"
-        return str(raw_value).strip()
+        return None
 
     if canonical_key == "electrical.meter_type":
         low = str(raw_value).strip().lower()
-        if any(tok in low for tok in ("ferraris", "spinning", "analog", "disc")):
+        if any(tok in low for tok in ("ferraris", "spinning", "analog", "disc", "drehscheibe")):
             return "ferraris"
         if any(tok in low for tok in ("imsys", "smart")):
             return "smart_imsys"
-        if any(tok in low for tok in ("digital", "mme")):
+        if any(tok in low for tok in ("digital", "mme", "electronic")):
             return "digital_mme"
-        return low
+        return None
+
+    if canonical_key == "heating.type":
+        low = str(raw_value).strip().lower()
+        if low in {"gas", "gas_boiler", "gas boiler", "gas heating"} or any(
+            tok in low for tok in ("gastherme", "gasheizung")
+        ):
+            return "gas"
+        if low in {"oil", "oil_boiler", "oil boiler", "oil heating"} or any(
+            tok in low for tok in ("ölheizung", "oelheizung")
+        ):
+            return "oil"
+        if low in {"heat_pump", "heat pump"} or any(
+            tok in low for tok in ("wärmepumpe", "waermepumpe")
+        ):
+            return "heat_pump"
+        if low in {"pellet", "wood_pellet", "wood pellet", "pellets"} or "pelletheizung" in low:
+            return "pellet"
+        if low in {"district", "district heating"} or any(
+            tok in low for tok in ("fernwärme", "fernwaerme")
+        ):
+            return "district"
+        if low in {
+            "electric",
+            "electric_storage",
+            "electric heating",
+            "nachtspeicher",
+            "elektroheizung",
+        }:
+            return "electric"
+        if low in {"other", "sonstige"}:
+            return "other"
+        return None
 
     return raw_value
 
@@ -592,6 +673,8 @@ def _expand_vision_fact(raw_key: str, raw_val: Any) -> list[tuple[str, Any]]:
 
     canonical = CANONICAL_KEY_ALIASES.get(key_low, key_clean)
     normalized = normalize_value_for_key(canonical, raw_val)
+    if normalized is None:
+        return []
     results: list[tuple[str, Any]] = [(canonical, normalized)]
 
     if canonical == "hp.neighbour_distance_m":
@@ -1028,7 +1111,7 @@ class D2Ingestor:
         emitted_keys: set[str] = set()
         for raw_key, raw_val in obs.extracted_facts.items():
             for canonical_key, norm_val in _expand_vision_fact(raw_key, raw_val):
-                if canonical_key in emitted_keys:
+                if norm_val is None or canonical_key in emitted_keys:
                     continue
                 emitted_keys.add(canonical_key)
                 store.add_candidate(
@@ -1234,8 +1317,10 @@ class D2Ingestor:
             supersedes: str | None = None,
             suffix: str = "",
             quality_flags: list[str] | None = None,
-        ) -> str:
+        ) -> str | None:
             norm_val = normalize_value_for_key(key, value)
+            if norm_val is None:
+                return None
             fid = f"{source_type[:2]}:{source_id_prefix}:s{seg_idx}:{key}{suffix}"
             cand = FactCandidate(
                 fact_id=fid,
@@ -1281,7 +1366,7 @@ class D2Ingestor:
                 corrected_heating = _extract_heating_from_clause(corrected_clause)
                 retracted_ids: dict[str, str] = {}
                 for r_key, r_val in retracted_heating:
-                    retracted_ids[r_key] = _emit(
+                    rid = _emit(
                         key=r_key,
                         value=r_val,
                         seg_idx=seg_idx,
@@ -1291,6 +1376,8 @@ class D2Ingestor:
                         hedged=True,
                         suffix=":retracted",
                     )
+                    if rid is not None:
+                        retracted_ids[r_key] = rid
                 for c_key, c_val in corrected_heating:
                     _emit(
                         key=c_key,
