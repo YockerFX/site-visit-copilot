@@ -1,0 +1,2460 @@
+{
+  "mapping_version": "1.0.0",
+  "checklist_id": "reonic_h360_offer_en",
+  "checklist_type": "h360Offer",
+  "template_sha256": "b9372c9a4cf5f64649ff8c976a0bc297c4162a61123e67c247cde61911aa54ec",
+  "stats": {
+    "blocks": 4,
+    "segments": 9,
+    "total_items": 76,
+    "fillable_items": 55,
+    "signature_items": 7,
+    "display_only_items": 14,
+    "image_items": 16,
+    "image_parts": 18,
+    "unique_image_slot_keys": 16,
+    "duplicate_canonical_keys": 8
+  },
+  "distinct_guards": {
+    "apply_for_meter": {
+      "canonical_key": "hp_grid.apply_for_meter",
+      "item_id": "3f99f655-a4fe-4fc8-87d0-411c9d5083c7",
+      "distinct_from_item_ids": [
+        "bbb6898c-dffd-44d9-8e06-a42e5643d9de",
+        "c72e7218-9c14-4299-84a9-f85a80aee8dc"
+      ]
+    },
+    "meter_cabinet_number": {
+      "canonical_key": "electrical.meter_cabinet_number",
+      "item_id": "adf45a2f-3f33-4c4f-a737-c1ea25e40034",
+      "distinct_from_item_ids": [
+        "02312763-1094-45f4-89a8-7df62a843f2e",
+        "8d990f28-3dc4-43fc-9476-e34b06c5bb4f"
+      ]
+    }
+  },
+  "duplicate_groups": {
+    "grid.customer_dob": {
+      "canonical_key": "grid.customer_dob",
+      "item_type": "Freetext",
+      "item_ids": [
+        "04111cdb-40ae-4417-a193-33ded8e28e7d",
+        "6e3005da-1499-4a57-91de-79d6f15719b5"
+      ],
+      "part_pairs": []
+    },
+    "grid.enwg_14a_module": {
+      "canonical_key": "grid.enwg_14a_module",
+      "item_type": "Radio",
+      "item_ids": [
+        "5b22bc4f-0c46-4db2-acca-80a4c1ad48a5",
+        "493519fa-c6eb-463f-bc3b-1585317f8716"
+      ],
+      "part_pairs": [
+        {
+          "label": "Module 1",
+          "block_2_part_id": "38985898-169d-44b2-8b58-20e571e8765e",
+          "block_3_part_id": "9e12a18f-4a87-439c-832d-68523f0de05f"
+        },
+        {
+          "label": "Module 2",
+          "block_2_part_id": "303e6ca1-269a-4c8b-a0d2-3cf55b167453",
+          "block_3_part_id": "2b0ef577-7e97-4563-b8be-2189e36221ac"
+        }
+      ]
+    },
+    "grid.control_box_connection": {
+      "canonical_key": "grid.control_box_connection",
+      "item_type": "Radio",
+      "item_ids": [
+        "f44ea8c2-194d-4f0a-acb8-e9c93513b6d4",
+        "562091a5-de37-4c4a-93a9-500f85b53a52"
+      ],
+      "part_pairs": [
+        {
+          "label": "EEBUS (digital)",
+          "block_2_part_id": "a2bdbdd8-31aa-43d3-9d95-1c9412c535f2",
+          "block_3_part_id": "73415cdb-b550-4a6c-b08d-eb00c9551c05"
+        },
+        {
+          "label": "Relay contact",
+          "block_2_part_id": "f5fbe32f-b053-41ca-9b65-2ae73c2d4a97",
+          "block_3_part_id": "7443579d-68df-4ac1-8c02-c115758950b0"
+        }
+      ]
+    },
+    "grid.meter_number": {
+      "canonical_key": "grid.meter_number",
+      "item_type": "Freetext",
+      "item_ids": [
+        "02312763-1094-45f4-89a8-7df62a843f2e",
+        "8d990f28-3dc4-43fc-9476-e34b06c5bb4f"
+      ],
+      "part_pairs": []
+    },
+    "grid.meter_location": {
+      "canonical_key": "grid.meter_location",
+      "item_type": "Freetext",
+      "item_ids": [
+        "28e68255-1c6f-4cec-93a1-f13444060f26",
+        "56a5c6e3-8b48-4181-9015-1ba7b54b6282"
+      ],
+      "part_pairs": []
+    },
+    "grid.meter_180_photo": {
+      "canonical_key": "grid.meter_180_photo",
+      "item_type": "Image",
+      "item_ids": [
+        "2541a74d-d6fb-4c29-b866-1a159bdac688",
+        "8725cdfd-dd2a-4a6f-8de6-a927291132ab"
+      ],
+      "part_pairs": [
+        {
+          "label": "Meter 1.8.0 (readable meter number and reading)",
+          "block_2_part_id": "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f",
+          "block_3_part_id": "c2cc9f8f-e808-45d9-aae5-762d7e284408"
+        }
+      ]
+    },
+    "grid.power_of_attorney_photo": {
+      "canonical_key": "grid.power_of_attorney_photo",
+      "item_type": "Image",
+      "item_ids": [
+        "c53e0089-f574-4d16-87e6-12e4046ac946",
+        "ddae4772-80e2-452f-b0a7-d32d8fc084e9"
+      ],
+      "part_pairs": [
+        {
+          "label": "Power of attorney",
+          "block_2_part_id": "e5d8e8bc-9bca-4106-be3b-8424e5bce0f4",
+          "block_3_part_id": "90b82921-6619-43ba-a147-0b9f91d87485"
+        }
+      ]
+    },
+    "grid.photo_quality_check": {
+      "canonical_key": "grid.photo_quality_check",
+      "item_type": "Checkbox",
+      "item_ids": [
+        "148134d0-069e-402e-8098-3799af32c279",
+        "025b3032-678d-4113-828c-ac733e37f1cf"
+      ],
+      "part_pairs": [
+        {
+          "label": "No distracting reflections",
+          "block_2_part_id": "9fa05e6f-ab61-4f8f-9e70-1aede7b1439a",
+          "block_3_part_id": "8e265141-9379-4d7f-9483-1a8643034c63"
+        },
+        {
+          "label": "Correct brightness (adjust the brightness settings)",
+          "block_2_part_id": "35835be6-be60-4433-9ec5-3ddcecf98151",
+          "block_3_part_id": "8ed0718b-6f99-4a57-8aec-2f66ed9cc929"
+        },
+        {
+          "label": "No fingers, shadows or other objects in the picture",
+          "block_2_part_id": "3e7dea0b-fe56-4e28-ade2-544ad842e264",
+          "block_3_part_id": "8e5ad284-dca6-4635-8efe-b923d2448222"
+        },
+        {
+          "label": "Important areas photographed from different angles",
+          "block_2_part_id": "5285d876-f281-4c9c-b3be-25b1d48851c6",
+          "block_3_part_id": "8f369a04-5f66-48b9-8057-c1a2df69dd73"
+        }
+      ]
+    }
+  },
+  "canonical_to_items": {
+    "display.pv_basic_title": [
+      "9ad18d00-d779-4868-b1d8-475aca011906"
+    ],
+    "pv.desired_size_kwp": [
+      "6c27d96c-a094-4a04-a792-66b929c22029"
+    ],
+    "pv.smart_energy_management": [
+      "b5e75f13-f2fc-4213-8877-e749616d3f8e"
+    ],
+    "pv.target_timeline": [
+      "9e6950c6-70b7-4121-acb7-f4a348826585"
+    ],
+    "pv.competing_offer_received": [
+      "b9ff8b42-c19f-4c29-977e-0a5eaaf41984"
+    ],
+    "pv.other_customer_wishes": [
+      "3a610b58-00e9-4a9f-8250-dfde30075803"
+    ],
+    "display.pv_building_title": [
+      "6d9e0476-771e-44d3-85ce-acdcaf314f5e"
+    ],
+    "building.is_listed_heritage": [
+      "e38f2040-5ad2-462f-8bc6-6a44b1dc9762"
+    ],
+    "building.ownership_status": [
+      "f2e029d6-2700-460b-b79b-1c1789c52e39"
+    ],
+    "display.pv_scaffolding_title": [
+      "aab954c2-fdb2-41b5-8880-6efe16b6f01b"
+    ],
+    "pv.scaffolding_possible": [
+      "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13"
+    ],
+    "pv.scaffolding_area_photo": [
+      "b3d365c5-3e1b-44f1-a790-d3f8cb089a81"
+    ],
+    "building.more_info": [
+      "c492d8da-7a50-4054-b0ee-6a3420847abf"
+    ],
+    "sig.pv_building_consultant": [
+      "e0d8bd3b-0d3e-4a17-b804-9d4e11145ecd"
+    ],
+    "display.pv_roof_title": [
+      "54c4e982-9268-4c1c-b3c8-3cf930817023"
+    ],
+    "pv.roof_surfaces_photos": [
+      "1aa2942f-cf3c-4dbc-bd41-354d75390a11"
+    ],
+    "pv.roof_pitch": [
+      "faf31360-166e-49e0-b2e1-0448c2138fc5"
+    ],
+    "pv.roof_tile_type": [
+      "d9a11fbf-48f0-41ce-a06a-4ff3ad12a64b"
+    ],
+    "pv.roof_tile_photo": [
+      "8386b490-4831-4fd2-b8b1-2b2029872d15"
+    ],
+    "sig.pv_roof_consultant": [
+      "b14c6c6c-7d71-40de-8909-6c2b4ff99954"
+    ],
+    "electrical.meter_cabinet_open_photo": [
+      "9b1143a1-f60c-4c6a-8344-c20a9f6817ee"
+    ],
+    "electrical.meter_cabinet_replacement": [
+      "9e18fc3f-02f8-4064-bc94-9179ee9393de"
+    ],
+    "electrical.meter_cabinet_number": [
+      "adf45a2f-3f33-4c4f-a737-c1ea25e40034"
+    ],
+    "sig.pv_meter_cabinet_consultant": [
+      "68c09b71-848e-4ce9-aa6e-0ef8574accba"
+    ],
+    "hp.hot_water_supply": [
+      "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a"
+    ],
+    "hp.has_solar_thermal": [
+      "1de0a7b5-efbc-484b-8b99-b7894753754a"
+    ],
+    "hp.solar_thermal_photo": [
+      "4a8e978c-35ba-49ef-b311-dc0b423a03d7"
+    ],
+    "hp.hot_water_more_info": [
+      "aeea755f-d220-41f8-9175-f22d35fbc349"
+    ],
+    "sig.hp_basic_planning": [
+      "b410e00a-2258-4c9b-b1a6-9a1f691150fe"
+    ],
+    "display.hp_current_heating_title": [
+      "3257fcff-0b5e-4cf9-bbd8-db16f39c98f0"
+    ],
+    "hp.current_heating_photos": [
+      "1c1070c9-1532-4fcd-bc3c-a12f0ea383b0"
+    ],
+    "display.hp_new_hp_title": [
+      "a27c83b2-f861-45c3-a251-e1bae3dd7211"
+    ],
+    "hp.narrowest_passage_dimensions": [
+      "4de79312-09c1-4786-af04-56ff91d32a12"
+    ],
+    "hp.indoor_unit_location_photo": [
+      "7715652d-e2de-475b-9653-781ce74620f3"
+    ],
+    "hp.wall_penetration_inside_photo": [
+      "409f7ad8-414c-4014-9461-a28450eae8d7"
+    ],
+    "hp.boiler_room_notes": [
+      "f2efc498-c270-4a19-8943-9f390c5c98c6"
+    ],
+    "sig.hp_indoor_1": [
+      "44085697-ac56-4715-9bed-c58b9f3d4d1e"
+    ],
+    "sig.hp_indoor_2": [
+      "11344ad3-ca3c-4a8e-b027-a62e2f5d6549"
+    ],
+    "hp.outdoor_unit_location_photo": [
+      "aaa8f15f-fa0b-41ec-bb58-486e92a2e8d9"
+    ],
+    "hp.wall_penetration_outside_photo": [
+      "5dd345d5-89fc-4db5-a60c-31599a7fdf5c"
+    ],
+    "hp.neighbour_distance_bucket": [
+      "a2aa5384-bca5-49f5-8528-3055955fa440"
+    ],
+    "hp.outdoor_area_notes": [
+      "ba7ef50f-a44a-41ce-8ed4-09bac0bfbce0"
+    ],
+    "sig.hp_outdoor_consultant": [
+      "a49dbd1c-c3b1-4a27-a88f-fb47e616b0e3"
+    ],
+    "display.grid_pv_customer_title": [
+      "0cd22119-acce-4175-841a-9a01997a0500"
+    ],
+    "grid.customer_dob": [
+      "04111cdb-40ae-4417-a193-33ded8e28e7d",
+      "6e3005da-1499-4a57-91de-79d6f15719b5"
+    ],
+    "grid.enwg_14a_module": [
+      "5b22bc4f-0c46-4db2-acca-80a4c1ad48a5",
+      "493519fa-c6eb-463f-bc3b-1585317f8716"
+    ],
+    "grid.control_box_connection": [
+      "f44ea8c2-194d-4f0a-acb8-e9c93513b6d4",
+      "562091a5-de37-4c4a-93a9-500f85b53a52"
+    ],
+    "pv_grid.existing_pv_system": [
+      "0c08e347-ba0f-481b-875a-622e45450818"
+    ],
+    "pv_grid.existing_pv_details": [
+      "f730f804-c238-4e42-aa2e-a58745297225"
+    ],
+    "display.grid_pv_meter_title": [
+      "9b4a7f2b-882a-49b8-a213-734b40c58089"
+    ],
+    "grid.meter_number": [
+      "02312763-1094-45f4-89a8-7df62a843f2e",
+      "8d990f28-3dc4-43fc-9476-e34b06c5bb4f"
+    ],
+    "grid.meter_location": [
+      "28e68255-1c6f-4cec-93a1-f13444060f26",
+      "56a5c6e3-8b48-4181-9015-1ba7b54b6282"
+    ],
+    "pv_grid.merged_meter_numbers": [
+      "4e92c68d-178d-421d-bfe0-e730784e6feb"
+    ],
+    "building.property_type": [
+      "95a7efc3-2acd-4307-a42a-d973f618f6bc"
+    ],
+    "pv_grid.meters_need_merging": [
+      "bbb6898c-dffd-44d9-8e06-a42e5643d9de"
+    ],
+    "pv_grid.meter_change_needed": [
+      "c72e7218-9c14-4299-84a9-f85a80aee8dc"
+    ],
+    "display.grid_pv_docs_title": [
+      "7d8b632d-b31f-43bc-a553-3d4cc6a8373a"
+    ],
+    "display.grid_pv_photo_instructions": [
+      "2ad2c496-2915-4a9b-99fe-a4a36e7eb981"
+    ],
+    "grid.meter_180_photo": [
+      "2541a74d-d6fb-4c29-b866-1a159bdac688",
+      "8725cdfd-dd2a-4a6f-8de6-a927291132ab"
+    ],
+    "pv_grid.meter_280_photo": [
+      "05b94107-b12a-45c5-9682-a538d7f8a6e4"
+    ],
+    "pv_grid.service_connection_box_photo": [
+      "2dd18f63-5bfd-474b-81d0-f7a8f4ebc287"
+    ],
+    "grid.power_of_attorney_photo": [
+      "c53e0089-f574-4d16-87e6-12e4046ac946",
+      "ddae4772-80e2-452f-b0a7-d32d8fc084e9"
+    ],
+    "grid.photo_quality_check": [
+      "148134d0-069e-402e-8098-3799af32c279",
+      "025b3032-678d-4113-828c-ac733e37f1cf"
+    ],
+    "display.grid_hp_customer_title": [
+      "ff94736e-8f53-46a4-b484-4981b0d814fc"
+    ],
+    "display.grid_hp_meter_title": [
+      "a4976c54-3acf-4545-bdd5-340a898ace12"
+    ],
+    "hp_grid.apply_for_meter": [
+      "3f99f655-a4fe-4fc8-87d0-411c9d5083c7"
+    ],
+    "display.grid_hp_docs_title": [
+      "03bf624b-ef18-4439-8973-f7f7cfefa634"
+    ],
+    "display.grid_hp_photo_instructions": [
+      "1e1366bf-11d6-4a42-8936-7b01a40ae257"
+    ]
+  },
+  "image_slots": [
+    {
+      "slot_key": "slot.pv_scaffolding_area",
+      "canonical_key": "pv.scaffolding_area_photo",
+      "item_id": "b3d365c5-3e1b-44f1-a790-d3f8cb089a81",
+      "part_id": "806a352f-7026-44bc-9101-d8dc8f9bd449",
+      "block_index": 0,
+      "segment_index": 1,
+      "item_title": "Scaffolding area",
+      "part_title": "Scaffolding area on every side of the house that needs it",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.pv_roof_surfaces_cover",
+      "canonical_key": "pv.roof_surfaces_photos",
+      "item_id": "1aa2942f-cf3c-4dbc-bd41-354d75390a11",
+      "part_id": "842e9534-7f80-452a-b4af-4f8159b44e9a",
+      "block_index": 0,
+      "segment_index": 2,
+      "item_title": "Photos of the roof surfaces",
+      "part_title": "Roof surfaces to cover",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.pv_roof_surfaces_no_cover",
+      "canonical_key": "pv.roof_surfaces_photos",
+      "item_id": "1aa2942f-cf3c-4dbc-bd41-354d75390a11",
+      "part_id": "c917b002-098d-4a22-bc66-b1846b33a641",
+      "block_index": 0,
+      "segment_index": 2,
+      "item_title": "Photos of the roof surfaces",
+      "part_title": "Roof surfaces not to cover",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.pv_roof_tile_closeup",
+      "canonical_key": "pv.roof_tile_photo",
+      "item_id": "8386b490-4831-4fd2-b8b1-2b2029872d15",
+      "part_id": "a21f5534-2048-4635-9a47-4786677b58da",
+      "block_index": 0,
+      "segment_index": 2,
+      "item_title": "Photo of a roof tile",
+      "part_title": "Roof tile",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.electrical_meter_cabinet_open",
+      "canonical_key": "electrical.meter_cabinet_open_photo",
+      "item_id": "9b1143a1-f60c-4c6a-8344-c20a9f6817ee",
+      "part_id": "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+      "block_index": 0,
+      "segment_index": 3,
+      "item_title": "Photos of the meter cabinet",
+      "part_title": "Open meter cabinet",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_solar_thermal_outside",
+      "canonical_key": "hp.solar_thermal_photo",
+      "item_id": "4a8e978c-35ba-49ef-b311-dc0b423a03d7",
+      "part_id": "755742a1-44b7-4967-87e8-8d4a28a44bd9",
+      "block_index": 1,
+      "segment_index": 0,
+      "item_title": "Photos of the solar thermal system",
+      "part_title": "Solar thermal system, outside view",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_current_heating_system",
+      "canonical_key": "hp.current_heating_photos",
+      "item_id": "1c1070c9-1532-4fcd-bc3c-a12f0ea383b0",
+      "part_id": "a154952f-5a94-4b6b-b528-904b8e5683f7",
+      "block_index": 1,
+      "segment_index": 1,
+      "item_title": "Photos of the current heating system",
+      "part_title": "Current heating system",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_current_heating_nameplate",
+      "canonical_key": "hp.current_heating_photos",
+      "item_id": "1c1070c9-1532-4fcd-bc3c-a12f0ea383b0",
+      "part_id": "02baa8c8-cfca-40e3-a872-f7e2c1b1221e",
+      "block_index": 1,
+      "segment_index": 1,
+      "item_title": "Photos of the current heating system",
+      "part_title": "Nameplate of the current heating system",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_indoor_unit_location",
+      "canonical_key": "hp.indoor_unit_location_photo",
+      "item_id": "7715652d-e2de-475b-9653-781ce74620f3",
+      "part_id": "30ec4aa4-f3d4-4958-adc6-c342358069c9",
+      "block_index": 1,
+      "segment_index": 1,
+      "item_title": "Location of the new heat pump's indoor unit",
+      "part_title": "Location of the heat pump indoor unit",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_wall_penetration_inside",
+      "canonical_key": "hp.wall_penetration_inside_photo",
+      "item_id": "409f7ad8-414c-4014-9461-a28450eae8d7",
+      "part_id": "7f133743-6191-4ac3-8edb-3cdb1310937b",
+      "block_index": 1,
+      "segment_index": 1,
+      "item_title": "Wall penetration, inside",
+      "part_title": "Wall penetration, inside",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_outdoor_unit_location",
+      "canonical_key": "hp.outdoor_unit_location_photo",
+      "item_id": "aaa8f15f-fa0b-41ec-bb58-486e92a2e8d9",
+      "part_id": "1d850399-40ad-4972-ac1e-cdada9ff973c",
+      "block_index": 1,
+      "segment_index": 2,
+      "item_title": "Heat pump location outdoors",
+      "part_title": "Location, showing some of the surroundings",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.hp_wall_penetration_outside",
+      "canonical_key": "hp.wall_penetration_outside_photo",
+      "item_id": "5dd345d5-89fc-4db5-a60c-31599a7fdf5c",
+      "part_id": "401c890e-5d90-461d-98ee-d9b7073abbb9",
+      "block_index": 1,
+      "segment_index": 2,
+      "item_title": "Wall penetration, outside",
+      "part_title": "Wall penetration, outside",
+      "required": true,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Image"
+    },
+    {
+      "slot_key": "slot.grid_meter_180",
+      "canonical_key": "grid.meter_180_photo",
+      "item_id": "2541a74d-d6fb-4c29-b866-1a159bdac688",
+      "part_id": "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f",
+      "block_index": 2,
+      "segment_index": 0,
+      "item_title": "Photo of meter 1.8.0 (readable meter number and reading)",
+      "part_title": "Meter 1.8.0 (readable meter number and reading)",
+      "required": false,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Both"
+    },
+    {
+      "slot_key": "slot.pv_grid_meter_280",
+      "canonical_key": "pv_grid.meter_280_photo",
+      "item_id": "05b94107-b12a-45c5-9682-a538d7f8a6e4",
+      "part_id": "c7fb337b-54fe-4fa1-80a9-39bf2db2740b",
+      "block_index": 2,
+      "segment_index": 0,
+      "item_title": "Photo of meter 2.8.0 (readable meter number and reading)",
+      "part_title": "Meter 2.8.0",
+      "required": false,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Both"
+    },
+    {
+      "slot_key": "slot.pv_grid_service_connection_box",
+      "canonical_key": "pv_grid.service_connection_box_photo",
+      "item_id": "2dd18f63-5bfd-474b-81d0-f7a8f4ebc287",
+      "part_id": "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0",
+      "block_index": 2,
+      "segment_index": 0,
+      "item_title": "Photo of the service connection box",
+      "part_title": "Service connection box",
+      "required": false,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Both"
+    },
+    {
+      "slot_key": "slot.grid_power_of_attorney",
+      "canonical_key": "grid.power_of_attorney_photo",
+      "item_id": "c53e0089-f574-4d16-87e6-12e4046ac946",
+      "part_id": "e5d8e8bc-9bca-4106-be3b-8424e5bce0f4",
+      "block_index": 2,
+      "segment_index": 0,
+      "item_title": "Photo or file of the power of attorney",
+      "part_title": "Power of attorney",
+      "required": false,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Both"
+    },
+    {
+      "slot_key": "slot.grid_meter_180",
+      "canonical_key": "grid.meter_180_photo",
+      "item_id": "8725cdfd-dd2a-4a6f-8de6-a927291132ab",
+      "part_id": "c2cc9f8f-e808-45d9-aae5-762d7e284408",
+      "block_index": 3,
+      "segment_index": 0,
+      "item_title": "Photo of meter 1.8.0 (readable meter number and reading)",
+      "part_title": "Meter 1.8.0 (readable meter number and reading)",
+      "required": false,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Both"
+    },
+    {
+      "slot_key": "slot.grid_power_of_attorney",
+      "canonical_key": "grid.power_of_attorney_photo",
+      "item_id": "ddae4772-80e2-452f-b0a7-d32d8fc084e9",
+      "part_id": "90b82921-6619-43ba-a147-0b9f91d87485",
+      "block_index": 3,
+      "segment_index": 0,
+      "item_title": "Photo or file of the power of attorney",
+      "part_title": "Power of attorney",
+      "required": false,
+      "max_attachments": 10,
+      "allowed_attachment_type": "Both"
+    }
+  ],
+  "items": [
+    {
+      "item_id": "9ad18d00-d779-4868-b1d8-475aca011906",
+      "canonical_key": "display.pv_basic_title",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 0,
+      "segment_name": "PV: Basic customer information",
+      "item_index": 0,
+      "item_type": "Title",
+      "title": "Customer's PV product wishes",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "6c27d96c-a094-4a04-a792-66b929c22029",
+      "canonical_key": "pv.desired_size_kwp",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 0,
+      "segment_name": "PV: Basic customer information",
+      "item_index": 1,
+      "item_type": "Radio",
+      "title": "Desired system size in kWp",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "71481414-335a-49f3-998f-733251db7ab7",
+          "part_index": 0,
+          "label": "< 5 kWp"
+        },
+        {
+          "part_id": "868861be-1ddf-42f9-94f6-cdf56288e0ba",
+          "part_index": 1,
+          "label": "5-7 kWp"
+        },
+        {
+          "part_id": "20008972-5d23-4df1-8f6b-8f0933b4e24c",
+          "part_index": 2,
+          "label": "7-10 kWp"
+        },
+        {
+          "part_id": "9004bed8-4ef4-4be8-923c-41f18601075c",
+          "part_index": 3,
+          "label": "10-15 kWp"
+        },
+        {
+          "part_id": "7c0e8c64-0a1e-4bd0-8cd9-d630a13a38e8",
+          "part_index": 4,
+          "label": "As much as possible"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "b5e75f13-f2fc-4213-8877-e749616d3f8e",
+      "canonical_key": "pv.smart_energy_management",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 0,
+      "segment_name": "PV: Basic customer information",
+      "item_index": 2,
+      "item_type": "Radio",
+      "title": "Does the customer want smart energy management?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "5658cef7-0066-4811-9465-6be36adc046a",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "9cb92d4d-9520-42c8-a490-c83eb4d04a2b",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "9e6950c6-70b7-4121-acb7-f4a348826585",
+      "canonical_key": "pv.target_timeline",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 0,
+      "segment_name": "PV: Basic customer information",
+      "item_index": 3,
+      "item_type": "Radio",
+      "title": "When should the project be carried out?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "01f71abe-0b92-4e40-ba72-73718b31accf",
+          "part_index": 0,
+          "label": "As soon as possible"
+        },
+        {
+          "part_id": "eae19f44-81c0-46d8-8bcd-831f99cff499",
+          "part_index": 1,
+          "label": "In 2-3 months"
+        },
+        {
+          "part_id": "74500378-6d1d-4d7c-bfe3-ca2e3b15da79",
+          "part_index": 2,
+          "label": "In 4-6 months"
+        },
+        {
+          "part_id": "703659f7-a411-414d-aa77-d3861a39a194",
+          "part_index": 3,
+          "label": "In 6-12 months"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "b9ff8b42-c19f-4c29-977e-0a5eaaf41984",
+      "canonical_key": "pv.competing_offer_received",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 0,
+      "segment_name": "PV: Basic customer information",
+      "item_index": 4,
+      "item_type": "Radio",
+      "title": "Competing offer received?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "c780a948-ab37-458a-91f4-1f64c5536bdb",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "8955ab23-434a-4b0c-a7dd-402f6f300529",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "3a610b58-00e9-4a9f-8250-dfde30075803",
+      "canonical_key": "pv.other_customer_wishes",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 0,
+      "segment_name": "PV: Basic customer information",
+      "item_index": 5,
+      "item_type": "Freetext",
+      "title": "Other customer wishes",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "6d9e0476-771e-44d3-85ce-acdcaf314f5e",
+      "canonical_key": "display.pv_building_title",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 0,
+      "item_type": "Title",
+      "title": "Building",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "e38f2040-5ad2-462f-8bc6-6a44b1dc9762",
+      "canonical_key": "building.is_listed_heritage",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 1,
+      "item_type": "Radio",
+      "title": "Is the building listed (heritage protection)?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "b6059c47-9dd4-471a-9147-57167d690e28",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "5f14b66f-ab89-4d37-acaa-bddc0666d4fd",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "f2e029d6-2700-460b-b79b-1c1789c52e39",
+      "canonical_key": "building.ownership_status",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 2,
+      "item_type": "Radio",
+      "title": "Ownership",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "bb8e651a-8ac4-492d-8c14-71aaee98c515",
+          "part_index": 0,
+          "label": "Owner and primary residence"
+        },
+        {
+          "part_id": "a7c2f8ea-6665-4148-bb26-4c4ce0510efa",
+          "part_index": 1,
+          "label": "Owner only"
+        },
+        {
+          "part_id": "a97dc845-42f4-45a1-9a3d-0d02a33f0a4d",
+          "part_index": 2,
+          "label": "Not the owner"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "aab954c2-fdb2-41b5-8880-6efe16b6f01b",
+      "canonical_key": "display.pv_scaffolding_title",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 3,
+      "item_type": "Title",
+      "title": "Scaffolding",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "bd6aa2b7-d067-4bd8-8f8b-f002d9411e13",
+      "canonical_key": "pv.scaffolding_possible",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 4,
+      "item_type": "Radio",
+      "title": "Can scaffolding be put up?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "72cf61ad-64b0-4b5b-bdcb-c8d599cfcc67",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "bcb32ab1-d9a1-43c3-a7cf-13c175d5e192",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "b3d365c5-3e1b-44f1-a790-d3f8cb089a81",
+      "canonical_key": "pv.scaffolding_area_photo",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 5,
+      "item_type": "Image",
+      "title": "Scaffolding area",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "806a352f-7026-44bc-9101-d8dc8f9bd449",
+          "part_index": 0,
+          "label": "Scaffolding area on every side of the house that needs it",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.pv_scaffolding_area"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "c492d8da-7a50-4054-b0ee-6a3420847abf",
+      "canonical_key": "building.more_info",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 6,
+      "item_type": "Freetext",
+      "title": "More information about the building",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "e0d8bd3b-0d3e-4a17-b804-9d4e11145ecd",
+      "canonical_key": "sig.pv_building_consultant",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 1,
+      "segment_name": "PV: Building and scaffolding",
+      "item_index": 7,
+      "item_type": "Signature",
+      "title": "Consultant's signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "54c4e982-9268-4c1c-b3c8-3cf930817023",
+      "canonical_key": "display.pv_roof_title",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 2,
+      "segment_name": "PV: Roof planning",
+      "item_index": 0,
+      "item_type": "Title",
+      "title": "Roof planning",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "1aa2942f-cf3c-4dbc-bd41-354d75390a11",
+      "canonical_key": "pv.roof_surfaces_photos",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 2,
+      "segment_name": "PV: Roof planning",
+      "item_index": 1,
+      "item_type": "Image",
+      "title": "Photos of the roof surfaces",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "842e9534-7f80-452a-b4af-4f8159b44e9a",
+          "part_index": 0,
+          "label": "Roof surfaces to cover",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.pv_roof_surfaces_cover"
+        },
+        {
+          "part_id": "c917b002-098d-4a22-bc66-b1846b33a641",
+          "part_index": 1,
+          "label": "Roof surfaces not to cover",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.pv_roof_surfaces_no_cover"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "faf31360-166e-49e0-b2e1-0448c2138fc5",
+      "canonical_key": "pv.roof_pitch",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 2,
+      "segment_name": "PV: Roof planning",
+      "item_index": 2,
+      "item_type": "Freetext",
+      "title": "Roof pitch",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "d9a11fbf-48f0-41ce-a06a-4ff3ad12a64b",
+      "canonical_key": "pv.roof_tile_type",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 2,
+      "segment_name": "PV: Roof planning",
+      "item_index": 3,
+      "item_type": "Radio",
+      "title": "Tile type",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "1b6d6905-c58b-4505-88e7-330c4eeaa753",
+          "part_index": 0,
+          "label": "Beaver tail"
+        },
+        {
+          "part_id": "ea5661bf-9d8d-4c3f-b413-17b628a47bdf",
+          "part_index": 1,
+          "label": "Flat tile"
+        },
+        {
+          "part_id": "002aefcd-8cca-4587-98d2-43b3e3318e6a",
+          "part_index": 2,
+          "label": "Pantile"
+        },
+        {
+          "part_id": "60547455-9b00-432e-81f4-38548958e783",
+          "part_index": 3,
+          "label": "Frankfurt pan tile"
+        },
+        {
+          "part_id": "ffd2bb0f-a95b-4646-9773-2b72075e369d",
+          "part_index": 4,
+          "label": "Other"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "8386b490-4831-4fd2-b8b1-2b2029872d15",
+      "canonical_key": "pv.roof_tile_photo",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 2,
+      "segment_name": "PV: Roof planning",
+      "item_index": 4,
+      "item_type": "Image",
+      "title": "Photo of a roof tile",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "a21f5534-2048-4635-9a47-4786677b58da",
+          "part_index": 0,
+          "label": "Roof tile",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.pv_roof_tile_closeup"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "b14c6c6c-7d71-40de-8909-6c2b4ff99954",
+      "canonical_key": "sig.pv_roof_consultant",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 2,
+      "segment_name": "PV: Roof planning",
+      "item_index": 5,
+      "item_type": "Signature",
+      "title": "Consultant's signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "9b1143a1-f60c-4c6a-8344-c20a9f6817ee",
+      "canonical_key": "electrical.meter_cabinet_open_photo",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 3,
+      "segment_name": "PV: Meter cabinet",
+      "item_index": 0,
+      "item_type": "Image",
+      "title": "Photos of the meter cabinet",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+          "part_index": 0,
+          "label": "Open meter cabinet",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.electrical_meter_cabinet_open"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "9e18fc3f-02f8-4064-bc94-9179ee9393de",
+      "canonical_key": "electrical.meter_cabinet_replacement",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 3,
+      "segment_name": "PV: Meter cabinet",
+      "item_index": 1,
+      "item_type": "Radio",
+      "title": "Meter cabinet replacement",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "b174a574-ffc1-40ec-9b8d-82e9fa590dd1",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "bdde3552-a080-4c8b-a9b9-3a5f892b9e06",
+          "part_index": 1,
+          "label": "No"
+        },
+        {
+          "part_id": "d9a266f2-2f5e-451f-abf5-cf68bcb8cda5",
+          "part_index": 2,
+          "label": "Not sure"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "adf45a2f-3f33-4c4f-a737-c1ea25e40034",
+      "canonical_key": "electrical.meter_cabinet_number",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 3,
+      "segment_name": "PV: Meter cabinet",
+      "item_index": 2,
+      "item_type": "Freetext",
+      "title": "Meter cabinet number",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "68c09b71-848e-4ce9-aa6e-0ef8574accba",
+      "canonical_key": "sig.pv_meter_cabinet_consultant",
+      "block_index": 0,
+      "block_name": "PV",
+      "segment_index": 3,
+      "segment_name": "PV: Meter cabinet",
+      "item_index": 3,
+      "item_type": "Signature",
+      "title": "Consultant's signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a",
+      "canonical_key": "hp.hot_water_supply",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 0,
+      "segment_name": "HP: Basic planning information",
+      "item_index": 0,
+      "item_type": "Checkbox",
+      "title": "How is hot water supplied?",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "9bf40ee2-5231-49c2-af35-8b44eccbd5eb",
+          "part_index": 0,
+          "label": "Hot water storage tank",
+          "required": false
+        },
+        {
+          "part_id": "827fc899-04bc-45eb-856c-1256b88c168c",
+          "part_index": 1,
+          "label": "Instantaneous water heater",
+          "required": false
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+      "canonical_key": "hp.has_solar_thermal",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 0,
+      "segment_name": "HP: Basic planning information",
+      "item_index": 1,
+      "item_type": "Radio",
+      "title": "Is there a solar thermal system?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "1e25cf27-ece9-4fd2-9654-33b056c08c90",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "7c454444-86a4-4995-8aac-2abdaa94133a",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "4a8e978c-35ba-49ef-b311-dc0b423a03d7",
+      "canonical_key": "hp.solar_thermal_photo",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 0,
+      "segment_name": "HP: Basic planning information",
+      "item_index": 2,
+      "item_type": "Image",
+      "title": "Photos of the solar thermal system",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "755742a1-44b7-4967-87e8-8d4a28a44bd9",
+          "part_index": 0,
+          "label": "Solar thermal system, outside view",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_solar_thermal_outside"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "aeea755f-d220-41f8-9175-f22d35fbc349",
+      "canonical_key": "hp.hot_water_more_info",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 0,
+      "segment_name": "HP: Basic planning information",
+      "item_index": 3,
+      "item_type": "Freetext",
+      "title": "More information about the hot water",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "b410e00a-2258-4c9b-b1a6-9a1f691150fe",
+      "canonical_key": "sig.hp_basic_planning",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 0,
+      "segment_name": "HP: Basic planning information",
+      "item_index": 4,
+      "item_type": "Signature",
+      "title": "Signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "3257fcff-0b5e-4cf9-bbd8-db16f39c98f0",
+      "canonical_key": "display.hp_current_heating_title",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 0,
+      "item_type": "Title",
+      "title": "Current heating system",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "1c1070c9-1532-4fcd-bc3c-a12f0ea383b0",
+      "canonical_key": "hp.current_heating_photos",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 1,
+      "item_type": "Image",
+      "title": "Photos of the current heating system",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "a154952f-5a94-4b6b-b528-904b8e5683f7",
+          "part_index": 0,
+          "label": "Current heating system",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_current_heating_system"
+        },
+        {
+          "part_id": "02baa8c8-cfca-40e3-a872-f7e2c1b1221e",
+          "part_index": 1,
+          "label": "Nameplate of the current heating system",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_current_heating_nameplate"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "a27c83b2-f861-45c3-a251-e1bae3dd7211",
+      "canonical_key": "display.hp_new_hp_title",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 2,
+      "item_type": "Title",
+      "title": "New heat pump",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "4de79312-09c1-4786-af04-56ff91d32a12",
+      "canonical_key": "hp.narrowest_passage_dimensions",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 3,
+      "item_type": "Freetext",
+      "title": "What are the dimensions of the narrowest and lowest passage on the way to the room where the new heat pump's indoor unit will stand?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "7715652d-e2de-475b-9653-781ce74620f3",
+      "canonical_key": "hp.indoor_unit_location_photo",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 4,
+      "item_type": "Image",
+      "title": "Location of the new heat pump's indoor unit",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "30ec4aa4-f3d4-4958-adc6-c342358069c9",
+          "part_index": 0,
+          "label": "Location of the heat pump indoor unit",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_indoor_unit_location"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "409f7ad8-414c-4014-9461-a28450eae8d7",
+      "canonical_key": "hp.wall_penetration_inside_photo",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 5,
+      "item_type": "Image",
+      "title": "Wall penetration, inside",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "7f133743-6191-4ac3-8edb-3cdb1310937b",
+          "part_index": 0,
+          "label": "Wall penetration, inside",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_wall_penetration_inside"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "f2efc498-c270-4a19-8943-9f390c5c98c6",
+      "canonical_key": "hp.boiler_room_notes",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 6,
+      "item_type": "Freetext",
+      "title": "Anything else noticeable",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "44085697-ac56-4715-9bed-c58b9f3d4d1e",
+      "canonical_key": "sig.hp_indoor_1",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 7,
+      "item_type": "Signature",
+      "title": "Signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "11344ad3-ca3c-4a8e-b027-a62e2f5d6549",
+      "canonical_key": "sig.hp_indoor_2",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 1,
+      "segment_name": "HP: Indoor technical feasibility",
+      "item_index": 8,
+      "item_type": "Signature",
+      "title": "Signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "aaa8f15f-fa0b-41ec-bb58-486e92a2e8d9",
+      "canonical_key": "hp.outdoor_unit_location_photo",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 2,
+      "segment_name": "HP: Outdoor technical feasibility",
+      "item_index": 0,
+      "item_type": "Image",
+      "title": "Heat pump location outdoors",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "1d850399-40ad-4972-ac1e-cdada9ff973c",
+          "part_index": 0,
+          "label": "Location, showing some of the surroundings",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_outdoor_unit_location"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "5dd345d5-89fc-4db5-a60c-31599a7fdf5c",
+      "canonical_key": "hp.wall_penetration_outside_photo",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 2,
+      "segment_name": "HP: Outdoor technical feasibility",
+      "item_index": 1,
+      "item_type": "Image",
+      "title": "Wall penetration, outside",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "401c890e-5d90-461d-98ee-d9b7073abbb9",
+          "part_index": 0,
+          "label": "Wall penetration, outside",
+          "required": true,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Image",
+          "slot_key": "slot.hp_wall_penetration_outside"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "a2aa5384-bca5-49f5-8528-3055955fa440",
+      "canonical_key": "hp.neighbour_distance_bucket",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 2,
+      "segment_name": "HP: Outdoor technical feasibility",
+      "item_index": 2,
+      "item_type": "Radio",
+      "title": "How far is the heat pump's location from neighbouring buildings?",
+      "required": true,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "379a3c84-5d7d-4abf-a19c-02dd003c7669",
+          "part_index": 0,
+          "label": "Detached (> 50 m)"
+        },
+        {
+          "part_id": "2e520f79-7946-4b9f-84f2-a71b61f57381",
+          "part_index": 1,
+          "label": "20-50 m"
+        },
+        {
+          "part_id": "0fd29168-7a9e-402f-ad51-bdda3d772d14",
+          "part_index": 2,
+          "label": "10-20 m"
+        },
+        {
+          "part_id": "47566c1b-17c6-4817-9bdc-70113588cc01",
+          "part_index": 3,
+          "label": "5-10 m"
+        },
+        {
+          "part_id": "4039a434-bbc9-4785-9ec3-6a8913f91df2",
+          "part_index": 4,
+          "label": "< 5 m"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "ba7ef50f-a44a-41ce-8ed4-09bac0bfbce0",
+      "canonical_key": "hp.outdoor_area_notes",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 2,
+      "segment_name": "HP: Outdoor technical feasibility",
+      "item_index": 3,
+      "item_type": "Freetext",
+      "title": "More information about the outdoor area",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "a49dbd1c-c3b1-4a27-a88f-fb47e616b0e3",
+      "canonical_key": "sig.hp_outdoor_consultant",
+      "block_index": 1,
+      "block_name": "Heat pump",
+      "segment_index": 2,
+      "segment_name": "HP: Outdoor technical feasibility",
+      "item_index": 4,
+      "item_type": "Signature",
+      "title": "Consultant's signature",
+      "required": true,
+      "is_fillable": false,
+      "is_signature": true,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "0cd22119-acce-4175-841a-9a01997a0500",
+      "canonical_key": "display.grid_pv_customer_title",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 0,
+      "item_type": "Title",
+      "title": "General customer data",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "04111cdb-40ae-4417-a193-33ded8e28e7d",
+      "canonical_key": "grid.customer_dob",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 1,
+      "item_type": "Freetext",
+      "title": "Customer's date of birth",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "5b22bc4f-0c46-4db2-acca-80a4c1ad48a5",
+      "canonical_key": "grid.enwg_14a_module",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 2,
+      "item_type": "Radio",
+      "title": "Option for reduced grid fees (§ 14a EnWG)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "38985898-169d-44b2-8b58-20e571e8765e",
+          "part_index": 0,
+          "label": "Module 1"
+        },
+        {
+          "part_id": "303e6ca1-269a-4c8b-a0d2-3cf55b167453",
+          "part_index": 1,
+          "label": "Module 2"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "f44ea8c2-194d-4f0a-acb8-e9c93513b6d4",
+      "canonical_key": "grid.control_box_connection",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 3,
+      "item_type": "Radio",
+      "title": "Connection to the control box",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "a2bdbdd8-31aa-43d3-9d95-1c9412c535f2",
+          "part_index": 0,
+          "label": "EEBUS (digital)"
+        },
+        {
+          "part_id": "f5fbe32f-b053-41ca-9b65-2ae73c2d4a97",
+          "part_index": 1,
+          "label": "Relay contact"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "0c08e347-ba0f-481b-875a-622e45450818",
+      "canonical_key": "pv_grid.existing_pv_system",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 4,
+      "item_type": "Radio",
+      "title": "Existing PV system (incl. balcony solar)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "3ce3e0ff-d955-4e79-ab40-d9734e8a7678",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "92e943e4-8bda-4f45-8e41-292590318975",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "f730f804-c238-4e42-aa2e-a58745297225",
+      "canonical_key": "pv_grid.existing_pv_details",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 5,
+      "item_type": "Freetext",
+      "title": "Details of the existing system (kWp, inverter type, year installed)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "9b4a7f2b-882a-49b8-a213-734b40c58089",
+      "canonical_key": "display.grid_pv_meter_title",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 6,
+      "item_type": "Title",
+      "title": "Meter information",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "02312763-1094-45f4-89a8-7df62a843f2e",
+      "canonical_key": "grid.meter_number",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 7,
+      "item_type": "Freetext",
+      "title": "Meter number",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "28e68255-1c6f-4cec-93a1-f13444060f26",
+      "canonical_key": "grid.meter_location",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 8,
+      "item_type": "Freetext",
+      "title": "Meter location",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "4e92c68d-178d-421d-bfe0-e730784e6feb",
+      "canonical_key": "pv_grid.merged_meter_numbers",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 9,
+      "item_type": "Freetext",
+      "title": "If meters are merged: both meter numbers",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "95a7efc3-2acd-4307-a42a-d973f618f6bc",
+      "canonical_key": "building.property_type",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 10,
+      "item_type": "Radio",
+      "title": "Property type",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "a26318e2-382e-40e9-a795-680e89ef7f04",
+          "part_index": 0,
+          "label": "Single-family house"
+        },
+        {
+          "part_id": "7f4c2afe-bac1-475f-a962-c83c527afdd3",
+          "part_index": 1,
+          "label": "Multi-family house"
+        },
+        {
+          "part_id": "5472fc6a-2c0f-441e-8319-a7ab6582d7f6",
+          "part_index": 2,
+          "label": "Semi-detached house"
+        },
+        {
+          "part_id": "4bd52b21-ab41-4dae-9ce6-25793740d9a7",
+          "part_index": 3,
+          "label": "Apartment"
+        },
+        {
+          "part_id": "915c1008-589f-413c-ad74-5098613179aa",
+          "part_index": 4,
+          "label": "Barn"
+        },
+        {
+          "part_id": "a66bbb7f-c321-4d4f-b87b-91af87e2967f",
+          "part_index": 5,
+          "label": "Garage"
+        },
+        {
+          "part_id": "765694f3-3b0a-4837-a9ba-0072bafc8275",
+          "part_index": 6,
+          "label": "Carport"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "bbb6898c-dffd-44d9-8e06-a42e5643d9de",
+      "canonical_key": "pv_grid.meters_need_merging",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 11,
+      "item_type": "Radio",
+      "title": "Meters need merging?",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "b80281f3-482d-4baa-8ea5-0c14f78bcadc",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "7a6cd366-e365-4625-8d57-0d5083ed54fd",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "c72e7218-9c14-4299-84a9-f85a80aee8dc",
+      "canonical_key": "pv_grid.meter_change_needed",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 12,
+      "item_type": "Radio",
+      "title": "Meter change needed?",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "79565e30-ddba-4d23-8c30-919750cdd168",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "97a6ed5b-9310-45e7-adcd-2d22728acfac",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "7d8b632d-b31f-43bc-a553-3d4cc6a8373a",
+      "canonical_key": "display.grid_pv_docs_title",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 13,
+      "item_type": "Title",
+      "title": "Planning documentation",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "2ad2c496-2915-4a9b-99fe-a4a36e7eb981",
+      "canonical_key": "display.grid_pv_photo_instructions",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 14,
+      "item_type": "Description",
+      "title": "Please take good photos and follow the instructions",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "2541a74d-d6fb-4c29-b866-1a159bdac688",
+      "canonical_key": "grid.meter_180_photo",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 15,
+      "item_type": "Image",
+      "title": "Photo of meter 1.8.0 (readable meter number and reading)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f",
+          "part_index": 0,
+          "label": "Meter 1.8.0 (readable meter number and reading)",
+          "required": false,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Both",
+          "slot_key": "slot.grid_meter_180"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "05b94107-b12a-45c5-9682-a538d7f8a6e4",
+      "canonical_key": "pv_grid.meter_280_photo",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 16,
+      "item_type": "Image",
+      "title": "Photo of meter 2.8.0 (readable meter number and reading)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "c7fb337b-54fe-4fa1-80a9-39bf2db2740b",
+          "part_index": 0,
+          "label": "Meter 2.8.0",
+          "required": false,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Both",
+          "slot_key": "slot.pv_grid_meter_280"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "2dd18f63-5bfd-474b-81d0-f7a8f4ebc287",
+      "canonical_key": "pv_grid.service_connection_box_photo",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 17,
+      "item_type": "Image",
+      "title": "Photo of the service connection box",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0",
+          "part_index": 0,
+          "label": "Service connection box",
+          "required": false,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Both",
+          "slot_key": "slot.pv_grid_service_connection_box"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "c53e0089-f574-4d16-87e6-12e4046ac946",
+      "canonical_key": "grid.power_of_attorney_photo",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 18,
+      "item_type": "Image",
+      "title": "Photo or file of the power of attorney",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "e5d8e8bc-9bca-4106-be3b-8424e5bce0f4",
+          "part_index": 0,
+          "label": "Power of attorney",
+          "required": false,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Both",
+          "slot_key": "slot.grid_power_of_attorney"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "148134d0-069e-402e-8098-3799af32c279",
+      "canonical_key": "grid.photo_quality_check",
+      "block_index": 2,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "PV system",
+      "item_index": 19,
+      "item_type": "Checkbox",
+      "title": "Photo quality check",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "9fa05e6f-ab61-4f8f-9e70-1aede7b1439a",
+          "part_index": 0,
+          "label": "No distracting reflections",
+          "required": false
+        },
+        {
+          "part_id": "35835be6-be60-4433-9ec5-3ddcecf98151",
+          "part_index": 1,
+          "label": "Correct brightness (adjust the brightness settings)",
+          "required": false
+        },
+        {
+          "part_id": "3e7dea0b-fe56-4e28-ade2-544ad842e264",
+          "part_index": 2,
+          "label": "No fingers, shadows or other objects in the picture",
+          "required": false
+        },
+        {
+          "part_id": "5285d876-f281-4c9c-b3be-25b1d48851c6",
+          "part_index": 3,
+          "label": "Important areas photographed from different angles",
+          "required": false
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "ff94736e-8f53-46a4-b484-4981b0d814fc",
+      "canonical_key": "display.grid_hp_customer_title",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 0,
+      "item_type": "Title",
+      "title": "General customer data",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "6e3005da-1499-4a57-91de-79d6f15719b5",
+      "canonical_key": "grid.customer_dob",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 1,
+      "item_type": "Freetext",
+      "title": "Customer's date of birth",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "493519fa-c6eb-463f-bc3b-1585317f8716",
+      "canonical_key": "grid.enwg_14a_module",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 2,
+      "item_type": "Radio",
+      "title": "Option for reduced grid fees (§ 14a EnWG)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "9e12a18f-4a87-439c-832d-68523f0de05f",
+          "part_index": 0,
+          "label": "Module 1"
+        },
+        {
+          "part_id": "2b0ef577-7e97-4563-b8be-2189e36221ac",
+          "part_index": 1,
+          "label": "Module 2"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "562091a5-de37-4c4a-93a9-500f85b53a52",
+      "canonical_key": "grid.control_box_connection",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 3,
+      "item_type": "Radio",
+      "title": "Connection to the control box",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "73415cdb-b550-4a6c-b08d-eb00c9551c05",
+          "part_index": 0,
+          "label": "EEBUS (digital)"
+        },
+        {
+          "part_id": "7443579d-68df-4ac1-8c02-c115758950b0",
+          "part_index": 1,
+          "label": "Relay contact"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "a4976c54-3acf-4545-bdd5-340a898ace12",
+      "canonical_key": "display.grid_hp_meter_title",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 4,
+      "item_type": "Title",
+      "title": "Meter information",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "8d990f28-3dc4-43fc-9476-e34b06c5bb4f",
+      "canonical_key": "grid.meter_number",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 5,
+      "item_type": "Freetext",
+      "title": "Meter number",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "56a5c6e3-8b48-4181-9015-1ba7b54b6282",
+      "canonical_key": "grid.meter_location",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 6,
+      "item_type": "Freetext",
+      "title": "Meter location",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "3f99f655-a4fe-4fc8-87d0-411c9d5083c7",
+      "canonical_key": "hp_grid.apply_for_meter",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 7,
+      "item_type": "Radio",
+      "title": "Apply for a meter?",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "842e1eb2-935a-4d8d-a7dc-3c08de25def3",
+          "part_index": 0,
+          "label": "Yes"
+        },
+        {
+          "part_id": "5770760e-0531-43c7-93b8-356842e7e52e",
+          "part_index": 1,
+          "label": "No"
+        }
+      ],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "03bf624b-ef18-4439-8973-f7f7cfefa634",
+      "canonical_key": "display.grid_hp_docs_title",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 8,
+      "item_type": "Title",
+      "title": "Planning documentation",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "1e1366bf-11d6-4a42-8936-7b01a40ae257",
+      "canonical_key": "display.grid_hp_photo_instructions",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 9,
+      "item_type": "Description",
+      "title": "Please take good photos and follow the instructions",
+      "required": false,
+      "is_fillable": false,
+      "is_signature": false,
+      "is_display_only": true,
+      "parts": [],
+      "is_duplicate_target": false
+    },
+    {
+      "item_id": "8725cdfd-dd2a-4a6f-8de6-a927291132ab",
+      "canonical_key": "grid.meter_180_photo",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 10,
+      "item_type": "Image",
+      "title": "Photo of meter 1.8.0 (readable meter number and reading)",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "c2cc9f8f-e808-45d9-aae5-762d7e284408",
+          "part_index": 0,
+          "label": "Meter 1.8.0 (readable meter number and reading)",
+          "required": false,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Both",
+          "slot_key": "slot.grid_meter_180"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "ddae4772-80e2-452f-b0a7-d32d8fc084e9",
+      "canonical_key": "grid.power_of_attorney_photo",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 11,
+      "item_type": "Image",
+      "title": "Photo or file of the power of attorney",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "90b82921-6619-43ba-a147-0b9f91d87485",
+          "part_index": 0,
+          "label": "Power of attorney",
+          "required": false,
+          "max_attachments": 10,
+          "allowed_attachment_type": "Both",
+          "slot_key": "slot.grid_power_of_attorney"
+        }
+      ],
+      "is_duplicate_target": true
+    },
+    {
+      "item_id": "025b3032-678d-4113-828c-ac733e37f1cf",
+      "canonical_key": "grid.photo_quality_check",
+      "block_index": 3,
+      "block_name": "Step 1 - Grid operator registration",
+      "segment_index": 0,
+      "segment_name": "Heat pump",
+      "item_index": 12,
+      "item_type": "Checkbox",
+      "title": "Photo quality check",
+      "required": false,
+      "is_fillable": true,
+      "is_signature": false,
+      "is_display_only": false,
+      "parts": [
+        {
+          "part_id": "8e265141-9379-4d7f-9483-1a8643034c63",
+          "part_index": 0,
+          "label": "No distracting reflections",
+          "required": false
+        },
+        {
+          "part_id": "8ed0718b-6f99-4a57-8aec-2f66ed9cc929",
+          "part_index": 1,
+          "label": "Correct brightness (adjust the brightness settings)",
+          "required": false
+        },
+        {
+          "part_id": "8e5ad284-dca6-4635-8efe-b923d2448222",
+          "part_index": 2,
+          "label": "No fingers, shadows or other objects in the picture",
+          "required": false
+        },
+        {
+          "part_id": "8f369a04-5f66-48b9-8057-c1a2df69dd73",
+          "part_index": 3,
+          "label": "Important areas photographed from different angles",
+          "required": false
+        }
+      ],
+      "is_duplicate_target": true
+    }
+  ]
+}
