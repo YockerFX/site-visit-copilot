@@ -1,7 +1,10 @@
 import { useState, useCallback } from 'react'
 import { AlertCircle, CheckCircle2, Circle, ShieldCheck, Sparkles } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
-import { buildReonicExportPayload, syncItemPatch } from '@/lib/api'
+import { buildReonicExportPayload, isBackendConfigured, syncFlagPatch, syncItemPatch } from '@/lib/api'
+import { adaptSummary } from '@/lib/checklistAdapter'
+import { useLiveVisits } from '@/lib/useLiveVisits'
+import { TokenDialog } from '@/components/TokenDialog'
 import { TopBar } from '@/components/TopBar'
 import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
@@ -28,9 +31,25 @@ import type {
   WorkspaceRoleView,
 } from '@/types/visit'
 
+const LIVE_MODE = isBackendConfigured()
+
 function cloneInitialVisits(): VisitRecord[] {
-  return structuredClone(INITIAL_VISITS)
+  return LIVE_MODE ? [] : structuredClone(INITIAL_VISITS)
 }
+
+// Shown only while the first live load is pending or failed; never real data.
+const EMPTY_VISIT: VisitRecord = adaptSummary({
+  visit_id: '-',
+  checklist_id: '',
+  postal_code: '00000',
+  project_scope: [],
+  building_type: '',
+  created_at: '',
+  updated_at: '',
+  total_items: 0,
+  filled_items: 0,
+  open_flags_count: 0,
+})
 
 function nowTimeString(): string {
   const now = new Date()
@@ -39,12 +58,12 @@ function nowTimeString(): string {
 
 export function App() {
   const [visits, setVisits] = useState<VisitRecord[]>(cloneInitialVisits)
-  const [activeVisitId, setActiveVisitId] = useState<string>(INITIAL_VISITS[0].id)
+  const [activeVisitId, setActiveVisitId] = useState<string>(LIVE_MODE ? '' : INITIAL_VISITS[0].id)
   const [roleView, setRoleView] = useState<WorkspaceRoleView>('overview')
   const [editMode, setEditMode] = useState(false)
   const [isRerunning, setIsRerunning] = useState(false)
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ message: string; kind: 'ok' | 'error' } | null>(null)
 
   // Modals & drawers
   const [visitListOpen, setVisitListOpen] = useState(false)
@@ -61,14 +80,28 @@ export function App() {
     0,
     visits.findIndex((v) => v.id === activeVisitId),
   )
-  const visit = visits[visitIndex] ?? visits[0]
+  const visit = visits[visitIndex] ?? visits[0] ?? EMPTY_VISIT
 
-  const notify = useCallback((message: string) => {
-    setToast(message)
+  const notify = useCallback((message: string, kind: 'ok' | 'error' = 'ok') => {
+    setToast({ message, kind })
     window.setTimeout(() => {
-      setToast((current) => (current === message ? null : current))
-    }, 3600)
+      setToast((current) => (current?.message === message ? null : current))
+    }, kind === 'error' ? 7000 : 3600)
   }, [])
+
+  const liveState = useLiveVisits({ activeVisitId, setActiveVisitId, setVisits })
+  const { refreshNow } = liveState
+
+  // Writes to the backend and reports failures; in demo mode there is nothing to write.
+  async function persistItem(itemId: string, value: string | string[] | null): Promise<boolean> {
+    if (!LIVE_MODE) return true
+    const result = await syncItemPatch(visit.id, itemId, value)
+    if (!result.synced) {
+      notify(`Speichern fehlgeschlagen: ${result.error ?? 'unbekannter Fehler'}`, 'error')
+    }
+    refreshNow()
+    return result.synced
+  }
 
   const updateCurrentVisit = useCallback(
     (updater: (current: VisitRecord) => VisitRecord) => {
@@ -299,7 +332,7 @@ export function App() {
   }
 
   function handleUpdateItem(itemId: string, value: string | string[] | null) {
-    void syncItemPatch(visit.id, itemId, value)
+    const persisted = persistItem(itemId, value)
     const now = nowTimeString()
     updateCurrentVisit((curr) => {
       const target = curr.items.find((i) => i.id === itemId)
@@ -333,13 +366,17 @@ export function App() {
         ],
       }
     })
+    if (LIVE_MODE) {
+      void persisted.then((ok) => ok && notify('Feld gespeichert'))
+      return
+    }
     triggerIncrementalPipeline(['crosscheck'], () => {
       notify('Feld gespeichert & Cross-Check aktualisiert')
     })
   }
 
   function handleResolveConflict(itemId: string, value: string | string[], choiceLabel: string) {
-    void syncItemPatch(visit.id, itemId, value)
+    const persisted = persistItem(itemId, value)
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
@@ -383,6 +420,10 @@ export function App() {
         ...curr.timeline,
       ],
     }))
+    if (LIVE_MODE) {
+      void persisted.then((ok) => ok && notify('Konflikt gelöst'))
+      return
+    }
     triggerIncrementalPipeline(['crosscheck'], () => {
       notify('Konflikt gelöst — Aufgabe abgehakt & Cross-Check aktualisiert')
     })
@@ -573,6 +614,19 @@ export function App() {
   }
 
   function handleToggleFlagResolved(flagId: string) {
+    if (LIVE_MODE) {
+      const flag = visit.flags.find((f) => f.id === flagId)
+      if (flag?.resolved) {
+        notify('Das Backend kann gelöste Hinweise nicht wieder öffnen.', 'error')
+        return
+      }
+      void syncFlagPatch(visit.id, flagId, true).then((result) => {
+        if (!result.synced) {
+          notify(`Hinweis konnte nicht gespeichert werden: ${result.error ?? 'unbekannter Fehler'}`, 'error')
+        }
+        refreshNow()
+      })
+    }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
@@ -788,6 +842,11 @@ export function App() {
         onOpenEvalModal={() => setEvalModalOpen(true)}
         onCreateOfferDraft={handleCreateOfferDraft}
         onResetDemo={() => {
+          if (LIVE_MODE) {
+            refreshNow()
+            notify('Live-Daten neu geladen')
+            return
+          }
           setVisits(cloneInitialVisits())
           setEditMode(false)
           setRoleView('overview')
@@ -803,6 +862,12 @@ export function App() {
               {visit.orderNumber}
             </h1>
             <span className="text-[20px] font-medium text-[#616161]">· {visit.title}</span>
+
+            {!LIVE_MODE && (
+              <span className="inline-flex items-center rounded-full bg-[#E0E7FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#3730A3]">
+                Demo data
+              </span>
+            )}
 
             {/* Completeness gate badge: Standard Complete vs Praxis-Exception */}
             {visit.submissionCompleteness === 'complete' ? (
@@ -846,6 +911,26 @@ export function App() {
             {visit.createdAtLabel} von {visit.sourceLabel} · {visit.scopeSummary}
           </p>
         </div>
+
+        {LIVE_MODE && (liveState.error || (liveState.loading && visits.length === 0)) && (
+          <div
+            role={liveState.error ? 'alert' : 'status'}
+            className={`mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-[13px] font-medium ${
+              liveState.error ? 'bg-[#FEF2F2] text-[#B91C1C]' : 'bg-[#EFF6FF] text-[#1D4ED8]'
+            }`}
+          >
+            <span>
+              {liveState.error
+                ? `Live-Daten nicht erreichbar: ${liveState.error}`
+                : 'Besuche werden geladen …'}
+            </span>
+            {liveState.error && (
+              <button type="button" onClick={liveState.openAuth} className="underline cursor-pointer">
+                Token ändern
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Two-column grid: ~66% main flow, ~34% clean right sidebar */}
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[minmax(0,1fr)_350px]">
@@ -969,13 +1054,25 @@ export function App() {
 
       {toast && (
         <div
-          role="status"
-          className="fixed bottom-20 right-5 z-50 flex items-center gap-2 rounded-full bg-[#1A1A1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-xl"
+          role={toast.kind === 'error' ? 'alert' : 'status'}
+          className={`fixed bottom-20 right-5 z-50 flex max-w-[420px] items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-medium text-white shadow-xl ${
+            toast.kind === 'error' ? 'bg-[#B91C1C]' : 'bg-[#1A1A1A]'
+          }`}
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#FBBF24]" />
-          <span>{toast}</span>
+          {toast.kind === 'error' ? (
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5 text-[#FBBF24]" />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
+
+      <TokenDialog
+        open={liveState.authOpen}
+        message={liveState.authMessage}
+        onSubmit={liveState.submitToken}
+      />
 
       <EvidenceModal
         evidence={inspectedEvidence?.primary ?? null}

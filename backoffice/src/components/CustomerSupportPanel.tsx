@@ -89,8 +89,10 @@ export function CustomerSupportPanel({
   const activeText = customDraft ?? defaultTemplate
 
   function handleCopy() {
-    navigator.clipboard?.writeText(activeText).catch(() => {})
-    onNotify('Vorlage in Zwischenablage kopiert')
+    navigator.clipboard
+      ?.writeText(activeText)
+      .then(() => onNotify('Vorlage in Zwischenablage kopiert'))
+      .catch(() => onNotify('Kopieren fehlgeschlagen: Zwischenablage nicht verfügbar'))
   }
 
   return (

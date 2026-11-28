@@ -14,6 +14,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { AuthImage } from '@/components/AuthImage'
 import { cn } from '@/lib/utils'
 import type { ChecklistBlock, ChecklistItem, EvidenceItem, ItemStatus } from '@/types/visit'
 
@@ -426,7 +427,7 @@ export function ChecklistCard({
                                       className="flex items-center gap-2.5 rounded-lg border border-[#E5E5E5] bg-white p-2 text-left hover:border-[#BDBDBD] cursor-pointer"
                                     >
                                       {photoEv.url && (
-                                        <img
+                                        <AuthImage
                                           src={photoEv.url}
                                           alt={photoEv.file ?? 'Foto'}
                                           className="h-11 w-11 rounded-md object-cover shrink-0"
