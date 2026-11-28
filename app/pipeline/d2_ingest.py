@@ -334,9 +334,6 @@ _LLM_ENUM_VALUES: dict[str, frozenset[str]] = {
     "grid.enwg_14a_module": frozenset({"Module 1", "Module 2"}),
     "grid.control_box_connection": frozenset({"EEBUS (digital)", "Relay contact"}),
     "electrical.meter_type": frozenset({"ferraris", "digital_mme", "smart_imsys"}),
-    "heating.type": frozenset(
-        {"gas", "oil", "heat_pump", "pellet", "district", "electric", "other"}
-    ),
 }
 
 
