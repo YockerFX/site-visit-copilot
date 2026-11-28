@@ -89,7 +89,8 @@ def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict
         vid = view.visit_id
         for name, slot in expected["photos"].items():
             data = (vdir / "photos" / name).read_bytes()
-            pipeline.store_photo(vid, data, name, hint_part_id=slot, defer_recompute=True)
+            # no defer: the pipeline skips photo analysis on deferred uploads (orchestrator._ai_photo_analysis)
+            pipeline.store_photo(vid, data, name, hint_part_id=slot)
         transcript.setdefault("source", "external_stt")
         env = D2EventEnvelope(
             event_id=f"ab-{vid}-t1",
