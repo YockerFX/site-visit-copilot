@@ -17,3 +17,4 @@ ios/DerivedData/
 *.key
 *.p12
 *.mobileprovision
+rust/voice-engine/target/
