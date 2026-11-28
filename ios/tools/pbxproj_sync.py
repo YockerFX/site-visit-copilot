@@ -1112,13 +1112,21 @@ def verify_project(ios_dir: Path) -> list[str]:
     if not scheme_path.exists():
         return [f"Missing {scheme_path}"]
 
-    if shutil.which("plutil"):
-        lint = subprocess.run(["plutil", "-lint", str(pbx_path)], check=False, capture_output=True, text=True)
+    plutil_bin = shutil.which("plutil")
+    if plutil_bin:
+        lint = subprocess.run(  # noqa: S603 - fixed local plutil binary, shell=False
+            [plutil_bin, "-lint", str(pbx_path)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
         if lint.returncode != 0:
             errors.append(f"plutil -lint failed: {lint.stderr.strip() or lint.stdout.strip()}")
             return errors
 
-        raw = subprocess.check_output(["plutil", "-convert", "json", "-o", "-", str(pbx_path)])
+        raw = subprocess.check_output(  # noqa: S603 - fixed local plutil binary, shell=False
+            [plutil_bin, "-convert", "json", "-o", "-", str(pbx_path)]
+        )
         proj = json.loads(raw)
         objs = proj["objects"]
         root_id = proj["rootObject"]
@@ -1183,7 +1191,7 @@ def verify_project(ios_dir: Path) -> list[str]:
 
         # Validate xcscheme XML and BlueprintIdentifiers
         try:
-            tree = ET.parse(scheme_path)
+            tree = ET.parse(scheme_path)  # noqa: S314 - parses only local repo-generated xcscheme file
             scheme_ids = {
                 el.attrib["BlueprintIdentifier"]
                 for el in tree.findall(".//BuildableReference")

@@ -113,7 +113,8 @@ class SimulatorSelectionTests(unittest.TestCase):
         self.assertEqual(len(sims), 4)
         chosen = pick_simulator(sims)
         self.assertIsNotNone(chosen)
-        assert chosen is not None
+        if chosen is None:
+            self.fail("Expected a simulator to be chosen")
         self.assertEqual(chosen.udid, "U-16-PRO")
 
     def test_prefers_already_booted_iphone(self) -> None:
@@ -122,7 +123,8 @@ class SimulatorSelectionTests(unittest.TestCase):
         sims = parse_simulators(payload)
         chosen = pick_simulator(sims)
         self.assertIsNotNone(chosen)
-        assert chosen is not None
+        if chosen is None:
+            self.fail("Expected a simulator to be chosen")
         self.assertEqual(chosen.udid, "U-15-SHUT")
 
     def test_matches_explicit_udid_and_name_and_substring(self) -> None:

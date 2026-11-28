@@ -43,6 +43,38 @@ LOGS_DIR = BUILD_DIR / "logs"
 SCREENSHOTS_DIR = BUILD_DIR / "screenshots"
 
 
+def _resolve_executable(cmd0: str) -> str:
+    if Path(cmd0).is_absolute():
+        return cmd0
+    resolved = shutil.which(cmd0)
+    if not resolved:
+        raise FileNotFoundError(f"Required tool not found on PATH: {cmd0}")
+    return resolved
+
+
+def _exec(
+    cmd: list[str],
+    *,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+    check: bool = False,
+    capture: bool = False,
+    merge_stderr: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    argv = [_resolve_executable(cmd[0]), *cmd[1:]]
+    kwargs: dict[str, Any] = {
+        "env": env,
+        "cwd": str(cwd) if cwd else None,
+        "text": True,
+    }
+    if merge_stderr:
+        kwargs["stdout"] = subprocess.PIPE
+        kwargs["stderr"] = subprocess.STDOUT
+    elif capture:
+        kwargs["capture_output"] = True
+    return subprocess.run(argv, check=check, **kwargs)  # noqa: S603 - resolved local developer tool, shell=False
+
+
 @dataclass
 class SimulatorDevice:
     udid: str
@@ -141,9 +173,7 @@ def resolve_developer_dir() -> tuple[str | None, str]:
     if env_dir and (Path(env_dir) / "usr/bin/xcodebuild").exists():
         return env_dir, f"from DEVELOPER_DIR ({env_dir})"
 
-    selected = subprocess.run(
-        ["xcode-select", "-p"], check=False, capture_output=True, text=True
-    )
+    selected = _exec(["xcode-select", "-p"], capture=True)
     active = selected.stdout.strip() if selected.returncode == 0 else ""
     if active and ".app/Contents/Developer" in active and (Path(active) / "usr/bin/xcodebuild").exists():
         return active, f"active xcode-select ({active})"
@@ -188,12 +218,10 @@ def require_xcode() -> str:
 
 
 def list_simulators(dev_dir: str) -> list[SimulatorDevice]:
-    proc = subprocess.run(
+    proc = _exec(
         ["xcrun", "simctl", "list", "devices", "available", "--json"],
-        check=False,
         env=xcode_env(dev_dir),
-        capture_output=True,
-        text=True,
+        capture=True,
     )
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "simctl list failed")
@@ -201,24 +229,20 @@ def list_simulators(dev_dir: str) -> list[SimulatorDevice]:
 
 
 def get_ios_simulator_sdk_version(dev_dir: str) -> str | None:
-    proc = subprocess.run(
+    proc = _exec(
         ["xcodebuild", "-version", "-sdk", "iphonesimulator", "SDKVersion"],
-        check=False,
         env=xcode_env(dev_dir),
-        capture_output=True,
-        text=True,
+        capture=True,
     )
     ver = proc.stdout.strip()
     return ver if proc.returncode == 0 and ver else None
 
 
 def list_ios_runtime_versions(dev_dir: str) -> list[str]:
-    proc = subprocess.run(
+    proc = _exec(
         ["xcrun", "simctl", "list", "runtimes", "--json"],
-        check=False,
         env=xcode_env(dev_dir),
-        capture_output=True,
-        text=True,
+        capture=True,
     )
     if proc.returncode != 0:
         return []
@@ -373,15 +397,7 @@ def _direct_build_app(
         str(app_path / app_target),
         *(str(p) for p in swift_files),
     ]
-    proc = subprocess.run(
-        cmd,
-        check=False,
-        cwd=str(IOS_DIR),
-        env=xcode_env(dev_dir),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    proc = _exec(cmd, cwd=IOS_DIR, env=xcode_env(dev_dir), merge_stderr=True)
     output = proc.stdout
     log_path.write_text(output, encoding="utf-8")
     if verbose and output:
@@ -394,13 +410,7 @@ def _direct_build_app(
 
     _copy_loose_resources(IOS_DIR / app_target, app_path)
 
-    sign = subprocess.run(
-        ["codesign", "--force", "--sign", "-", str(app_path)],
-        check=False,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    sign = _exec(["codesign", "--force", "--sign", "-", str(app_path)], merge_stderr=True)
     if sign.returncode != 0:
         output = output + "\n" + sign.stdout
         log_path.write_text(output, encoding="utf-8")
@@ -472,15 +482,7 @@ def _direct_test(
         str(dylib_path),
         *(str(p) for p in app_files),
     ]
-    p1 = subprocess.run(
-        app_cmd,
-        check=False,
-        cwd=str(IOS_DIR),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    p1 = _exec(app_cmd, cwd=IOS_DIR, env=env, merge_stderr=True)
     if p1.returncode != 0:
         log_path.write_text(p1.stdout, encoding="utf-8")
         return p1.returncode, p1.stdout, log_path
@@ -540,15 +542,7 @@ def _direct_test(
         str(bundle_dir / test_target),
         *(str(p) for p in test_files),
     ]
-    p2 = subprocess.run(
-        test_cmd,
-        check=False,
-        cwd=str(IOS_DIR),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    p2 = _exec(test_cmd, cwd=IOS_DIR, env=env, merge_stderr=True)
     if p2.returncode != 0:
         combined = p1.stdout + p2.stdout
         log_path.write_text(combined, encoding="utf-8")
@@ -568,12 +562,7 @@ def _direct_test(
     _copy_loose_resources(IOS_DIR / test_target, bundle_dir)
 
     for artifact in (dylib_path, bundle_dir):
-        subprocess.run(
-            ["codesign", "--force", "--sign", "-", str(artifact)],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
+        _exec(["codesign", "--force", "--sign", "-", str(artifact)], check=True, merge_stderr=True)
 
     # 3. Execute XCTest bundle inside the booted iOS Simulator
     spawn_env = env.copy()
@@ -586,15 +575,7 @@ def _direct_test(
         run_cmd.extend(["-XCTest", format_direct_xctest_filter(test_target, only_arg)])
     run_cmd.append(str(bundle_dir))
 
-    p3 = subprocess.run(
-        run_cmd,
-        check=False,
-        cwd=str(IOS_DIR),
-        env=spawn_env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    p3 = _exec(run_cmd, cwd=IOS_DIR, env=spawn_env, merge_stderr=True)
     combined_out = p3.stdout
     log_path.write_text(combined_out, encoding="utf-8")
     if verbose and combined_out:
@@ -637,8 +618,9 @@ def _run_xcodebuild(
     log_path = LOGS_DIR / log_name
     cmd = ["xcodebuild", *args]
     if verbose:
-        proc = subprocess.Popen(
-            cmd,
+        argv = [_resolve_executable(cmd[0]), *cmd[1:]]
+        proc = subprocess.Popen(  # noqa: S603 - resolved local xcodebuild binary, shell=False
+            argv,
             cwd=str(IOS_DIR),
             env=xcode_env(dev_dir),
             stdout=subprocess.PIPE,
@@ -646,24 +628,16 @@ def _run_xcodebuild(
             text=True,
         )
         captured: list[str] = []
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            sys.stdout.write(line)
-            captured.append(line)
+        if proc.stdout is not None:
+            for line in proc.stdout:
+                sys.stdout.write(line)
+                captured.append(line)
         code = proc.wait()
         output = "".join(captured)
     else:
-        proc = subprocess.run(
-            cmd,
-            check=False,
-            cwd=str(IOS_DIR),
-            env=xcode_env(dev_dir),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-        code = proc.returncode
-        output = proc.stdout
+        res = _exec(cmd, cwd=IOS_DIR, env=xcode_env(dev_dir), merge_stderr=True)
+        code = res.returncode
+        output = res.stdout
 
     log_path.write_text(output, encoding="utf-8")
     return code, output, log_path
@@ -684,26 +658,15 @@ def _boot_simulator(dev_dir: str, device: SimulatorDevice, open_gui: bool) -> No
     env = xcode_env(dev_dir)
     if device.state != "Booted":
         print(f"[sim] Booting {device.name} ({device.runtime}, {device.udid})...")
-        boot = subprocess.run(
-            ["xcrun", "simctl", "boot", device.udid],
-            check=False,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        boot = _exec(["xcrun", "simctl", "boot", device.udid], env=env, capture=True)
         if boot.returncode != 0 and "Unable to boot device in current state: Booted" not in boot.stderr:
             raise RuntimeError(boot.stderr.strip() or "Failed to boot simulator")
 
-    subprocess.run(
-        ["xcrun", "simctl", "bootstatus", device.udid, "-b"],
-        env=env,
-        check=True,
-    )
+    _exec(["xcrun", "simctl", "bootstatus", device.udid, "-b"], env=env, check=True)
     if open_gui:
-        subprocess.run(
+        _exec(
             ["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", device.udid],
             env=env,
-            check=False,
         )
 
 
@@ -727,13 +690,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     dev_dir, dev_note = resolve_developer_dir()
     if dev_dir:
-        ver = subprocess.run(
-            ["xcodebuild", "-version"],
-            check=False,
-            env=xcode_env(dev_dir),
-            capture_output=True,
-            text=True,
-        )
+        ver = _exec(["xcodebuild", "-version"], env=xcode_env(dev_dir), capture=True)
         ver_line = " / ".join(line.strip() for line in ver.stdout.splitlines() if line.strip())
         add("xcode", "OK", f"{ver_line} ({dev_note})")
     else:
@@ -780,7 +737,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     swift_bin = shutil.which("swiftc")
     if swift_bin:
-        sver = subprocess.run(["swiftc", "--version"], check=False, capture_output=True, text=True)
+        sver = _exec([swift_bin, "--version"], capture=True)
         add("swiftc", "OK", sver.stdout.splitlines()[0].strip())
     else:
         add("swiftc", "MISSING", "swiftc not found")
@@ -853,12 +810,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     print("3/4 Parsing all Swift source and test files...")
     swift_files = _swift_files(IOS_DIR, config)
-    parse_proc = subprocess.run(
-        ["swiftc", "-parse", *(str(p) for p in swift_files)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    parse_proc = _exec(["swiftc", "-parse", *(str(p) for p in swift_files)], capture=True)
     if parse_proc.returncode != 0:
         failed = True
         print(parse_proc.stderr or parse_proc.stdout)
@@ -866,12 +818,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"  OK ({len(swift_files)} Swift files)")
 
     print("4/4 Running CLI unit tests...")
-    test_proc = subprocess.run(
+    test_proc = _exec(
         [sys.executable, "-m", "unittest", "discover", "-s", str(IOS_DIR / "tools"), "-p", "test_*.py"],
-        check=False,
-        cwd=str(IOS_DIR),
-        capture_output=True,
-        text=True,
+        cwd=IOS_DIR,
+        capture=True,
     )
     if test_proc.returncode != 0:
         failed = True
@@ -1069,25 +1019,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     bundle_id = config["bundle_id"]
 
     print(f"[run] Installing {app_path.name}...")
-    subprocess.run(["xcrun", "simctl", "install", device.udid, str(app_path)], env=env, check=True)
+    _exec(["xcrun", "simctl", "install", device.udid, str(app_path)], env=env, check=True)
 
     # Terminate existing instance if running so launch starts cleanly
-    subprocess.run(
-        ["xcrun", "simctl", "terminate", device.udid, bundle_id],
-        check=False,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
+    _exec(["xcrun", "simctl", "terminate", device.udid, bundle_id], env=env, capture=True)
 
     print(f"[run] Launching {bundle_id}...")
-    launch = subprocess.run(
-        ["xcrun", "simctl", "launch", device.udid, bundle_id],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    launch = _exec(["xcrun", "simctl", "launch", device.udid, bundle_id], env=env, capture=True, check=True)
     if launch.stdout.strip():
         print(f"[run] {launch.stdout.strip()}")
 
@@ -1097,11 +1035,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         if not out_path.is_absolute():
             out_path = (IOS_DIR / out_path).resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(
-            ["xcrun", "simctl", "io", device.udid, "screenshot", str(out_path)],
-            env=env,
-            check=True,
-        )
+        _exec(["xcrun", "simctl", "io", device.udid, "screenshot", str(out_path)], env=env, check=True)
         print(f"[run] Screenshot saved: {out_path}")
 
     return 0
@@ -1138,16 +1072,12 @@ def cmd_sim(args: argparse.Namespace) -> int:
         if not out_path.is_absolute():
             out_path = (IOS_DIR / out_path).resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(
-            ["xcrun", "simctl", "io", device.udid, "screenshot", str(out_path)],
-            env=env,
-            check=True,
-        )
+        _exec(["xcrun", "simctl", "io", device.udid, "screenshot", str(out_path)], env=env, check=True)
         print(str(out_path))
         return 0
 
     if args.sim_cmd == "logs":
-        proc = subprocess.run(
+        proc = _exec(
             [
                 "xcrun",
                 "simctl",
@@ -1162,18 +1092,12 @@ def cmd_sim(args: argparse.Namespace) -> int:
                 "--predicate",
                 f'process == "{config["app_target"]}"',
             ],
-            check=False,
             env=env,
-            text=True,
         )
         return proc.returncode
 
     if args.sim_cmd == "reset":
-        subprocess.run(
-            ["xcrun", "simctl", "uninstall", device.udid, config["bundle_id"]],
-            env=env,
-            check=False,
-        )
+        _exec(["xcrun", "simctl", "uninstall", device.udid, config["bundle_id"]], env=env)
         print(f"Uninstalled {config['bundle_id']} from {device.name} ({device.udid})")
         return 0
 
@@ -1186,7 +1110,7 @@ def cmd_device(args: argparse.Namespace) -> int:
     env = xcode_env(dev_dir)
 
     if args.device_cmd == "list":
-        proc = subprocess.run(["xcrun", "devicectl", "list", "devices"], check=False, env=env, text=True)
+        proc = _exec(["xcrun", "devicectl", "list", "devices"], env=env)
         return proc.returncode
 
     if args.device_cmd == "run":
@@ -1234,12 +1158,12 @@ def cmd_device(args: argparse.Namespace) -> int:
             / "Debug-iphoneos"
             / f"{config['app_target']}.app"
         )
-        subprocess.run(
+        _exec(
             ["xcrun", "devicectl", "device", "install", "app", "--device", args.udid, str(app_path)],
             env=env,
             check=True,
         )
-        subprocess.run(
+        _exec(
             ["xcrun", "devicectl", "device", "process", "launch", "--device", args.udid, bundle_id],
             env=env,
             check=True,
@@ -1253,9 +1177,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
     dev_dir = require_xcode()
     arch_variant = "universal" if args.universal else ("arm64" if platform.machine() == "arm64" else "universal")
     print(f"[setup] Downloading iOS Simulator runtime ({arch_variant}) using {dev_dir}...")
-    proc = subprocess.run(
+    proc = _exec(
         ["xcodebuild", "-downloadPlatform", "iOS", "-architectureVariant", arch_variant],
-        check=False,
         env=xcode_env(dev_dir),
     )
     if proc.returncode != 0:
