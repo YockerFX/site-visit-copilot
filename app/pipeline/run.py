@@ -5,7 +5,9 @@ with what it has.
 """
 
 import logging
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
@@ -31,6 +33,8 @@ from app.pipeline.validate import Disagreement, validate_photo
 from app.reonic import _checklist_ids, to_reonic
 
 log = logging.getLogger("run")
+
+PHOTO_WORKERS = 4
 
 
 @dataclass
@@ -84,24 +88,43 @@ def run_visit(
     cloud: list[Fact] = []
     disagreements: list[Disagreement] = []
 
-    progress.triage = "done"
-    for p in photos:
-        try:
-            v = validate_photo(p.data, p.filename, p.slot_id, drafts, call=call)
-        except Exception as exc:  # noqa: BLE001 - boundary: one bad photo must not stop the visit
-            progress.triage = _failed("triage", exc)
-            continue
-        infos[p.filename] = v.photo
-        cloud.extend(v.facts)
-        disagreements.extend(v.disagreements)
+    total = len(photos)
 
+    def triage(n: int, p: PhotoIn):
+        t0 = time.monotonic()
+        v = validate_photo(p.data, p.filename, p.slot_id, drafts, call=call)
+        log.info("triage photo %d/%d done in %.1fs", n, total, time.monotonic() - t0)
+        return v
+
+    def facts_step():
+        t0 = time.monotonic()
+        out = extract_transcript(transcript, call=call).facts
+        log.info("facts done in %.1fs", time.monotonic() - t0)
+        return out
+
+    progress.triage = "done"
     progress.facts = "done"
     spoken: list[Fact] = []
-    if transcript is not None:
-        try:
-            spoken = extract_transcript(transcript, call=call).facts
-        except Exception as exc:  # noqa: BLE001 - boundary: model/transcript failure is recorded, run continues
-            progress.facts = _failed("facts", exc)
+    with ThreadPoolExecutor(max_workers=PHOTO_WORKERS + 1) as pool:
+        # transcript gets its own thread so the photo pool keeps PHOTO_WORKERS slots
+        facts_future = pool.submit(facts_step) if transcript is not None else None
+        with ThreadPoolExecutor(max_workers=PHOTO_WORKERS) as photo_pool:
+            futures = [photo_pool.submit(triage, n, p) for n, p in enumerate(photos, 1)]
+            # collect in input order so output is deterministic
+            for p, fut in zip(photos, futures, strict=True):
+                try:
+                    v = fut.result()
+                except Exception as exc:  # noqa: BLE001 - boundary: one bad photo must not stop the visit
+                    progress.triage = _failed("triage", exc)
+                    continue
+                infos[p.filename] = v.photo
+                cloud.extend(v.facts)
+                disagreements.extend(v.disagreements)
+        if facts_future is not None:
+            try:
+                spoken = facts_future.result()
+            except Exception as exc:  # noqa: BLE001 - boundary: model/transcript failure is recorded, run continues
+                progress.facts = _failed("facts", exc)
     try:
         given = answers_to_facts(answers)
     except Exception as exc:  # noqa: BLE001 - boundary: bad answers are recorded, run continues
