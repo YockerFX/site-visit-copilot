@@ -7,6 +7,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 data/reonic/
+data/visits/
 .DS_Store
 cache/
 scratch/
