@@ -22,6 +22,14 @@ from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
 from app.adapters.protocols import ClickHouseStoreProtocol
 from app.adapters.stub_ui_sse import InMemoryEventBus
+from app.adapters.visit_store import (
+    SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE,
+)
+from app.adapters.visit_store import (
+    VisitEvent,
+    VisitEventType,
+    VisitStore,
+)
 from app.contracts.common import utc_now
 from app.contracts.d2_ingest import (
     CopilotFeedView,
@@ -400,6 +408,7 @@ class VisitPipeline:
         compiler: ChecklistCompiler | None = None,
         event_bus: InMemoryEventBus | None = None,
         storage_dir: str | Path | None = None,
+        visit_store: VisitStore | None = None,
     ) -> None:
         self.ch_store: ClickHouseStoreProtocol = ch_store or ClickHouseStore()
         self.compiler: ChecklistCompiler = compiler or ChecklistCompiler()
@@ -408,6 +417,12 @@ class VisitPipeline:
             Path(storage_dir) if storage_dir is not None else DEFAULT_STORAGE_DIR
         )
         self.storage_dir.mkdir(parents=True, exist_ok=True)
+        self.visit_store: VisitStore = visit_store or VisitStore(
+            base_dir=self.storage_dir,
+            fsync=True,
+            redact_event_pii=True,
+            redact_snapshot_pii=False,
+        )
 
         self.projector: ChecklistProjector = ChecklistProjector()
         self.rules_engine: DeterministicRulesEngine = DeterministicRulesEngine()
@@ -524,6 +539,38 @@ class VisitPipeline:
         tmp_file = state_file.with_suffix(".json.tmp")
         tmp_file.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp_file, state_file)
+
+    def _mirror_to_visit_store(
+        self,
+        state: VisitState,
+        checklist_y: ChecklistYView,
+        *,
+        event_type: VisitEventType,
+        idempotency_key: str | None = None,
+        event_payload: dict[str, Any] | None = None,
+        is_create: bool = False,
+    ) -> None:
+        """Mirror canonical ChecklistYView snapshot + PII-redacted audit event into VisitStore."""
+        if not VISIT_STORE_SAFE_ID_RE.fullmatch(state.visit_id):
+            return
+        try:
+            if is_create and not self.visit_store.has_visit(state.visit_id):
+                self.visit_store.create_visit(checklist_y, idempotency_key=idempotency_key)
+            else:
+                self.visit_store.save_snapshot(
+                    checklist_y,
+                    event_type=event_type,
+                    event_payload=event_payload,
+                    idempotency_key=idempotency_key,
+                    bump_revision=False,
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "VisitStore mirror skipped for %s (%s): %s",
+                state.visit_id,
+                event_type,
+                type(exc).__name__,
+            )
 
     def _load_single_visit(self, state_file: Path) -> VisitState | None:
         try:
@@ -765,12 +812,24 @@ class VisitPipeline:
         d1: D1Intake,
         visit_id: str | None = None,
         checklist_override: Checklist | None = None,
+        idempotency_key: str | None = None,
     ) -> ChecklistYView:
         """Create a visit, execute <5 ms ClickHouse D3 analysis, project Checklist Y, and persist."""
-        resolved_id = (
-            _validate_visit_id(visit_id) if visit_id is not None else f"visit-{uuid.uuid4().hex[:12]}"
+        cleaned_idem = (
+            idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
         )
         with self._lock:
+            if cleaned_idem is not None:
+                # Persistent create-visit idempotency across retries and restarts via VisitStore.
+                existing_id = self.visit_store._create_idempotency_index.get(cleaned_idem)
+                if existing_id is not None and self.has_visit(existing_id):
+                    return self.get_checklist_y(existing_id)
+
+            resolved_id = (
+                _validate_visit_id(visit_id)
+                if visit_id is not None
+                else f"visit-{uuid.uuid4().hex[:12]}"
+            )
             compiled = self._resolve_compiled_checklist(
                 d1.checklist_id, checklist_override=checklist_override
             )
@@ -812,6 +871,13 @@ class VisitPipeline:
             )
             self._visits[resolved_id] = state
             self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="visit_created",
+                idempotency_key=cleaned_idem,
+                is_create=True,
+            )
 
             if state.d3_insights:
                 self.event_bus.publish_sync(
@@ -824,6 +890,114 @@ class VisitPipeline:
                     )
                 )
             return checklist_y
+
+    def create_visits_batch(self, intakes: list[D1Intake]) -> list[ChecklistYView]:
+        """Batch-create up to 50 visits with pre-visit ClickHouse D3 compilation."""
+        if len(intakes) > 50:
+            raise ValidationDomainError(
+                f"Batch size {len(intakes)} exceeds maximum allowed (50).",
+                error_code="VALIDATION_ERROR",
+            )
+        return [self.create_visit(intake) for intake in intakes]
+
+    def get_audit_events(self, visit_id: str, *, since_seq: int = 0) -> list[VisitEvent]:
+        """Return PII-redacted write-ahead VisitEvent audit records from VisitStore."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            if not VISIT_STORE_SAFE_ID_RE.fullmatch(state.visit_id):
+                return []
+            return self.visit_store.get_events(state.visit_id, since_seq=since_seq)
+
+    def build_backoffice_compat_patch(
+        self,
+        visit_id: str,
+        item_id: str,
+        *,
+        value: str | list[str] | None,
+        resolved_by: str = "user",
+    ) -> ItemPatchRequest:
+        """Translate backoffice shorthand ``{value, resolved_by}`` into a strict ItemPatchRequest."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            meta = state.compiled.items_by_id.get(item_id)
+            existing_view = _find_item_in_y(current_y, item_id)
+            if meta is None and existing_view is None:
+                raise ItemNotFoundError(visit_id, item_id)
+
+            actual_rev = state.item_revisions.get(item_id, 1)
+            actor: Any = "planner" if resolved_by in {"user", "planner"} else "consultant"
+            if resolved_by == "homeowner":
+                actor = "homeowner"
+
+            if value is None:
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="clear",
+                )
+
+            item_type = meta.item_type if meta is not None else existing_view.item_type  # type: ignore[union-attr]
+            parts = meta.parts if meta is not None else []
+
+            if item_type == "Radio":
+                raw_val = value[0] if isinstance(value, list) and value else str(value)
+                cleaned = raw_val.strip().lower()
+                matched_part_id: str | None = None
+                for p in parts:
+                    if p.part_id == raw_val or p.label.strip().lower() == cleaned:
+                        matched_part_id = p.part_id
+                        break
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="set_value",
+                    selected_part_id=matched_part_id or raw_val,
+                )
+
+            if item_type == "Checkbox":
+                selected_list = value if isinstance(value, list) else [str(value)]
+                first_raw = selected_list[0] if selected_list else ""
+                cleaned = first_raw.strip().lower()
+                matched_part_id = None
+                for p in parts:
+                    if p.part_id == first_raw or p.label.strip().lower() == cleaned:
+                        matched_part_id = p.part_id
+                        break
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="set_value",
+                    part_id=matched_part_id or (parts[0].part_id if parts else first_raw),
+                    checked=bool(selected_list),
+                )
+
+            if item_type == "Image":
+                att_ids = value if isinstance(value, list) else [str(value)]
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="set_value",
+                    part_id=parts[0].part_id if parts else None,
+                    attachment_ids=att_ids,
+                )
+
+            if item_type == "Signature":
+                signer = value[0] if isinstance(value, list) and value else str(value)
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="sign",
+                    signer_name=signer,
+                )
+
+            text_val = ", ".join(value) if isinstance(value, list) else str(value)
+            return ItemPatchRequest(
+                expected_item_revision=actual_rev,
+                actor=actor,
+                action="set_value",
+                text_value=text_val,
+            )
 
     def list_visits(self) -> list[VisitSummaryView]:
         """Return VisitSummaryView records ordered most-recently-updated first."""
@@ -932,6 +1106,18 @@ class VisitPipeline:
                 state.updated_at = utc_now()
 
             self._persist_visit(state)
+            if state.last_checklist_y is not None:
+                self._mirror_to_visit_store(
+                    state,
+                    state.last_checklist_y,
+                    event_type="d2_event",
+                    idempotency_key=effective_key,
+                    event_payload={
+                        "kind": "photo_stored",
+                        "photo_id": photo_id,
+                        "hint_part_id": hint_part_id,
+                    },
+                )
             self.event_bus.publish_sync(
                 SSEEventPayload(
                     event_type="photo_processed",
@@ -1030,6 +1216,18 @@ class VisitPipeline:
                 state.updated_at = utc_now()
 
             self._persist_visit(state)
+            if state.last_checklist_y is not None:
+                self._mirror_to_visit_store(
+                    state,
+                    state.last_checklist_y,
+                    event_type="d2_event",
+                    event_payload={
+                        "kind": "sync_batch",
+                        "accepted_count": len(accepted_ids),
+                        "deduped_count": len(deduped_ids),
+                        "rejected_count": len(rejected_ids),
+                    },
+                )
 
             if recomputed:
                 self.event_bus.publish_sync(
@@ -1412,6 +1610,18 @@ class VisitPipeline:
                 state.patch_idempotency[effective_key] = updated_item.model_dump(mode="json")
 
             self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="item_patched",
+                idempotency_key=effective_key,
+                event_payload={
+                    "item_id": item_id,
+                    "action": patch.action,
+                    "actor": patch.actor,
+                    "changed_item_ids": all_changed,
+                },
+            )
             self.event_bus.publish_sync(
                 SSEEventPayload(
                     event_type="y_delta",
@@ -1513,6 +1723,17 @@ class VisitPipeline:
                 raise FlagNotFoundError(visit_id, flag_id)
 
             self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="flag_patched",
+                event_payload={
+                    "flag_id": updated_flag.flag_id,
+                    "rule_code": rule_code,
+                    "status": patch.status,
+                    "actor": patch.actor,
+                },
+            )
 
             self.event_bus.publish_sync(
                 SSEEventPayload(
