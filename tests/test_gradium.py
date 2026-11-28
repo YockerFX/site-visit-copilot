@@ -438,6 +438,7 @@ def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_
 
     created = client.post(
         "/api/visits",
+        headers=headers,
         json={
             "postal_code": "10115",
             "construction_year": 1968,
@@ -492,6 +493,8 @@ def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_
 
 
 def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
+    monkeypatch.setenv("API_TOKEN", "demo-secret-token")
+    headers = {"Authorization": "Bearer demo-secret-token"}
     from app.adapters.clickhouse_store import ClickHouseStore
     from app.main import create_app
     from app.pipeline.orchestrator import VisitPipeline
@@ -506,6 +509,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     client = TestClient(create_app(pipeline=pipeline))
     created = client.post(
         "/api/visits",
+        headers=headers,
         json={"postal_code": "10115", "construction_year": 1968, "project_scope": ["pv", "heat_pump"]},
     )
     assert created.status_code == 201
@@ -514,6 +518,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     # Vladi's iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
     sync = client.post(
         f"/api/visits/{visit_id}/sync",
+        headers=headers,
         json={
             "client_batch_id": "ios-batch-001",
             "answers": [{"client_id": "ans-1", "slot_id": "slot-1", "value": "Yes", "captured_at": "2026-11-28T20:00:00Z"}],
@@ -549,6 +554,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     # iOS submit route (normal + exception) must succeed (not 404).
     sub = client.post(
         f"/api/visits/{visit_id}/submit",
+        headers=headers,
         json={
             "submission_completeness": "exception",
             "exception_reason": "access_blocked",
