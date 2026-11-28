@@ -12,6 +12,10 @@ One line per decision. HACKs with file.
 
 - 2026-11-28 Photo and voice/transcript are linked by topic (every fact carries item_ids), not by timestamp: Reonic data has no link, AI images likely have no EXIF.
 
+- 2026-11-28 Fact value vocabulary in `app/forms/fact_keys_v1.json` (type, allowed values, unit per key; German choice labels mapped to facts). Phone, cloud validation, fill and trigger rules all use these values.
+- 2026-11-28 Until `schema.json` is mapped, checklist items are keyed by fact key (`mapping.csv` maps them to Reonic item ids later). Fill is deterministic reconcile over facts, no LLM call.
+- 2026-11-28 Conflict rule: two observed sources (cloud, transcript, consultant answer) disagree on a non-numeric key -> `conflict`; a planner-confirmed fact (`source=user`, `validated=true`) is final. On-device vs cloud disagreement is not a conflict: cloud wins, disagreement logged for eval.
+
 ## HACKs
 
 (none yet)

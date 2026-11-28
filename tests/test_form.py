@@ -63,3 +63,43 @@ def test_form_and_rules_match_contract_models():
     Form.model_validate(load_form())
     for rule in load_rules():
         TriggerRule.model_validate(rule)
+
+
+def test_fact_key_catalog_covers_form_and_rules():
+    from app.forms import load_fact_keys
+
+    cat = load_fact_keys()["keys"]
+    form_keys = {k for s in _slots() for k in s["fact_keys"]}
+    assert set(cat) == form_keys
+    for key, spec in cat.items():
+        assert spec["type"] in {"enum", "list", "bool", "number"}, key
+        if spec["type"] in {"enum", "list"}:
+            assert spec["values"], key
+    for r in load_rules():
+        for c in r["when"]:
+            spec = cat[c["fact_key"]]
+            vals = c["value"] if isinstance(c["value"], list) else [c["value"]]
+            if spec["type"] in {"enum", "list"} and c["op"] in {"eq", "neq", "in"}:
+                assert set(vals) <= set(spec["values"]), (r["id"], vals)
+
+
+def test_choice_map_matches_slots_and_vocabulary():
+    from app.forms import load_fact_keys
+
+    fk = load_fact_keys()
+    cat, cmap = fk["keys"], fk["choice_map"]
+    slots = {s["id"]: s for s in _slots()}
+    for slot_id, options in cmap.items():
+        assert set(options) == set(slots[slot_id]["choices"]), slot_id
+        for facts in options.values():
+            for key, value in facts.items():
+                spec = cat[key]
+                vals = value if isinstance(value, list) else [value]
+                if spec["type"] == "bool":
+                    assert all(isinstance(v, bool) for v in vals), key
+                else:
+                    assert set(vals) <= set(spec["values"]), (key, value)
+    # every choice slot needs a mapping unless its single key takes the label verbatim
+    for s in slots.values():
+        if s["kind"] == "choice":
+            assert s["id"] in cmap, s["id"]
