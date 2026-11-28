@@ -1,0 +1,190 @@
+{
+  "meetingName": "Beratung Neubau Musterweg 12",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "Guten Morgen, ich bin vom Solarbetrieb. Das ist also das Neubaugebiet, Hausnummer 12?"
+    },
+    {
+      "timeSeconds": 13.6,
+      "speaker": "Speaker 2",
+      "text": "Ja genau, herzlich willkommen. Wir sind erst vor einem Jahr eingezogen."
+    },
+    {
+      "timeSeconds": 22.9,
+      "speaker": "Speaker 3",
+      "text": "Kommen Sie rein, wir haben alles vorbereitet."
+    },
+    {
+      "timeSeconds": 31.3,
+      "speaker": "Speaker 1",
+      "text": "Wunderbar. Dann fange ich mit ein paar Basisfragen an. Wann wurde das Haus gebaut?"
+    },
+    {
+      "timeSeconds": 40.6,
+      "speaker": "Speaker 2",
+      "text": "Das Haus ist von 2024, Fertigstellung im Sommer."
+    },
+    {
+      "timeSeconds": 48.3,
+      "speaker": "Speaker 1",
+      "text": "Und es gehört Ihnen und Sie wohnen selbst darin?"
+    },
+    {
+      "timeSeconds": 56.9,
+      "speaker": "Speaker 3",
+      "text": "Ja, wir wohnen selbst hier, gehört uns."
+    },
+    {
+      "timeSeconds": 63.2,
+      "speaker": "Speaker 1",
+      "text": "Denkmalschutz ist bei einem Neubau natürlich kein Thema, oder?"
+    },
+    {
+      "timeSeconds": 71.9,
+      "speaker": "Speaker 2",
+      "text": "Nein, selbstverständlich nicht."
+    },
+    {
+      "timeSeconds": 79.2,
+      "speaker": "Speaker 1",
+      "text": "Gut. Was haben Sie sich vorgestellt?"
+    },
+    {
+      "timeSeconds": 85.3,
+      "speaker": "Speaker 2",
+      "text": "Wir wollen eine Photovoltaikanlage, die möglichst groß ist, so viel wie aufs Dach passt."
+    },
+    {
+      "timeSeconds": 95.9,
+      "speaker": "Speaker 3",
+      "text": "Und eine Wärmepumpe haben wir schon, die kommt aber vom Bauträger. Wir wollen nur noch Photovoltaik und einen Speicher."
+    },
+    {
+      "timeSeconds": 109.5,
+      "speaker": "Speaker 1",
+      "text": "Okay, dann geht es heute vor allem um die Photovoltaik. Wie viel Strom brauchen Sie ungefähr?"
+    },
+    {
+      "timeSeconds": 119.6,
+      "speaker": "Speaker 2",
+      "text": "Wir rechnen mit etwa 6.500 Kilowattstunden im Jahr, mit der Wärmepumpe."
+    },
+    {
+      "timeSeconds": 129.0,
+      "speaker": "Speaker 1",
+      "text": "Und wann möchten Sie die Anlage haben?"
+    },
+    {
+      "timeSeconds": 136.8,
+      "speaker": "Speaker 3",
+      "text": "So schnell wie möglich. Eigentlich gestern."
+    },
+    {
+      "timeSeconds": 143.4,
+      "speaker": "Speaker 2",
+      "text": "Ja, am besten in den nächsten Wochen."
+    },
+    {
+      "timeSeconds": 150.3,
+      "speaker": "Speaker 1",
+      "text": "Haben Sie schon andere Angebote?"
+    },
+    {
+      "timeSeconds": 157.7,
+      "speaker": "Speaker 2",
+      "text": "Ja, wir haben schon ein Angebot von einem anderen Anbieter. Das wollten wir vergleichen."
+    },
+    {
+      "timeSeconds": 167.5,
+      "speaker": "Speaker 1",
+      "text": "Gut, das ist Ihr gutes Recht. Gibt es etwas auf dem Dach? Schornstein, Dachfenster?"
+    },
+    {
+      "timeSeconds": 177.7,
+      "speaker": "Speaker 3",
+      "text": "Nein, das Dach ist ganz glatt. Keine Fenster, kein Schornstein."
+    },
+    {
+      "timeSeconds": 187.3,
+      "speaker": "Speaker 1",
+      "text": "Super. Ich fotografiere das Dach von der Straße aus. Und dann den Zählerschrank."
+    },
+    {
+      "timeSeconds": 196.5,
+      "speaker": "Speaker 2",
+      "text": "Der ist im Hauswirtschaftsraum, kommen Sie mit."
+    },
+    {
+      "timeSeconds": 204.2,
+      "speaker": "Speaker 1",
+      "text": "Oh, das ist ja ein moderner Schrank mit Platz für Erweiterungen."
+    },
+    {
+      "timeSeconds": 213.8,
+      "speaker": "Speaker 2",
+      "text": "Ja, der Elektriker hat extra Reserve für Photovoltaik und Wärmepumpe eingeplant."
+    },
+    {
+      "timeSeconds": 223.1,
+      "speaker": "Speaker 3",
+      "text": "Wir haben auch schon einen Smart Meter."
+    },
+    {
+      "timeSeconds": 230.1,
+      "speaker": "Speaker 1",
+      "text": "Sehr gut. Dann sieht das alles unkompliziert aus. Wo steht die Wärmepumpe?"
+    },
+    {
+      "timeSeconds": 240.5,
+      "speaker": "Speaker 2",
+      "text": "Auf der Gartenseite, an der Hauswand. Da ist reichlich Platz."
+    },
+    {
+      "timeSeconds": 248.4,
+      "speaker": "Speaker 1",
+      "text": "Wie weit ist es bis zum Nachbarn?"
+    },
+    {
+      "timeSeconds": 255.0,
+      "speaker": "Speaker 3",
+      "text": "Das sind gut zwanzig Meter, hinten ist nur die Hecke."
+    },
+    {
+      "timeSeconds": 263.9,
+      "speaker": "Speaker 1",
+      "text": "Prima, dann ist das auch kein Thema. Und ein Elektroauto, haben Sie eins?"
+    },
+    {
+      "timeSeconds": 272.6,
+      "speaker": "Speaker 2",
+      "text": "Ja, wir haben ein E-Auto und wollen auch eine Wallbox."
+    },
+    {
+      "timeSeconds": 280.8,
+      "speaker": "Speaker 3",
+      "text": "Genau, beides soll mit dem Solarstrom geladen werden."
+    },
+    {
+      "timeSeconds": 289.7,
+      "speaker": "Speaker 1",
+      "text": "Perfekt. Ich fotografiere noch den Garten, dann schicke ich Ihnen das Angebot."
+    },
+    {
+      "timeSeconds": 298.8,
+      "speaker": "Speaker 2",
+      "text": "Gerne. Vielen Dank, dass Sie sich die Zeit genommen haben."
+    },
+    {
+      "timeSeconds": 307.2,
+      "speaker": "Speaker 3",
+      "text": "Ja, danke, bis bald."
+    },
+    {
+      "timeSeconds": 313.7,
+      "speaker": "Speaker 1",
+      "text": "Ich danke Ihnen. Auf Wiedersehen."
+    }
+  ]
+}
