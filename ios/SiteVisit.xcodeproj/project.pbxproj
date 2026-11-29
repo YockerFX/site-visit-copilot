@@ -18,6 +18,7 @@
 		CEC319918330F4571C944DB3 /* AuditCaptureContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 189E364B2BE8BBC274B71D55 /* AuditCaptureContainerView.swift */; };
 		E00E4C9D00B39AF1AC6A58A7 /* AuditSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 157836463E1C669D320D6AAD /* AuditSessionViewModel.swift */; };
 		B42C0DE00DCA20FF173FBA52 /* AutoCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF38C77DD82B71607475C474 /* AutoCaptureView.swift */; };
+		F9E68D0BE7B1D8E8963F4955 /* GuidedCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D747EB87E283CE4C34F177EC /* GuidedCaptureView.swift */; };
 		58B7D2B8414D95B3ED680493 /* ManualChecklistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 875679525E0FEBCFE9822888 /* ManualChecklistView.swift */; };
 		D62401827F95ADAF0871B74F /* VoiceCopilotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17CBB827EC2F141C93A58E01 /* VoiceCopilotView.swift */; };
 		B8ADF0D1481DE72A07A9917A /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5665CCF87071A765CC2173 /* HomeView.swift */; };
@@ -69,6 +70,7 @@
 		BCFBD83EF8937C255440887C /* MockOnDeviceVisionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D3A795DB999FB889DB7562E /* MockOnDeviceVisionEngine.swift */; };
 		C53CECC8174F9656DED8F826 /* OnDeviceVisionRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C3C9363A427E4AF126F231 /* OnDeviceVisionRouter.swift */; };
 		ED4272DB5ACB6D7E9449D6B4 /* TriggerRuleEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E92E2D0CB0627B4B0E259F0 /* TriggerRuleEvaluator.swift */; };
+		66206C0589940677C45C07A3 /* ZoneCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 869F96FCEFAA6C807D3FD232 /* ZoneCheck.swift */; };
 		2B1702D14C1D1D01E54151BB /* AudioRecorderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F37E416C6B8E56A4B3DE8D /* AudioRecorderService.swift */; };
 		33CB44099D7C634BF9C309C4 /* AuditSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B877530B1F9CFC51EBF850D /* AuditSyncService.swift */; };
 		40C0636093DD0A809F00680F /* CameraService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0315BF292AC514B1F02811DE /* CameraService.swift */; };
@@ -91,6 +93,7 @@
 		C9E7AEF4A0F48A685A3AFFEA /* APIClientErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388878BC7E6C1740C1BB2573 /* APIClientErrorTests.swift */; };
 		3BC44BA80687985186A6C010 /* AppTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15EEFBC8867CF1421D38D065 /* AppTabTests.swift */; };
 		6FF773C9F66440150B1441D9 /* ChecklistModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93BDB6F144FED446117ACB10 /* ChecklistModelsTests.swift */; };
+		03CE0057DCAD09377A9813EE /* ZoneCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0987B2A17732346C0FCF9C62 /* ZoneCheckTests.swift */; };
 		F16201D905A33AF96394CDC0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 24DCE895EB831B221051B4C8 /* Assets.xcassets */; };
 		BF8FDDF2EA0E068E96A4660A /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 89482CB3132354035CF88469 /* Preview Assets.xcassets */; };
 		8C01BC1FD611690ACBE0E712 /* gradium_health.json in Resources */ = {isa = PBXBuildFile; fileRef = 42D7478E698BD04564149B17 /* gradium_health.json */; };
@@ -123,6 +126,7 @@
 		189E364B2BE8BBC274B71D55 /* AuditCaptureContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditCaptureContainerView.swift; sourceTree = "<group>"; };
 		157836463E1C669D320D6AAD /* AuditSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditSessionViewModel.swift; sourceTree = "<group>"; };
 		EF38C77DD82B71607475C474 /* AutoCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoCaptureView.swift; sourceTree = "<group>"; };
+		D747EB87E283CE4C34F177EC /* GuidedCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedCaptureView.swift; sourceTree = "<group>"; };
 		875679525E0FEBCFE9822888 /* ManualChecklistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualChecklistView.swift; sourceTree = "<group>"; };
 		17CBB827EC2F141C93A58E01 /* VoiceCopilotView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCopilotView.swift; sourceTree = "<group>"; };
 		3F5665CCF87071A765CC2173 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -175,6 +179,7 @@
 		2D3A795DB999FB889DB7562E /* MockOnDeviceVisionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockOnDeviceVisionEngine.swift; sourceTree = "<group>"; };
 		85C3C9363A427E4AF126F231 /* OnDeviceVisionRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceVisionRouter.swift; sourceTree = "<group>"; };
 		3E92E2D0CB0627B4B0E259F0 /* TriggerRuleEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriggerRuleEvaluator.swift; sourceTree = "<group>"; };
+		869F96FCEFAA6C807D3FD232 /* ZoneCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoneCheck.swift; sourceTree = "<group>"; };
 		13F37E416C6B8E56A4B3DE8D /* AudioRecorderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorderService.swift; sourceTree = "<group>"; };
 		9B877530B1F9CFC51EBF850D /* AuditSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditSyncService.swift; sourceTree = "<group>"; };
 		0315BF292AC514B1F02811DE /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
@@ -199,6 +204,7 @@
 		088F069D91467CBEBEB595E6 /* OnDeviceAITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceAITests.swift; sourceTree = "<group>"; };
 		2392D2C08F97ECAD277C6B85 /* GradiumTranscriptionAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradiumTranscriptionAdapterTests.swift; sourceTree = "<group>"; };
 		48097FB2B05D6A79C7F658C6 /* PCM16WavEncoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCM16WavEncoderTests.swift; sourceTree = "<group>"; };
+		0987B2A17732346C0FCF9C62 /* ZoneCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoneCheckTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -295,6 +301,7 @@
 				189E364B2BE8BBC274B71D55 /* AuditCaptureContainerView.swift */,
 				157836463E1C669D320D6AAD /* AuditSessionViewModel.swift */,
 				EF38C77DD82B71607475C474 /* AutoCaptureView.swift */,
+				D747EB87E283CE4C34F177EC /* GuidedCaptureView.swift */,
 				875679525E0FEBCFE9822888 /* ManualChecklistView.swift */,
 			);
 			path = Capture;
@@ -500,6 +507,7 @@
 				2D3A795DB999FB889DB7562E /* MockOnDeviceVisionEngine.swift */,
 				85C3C9363A427E4AF126F231 /* OnDeviceVisionRouter.swift */,
 				3E92E2D0CB0627B4B0E259F0 /* TriggerRuleEvaluator.swift */,
+				869F96FCEFAA6C807D3FD232 /* ZoneCheck.swift */,
 			);
 			path = OnDeviceAI;
 			sourceTree = "<group>";
@@ -534,6 +542,7 @@
 				388878BC7E6C1740C1BB2573 /* APIClientErrorTests.swift */,
 				15EEFBC8867CF1421D38D065 /* AppTabTests.swift */,
 				93BDB6F144FED446117ACB10 /* ChecklistModelsTests.swift */,
+				0987B2A17732346C0FCF9C62 /* ZoneCheckTests.swift */,
 			);
 			path = SiteVisitTests;
 			sourceTree = "<group>";
@@ -731,6 +740,7 @@
 				CEC319918330F4571C944DB3 /* AuditCaptureContainerView.swift in Sources */,
 				E00E4C9D00B39AF1AC6A58A7 /* AuditSessionViewModel.swift in Sources */,
 				B42C0DE00DCA20FF173FBA52 /* AutoCaptureView.swift in Sources */,
+				F9E68D0BE7B1D8E8963F4955 /* GuidedCaptureView.swift in Sources */,
 				58B7D2B8414D95B3ED680493 /* ManualChecklistView.swift in Sources */,
 				D62401827F95ADAF0871B74F /* VoiceCopilotView.swift in Sources */,
 				B8ADF0D1481DE72A07A9917A /* HomeView.swift in Sources */,
@@ -782,6 +792,7 @@
 				BCFBD83EF8937C255440887C /* MockOnDeviceVisionEngine.swift in Sources */,
 				C53CECC8174F9656DED8F826 /* OnDeviceVisionRouter.swift in Sources */,
 				ED4272DB5ACB6D7E9449D6B4 /* TriggerRuleEvaluator.swift in Sources */,
+				66206C0589940677C45C07A3 /* ZoneCheck.swift in Sources */,
 				2B1702D14C1D1D01E54151BB /* AudioRecorderService.swift in Sources */,
 				33CB44099D7C634BF9C309C4 /* AuditSyncService.swift in Sources */,
 				40C0636093DD0A809F00680F /* CameraService.swift in Sources */,
@@ -811,6 +822,7 @@
 				C9E7AEF4A0F48A685A3AFFEA /* APIClientErrorTests.swift in Sources */,
 				3BC44BA80687985186A6C010 /* AppTabTests.swift in Sources */,
 				6FF773C9F66440150B1441D9 /* ChecklistModelsTests.swift in Sources */,
+				03CE0057DCAD09377A9813EE /* ZoneCheckTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
