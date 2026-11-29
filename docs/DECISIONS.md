@@ -59,3 +59,4 @@ One line per decision. HACKs with file.
 - 2026-11-29 eval: offline parser reads German negations (kein/nicht Denkmalschutz, Nein after the question) as No and never takes a question as Yes; fast eval 56% -> 61% (#90).
 - 2026-11-29 app: MISSING-PHOTO also fires for the HAK photo (pv_grid.service_connection_box_photo) although Reonic marks it optional, because grid registration needs it; fast flag recall 4/14 -> 6/14 (#91).
 - 2026-11-29 perf: adjudicator fires pass 1 and pass 2 decision calls concurrently (pass 2 questions come from records, not pass 1 answers); live A/B on demo-lindenweg 20.3 s -> 16.2 s adjudication per visit (#88).
+- 2026-11-29 eval: first live Gemini eval run: 82/85 fields, 12/14 flags, 3 false critical flags, 1 invented answer; thinking_level=low was worse (80/85, 3 invented), so GEMINI_THINKING_LEVEL stays unset (#92, #85).
