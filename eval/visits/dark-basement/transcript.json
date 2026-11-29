@@ -1,0 +1,105 @@
+{
+  "meetingName": "Beratung Birkenhang 3",
+  "segments": [
+    {
+      "timeSeconds": 3.0,
+      "speaker": "Speaker 1",
+      "text": "Guten Tag, ich bin vom Solarbetrieb. Birkenhang 3, richtig?"
+    },
+    {
+      "timeSeconds": 15.4,
+      "speaker": "Speaker 2",
+      "text": "Ja, kommen Sie rein. Das Haus ist von 1985."
+    },
+    {
+      "timeSeconds": 26.5,
+      "speaker": "Speaker 1",
+      "text": "Und Sie wohnen selbst hier, das Haus gehört Ihnen?"
+    },
+    {
+      "timeSeconds": 38.2,
+      "speaker": "Speaker 2",
+      "text": "Ja, das gehört uns, wir wohnen hier seit dreißig Jahren."
+    },
+    {
+      "timeSeconds": 50.3,
+      "speaker": "Speaker 1",
+      "text": "Steht das Haus unter Denkmalschutz?"
+    },
+    {
+      "timeSeconds": 60.8,
+      "speaker": "Speaker 2",
+      "text": "Nein, nein, das ist ein ganz normales Haus."
+    },
+    {
+      "timeSeconds": 71.8,
+      "speaker": "Speaker 1",
+      "text": "Was haben Sie sich vorgestellt?"
+    },
+    {
+      "timeSeconds": 81.9,
+      "speaker": "Speaker 2",
+      "text": "Photovoltaik aufs Dach und vielleicht später eine Wärmepumpe."
+    },
+    {
+      "timeSeconds": 94.5,
+      "speaker": "Speaker 1",
+      "text": "Gut. Ich mache erst mal ein Foto vom Dach von der Straße aus."
+    },
+    {
+      "timeSeconds": 107.1,
+      "speaker": "Speaker 1",
+      "text": "So, jetzt in den Keller zum Zählerschrank. Oh, hier ist es aber dunkel."
+    },
+    {
+      "timeSeconds": 120.5,
+      "speaker": "Speaker 2",
+      "text": "Ja, die Lampe im Keller ist seit Wochen kaputt, tut mir leid."
+    },
+    {
+      "timeSeconds": 133.1,
+      "speaker": "Speaker 1",
+      "text": "Ich versuche es mit dem Handy, aber man sieht kaum etwas."
+    },
+    {
+      "timeSeconds": 145.3,
+      "speaker": "Speaker 1",
+      "text": "Ich kann nicht erkennen, ob das Schraubsicherungen oder Automaten sind."
+    },
+    {
+      "timeSeconds": 158.8,
+      "speaker": "Speaker 2",
+      "text": "Das weiß ich auch nicht, da war ich nie dran."
+    },
+    {
+      "timeSeconds": 170.0,
+      "speaker": "Speaker 1",
+      "text": "Und die Heizung steht auch hier unten?"
+    },
+    {
+      "timeSeconds": 180.7,
+      "speaker": "Speaker 2",
+      "text": "Ja, da hinten in der Ecke. Wie alt die ist, weiß ich nicht genau."
+    },
+    {
+      "timeSeconds": 193.6,
+      "speaker": "Speaker 1",
+      "text": "Das Typenschild kann ich bei dem Licht nicht lesen, das Foto ist unscharf."
+    },
+    {
+      "timeSeconds": 207.2,
+      "speaker": "Speaker 1",
+      "text": "Ich komme lieber noch mal mit einer Lampe vorbei, damit wir das sauber haben."
+    },
+    {
+      "timeSeconds": 221.2,
+      "speaker": "Speaker 2",
+      "text": "Ja, gerne, rufen Sie einfach vorher an."
+    },
+    {
+      "timeSeconds": 231.9,
+      "speaker": "Speaker 1",
+      "text": "Mache ich. Vielen Dank und auf Wiedersehen."
+    }
+  ]
+}

@@ -942,13 +942,32 @@ async def get_eval_summary(
     pipeline: PipelineDep,
     suite_id: Annotated[str | None, Query(max_length=128)] = None,
 ) -> dict[str, Any]:
-    """Return live ClickHouse 10-bin ECE calibration, leaderboard, and cost-saved metrics."""
+    """Return ClickHouse calibration + leaderboard, plus the latest eval visits run.
+
+    ``latest_run_source`` says where ``latest_run`` came from: ``clickhouse`` or
+    ``fallback_json`` (ClickHouse unavailable or empty).
+    """
     async_getter = getattr(pipeline.ch_store, "get_eval_summary_async", None)
     if callable(async_getter):
-        return await async_getter(suite_id=suite_id)
-    return await anyio.to_thread.run_sync(
-        functools.partial(pipeline.ch_store.get_eval_summary, suite_id=suite_id)
-    )
+        summary = await async_getter(suite_id=suite_id)
+    else:
+        summary = await anyio.to_thread.run_sync(
+            functools.partial(pipeline.ch_store.get_eval_summary, suite_id=suite_id)
+        )
+    # local import keeps this handler's change self-contained (routes.py is edited in parallel)
+    from app.adapters.clickhouse_store import DEFAULT_EVAL_SUITE_ID
+
+    latest_getter = getattr(pipeline.ch_store, "latest_eval_run", None)
+    if callable(latest_getter):
+        latest = await anyio.to_thread.run_sync(
+            latest_getter, suite_id or DEFAULT_EVAL_SUITE_ID
+        )
+        summary = {
+            **summary,
+            "latest_run": latest.get("run"),
+            "latest_run_source": latest.get("source"),
+        }
+    return summary
 
 
 @router.post("/visits/{visit_id}/voice-note", dependencies=[Depends(require_api_token)])

@@ -1,0 +1,100 @@
+{
+  "meetingName": "Beratung Ahornstrasse 21",
+  "segments": [
+    {
+      "timeSeconds": 3.0,
+      "speaker": "Speaker 1",
+      "text": "Hallo, ich bin vom Solarbetrieb. Ahornstraße 21?"
+    },
+    {
+      "timeSeconds": 14.5,
+      "speaker": "Speaker 2",
+      "text": "Genau, schön dass Sie da sind."
+    },
+    {
+      "timeSeconds": 24.5,
+      "speaker": "Speaker 1",
+      "text": "Wann wurde das Haus gebaut?"
+    },
+    {
+      "timeSeconds": 34.2,
+      "speaker": "Speaker 2",
+      "text": "1996, wir haben es neu gebaut."
+    },
+    {
+      "timeSeconds": 44.2,
+      "speaker": "Speaker 1",
+      "text": "Und Sie wohnen selbst hier?"
+    },
+    {
+      "timeSeconds": 54.0,
+      "speaker": "Speaker 2",
+      "text": "Ja, das ist unser Haus, wir wohnen hier."
+    },
+    {
+      "timeSeconds": 64.8,
+      "speaker": "Speaker 1",
+      "text": "Denkmalschutz ist kein Thema, nehme ich an?"
+    },
+    {
+      "timeSeconds": 75.9,
+      "speaker": "Speaker 2",
+      "text": "Nein, kein Denkmalschutz."
+    },
+    {
+      "timeSeconds": 85.5,
+      "speaker": "Speaker 1",
+      "text": "Was wünschen Sie sich?"
+    },
+    {
+      "timeSeconds": 94.8,
+      "speaker": "Speaker 2",
+      "text": "Eine Photovoltaikanlage mit Speicher. Eine Wärmepumpe wollen wir auch."
+    },
+    {
+      "timeSeconds": 108.2,
+      "speaker": "Speaker 1",
+      "text": "Wie viel Strom verbrauchen Sie im Jahr?"
+    },
+    {
+      "timeSeconds": 118.9,
+      "speaker": "Speaker 2",
+      "text": "Ungefähr 4.200 Kilowattstunden."
+    },
+    {
+      "timeSeconds": 129.0,
+      "speaker": "Speaker 1",
+      "text": "Und bis wann soll das fertig sein?"
+    },
+    {
+      "timeSeconds": 139.3,
+      "speaker": "Speaker 2",
+      "text": "In zwei bis drei Monaten wäre schön."
+    },
+    {
+      "timeSeconds": 149.8,
+      "speaker": "Speaker 1",
+      "text": "Ich mache ein Foto vom Dach von hier unten."
+    },
+    {
+      "timeSeconds": 160.9,
+      "speaker": "Speaker 2",
+      "text": "Wollen Sie noch in den Keller zum Zählerschrank?"
+    },
+    {
+      "timeSeconds": 172.4,
+      "speaker": "Speaker 1",
+      "text": "Heute leider nicht, ich habe gleich den nächsten Termin. Das hole ich nach."
+    },
+    {
+      "timeSeconds": 186.2,
+      "speaker": "Speaker 2",
+      "text": "Kein Problem, die Heizung zeige ich Ihnen dann auch beim nächsten Mal."
+    },
+    {
+      "timeSeconds": 199.5,
+      "speaker": "Speaker 1",
+      "text": "Danke, dann bis bald."
+    }
+  ]
+}
