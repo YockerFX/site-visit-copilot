@@ -106,6 +106,17 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             as: SyncResponseDTO.self
         )
 
+        let fetchedFollowUps = try? await client.get(
+            APIEndpoints.followUps(baseURL: baseURL, visitId: visitId),
+            as: [FollowUpDTO].self
+        )
+        let effectiveFollowUps: [FollowUpDTO]
+        if let fetchedFollowUps, !fetchedFollowUps.isEmpty {
+            effectiveFollowUps = fetchedFollowUps
+        } else {
+            effectiveFollowUps = syncResponse.followups ?? []
+        }
+
         var flags: [FlagDTO] = []
         if let checklistY = try? await client.get(
             APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId),
@@ -116,7 +127,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
 
         return VerificationAdapter.mapVerificationResult(
             visitId: visitId,
-            followUps: syncResponse.followups ?? [],
+            followUps: effectiveFollowUps,
             flags: flags
         )
     }

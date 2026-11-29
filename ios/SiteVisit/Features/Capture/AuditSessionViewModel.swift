@@ -32,10 +32,27 @@ final class AuditSessionViewModel {
     private(set) var cameraAuthorizationDenied = false
     private(set) var activeErrorMessage: String?
 
+    var focusedSlotId: String?
+    private(set) var plannerRequests: [VerificationIssue] = []
+    private(set) var lastStepConfirmationMessage: String?
+    private(set) var postShotDecision: PostShotDecision?
+    private(set) var slotCaptureAttempts: [String: Int] = [:]
+    private(set) var lastTalkReadBack: String?
+    private(set) var liveTranscriptText: String?
+    private(set) var isSpeechMuted: Bool
+
     var activeSlotForCamera: ChecklistSlot?
     var pendingPreviewPhoto: PendingPhotoPreview?
     var inspectingPhoto: CapturedPhoto?
     var skipTargetSlot: ChecklistSlot?
+
+    var currentStepSlot: ChecklistSlot? {
+        GuidedStepPlanner.nextActionableSlot(in: checklist, preferredSlotId: focusedSlotId)
+    }
+
+    var stepProgress: (completed: Int, total: Int) {
+        GuidedStepPlanner.progress(for: checklist)
+    }
 
     var canSubmit: Bool {
         !capturedPhotos.isEmpty || !audioNotes.isEmpty || checklist.completedAnyCount > 0
@@ -51,6 +68,11 @@ final class AuditSessionViewModel {
     private let voiceTranscriptionServiceProvider: () -> VoiceTranscriptionService
     private let voiceLanguageProvider: () -> VoiceLanguage
     private let isOfflineProvider: () -> Bool
+    private let syncService: AuditSyncService?
+    private let speechSynthesizer: SpeechSynthesizing
+    private let setMutedHandler: (Bool) -> Void
+    private let hapticNotification: @MainActor (UINotificationFeedbackGenerator.FeedbackType) -> Void
+    private let hapticImpact: @MainActor (UIImpactFeedbackGenerator.FeedbackStyle) -> Void
 
     private var coachTickTask: Task<Void, Never>?
     private var audioPollingTask: Task<Void, Never>?
@@ -67,7 +89,13 @@ final class AuditSessionViewModel {
         voiceTranscriptionServiceProvider: @escaping () -> VoiceTranscriptionService = { MockVoiceTranscriptionService() },
         voiceLanguageProvider: @escaping () -> VoiceLanguage = { .de },
         isOfflineProvider: @escaping () -> Bool = { false },
-        seedFacts: [String: String] = [:]
+        seedFacts: [String: String] = [:],
+        syncService: AuditSyncService? = nil,
+        speechSynthesizer: SpeechSynthesizing? = nil,
+        isMutedProvider: () -> Bool = { false },
+        setMutedHandler: @escaping (Bool) -> Void = { _ in },
+        hapticNotification: (@MainActor (UINotificationFeedbackGenerator.FeedbackType) -> Void)? = nil,
+        hapticImpact: (@MainActor (UIImpactFeedbackGenerator.FeedbackStyle) -> Void)? = nil
     ) {
         self.visitId = visitId
         self.mode = initialMode
@@ -79,6 +107,16 @@ final class AuditSessionViewModel {
         self.voiceTranscriptionServiceProvider = voiceTranscriptionServiceProvider
         self.voiceLanguageProvider = voiceLanguageProvider
         self.isOfflineProvider = isOfflineProvider
+        self.syncService = syncService
+        self.speechSynthesizer = speechSynthesizer ?? AVSpeechSynthesizerAdapter()
+        self.isSpeechMuted = isMutedProvider()
+        self.setMutedHandler = setMutedHandler
+        self.hapticNotification = hapticNotification ?? { type in
+            UINotificationFeedbackGenerator().notificationOccurred(type)
+        }
+        self.hapticImpact = hapticImpact ?? { style in
+            UIImpactFeedbackGenerator(style: style).impactOccurred()
+        }
         self.coordinator = AutoCaptureCoordinator(
             checklist: checklist,
             visionService: visionService,
@@ -146,16 +184,96 @@ final class AuditSessionViewModel {
         }
     }
 
+    func toggleSpeechMute() {
+        isSpeechMuted.toggle()
+        setMutedHandler(isSpeechMuted)
+        if isSpeechMuted {
+            speechSynthesizer.stopSpeaking()
+        }
+    }
+
+    func stopSpeech() {
+        speechSynthesizer.stopSpeaking()
+    }
+
+    func speakTransition(_ text: String) {
+        guard !isSpeechMuted, !isRecordingAudio else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        speechSynthesizer.speak(trimmed, language: "en-US")
+    }
+
+    func loadPlannerRequests() async {
+        guard let syncService else { return }
+        guard let verification = try? await syncService.fetchVerification(visitId: visitId) else { return }
+        plannerRequests = LeaveSiteGateBuilder.orderedIssues(verification.issues).filter(\.isPlannerRequest)
+    }
+
+    func focusStep(slotId: String?) {
+        stopSpeech()
+        focusedSlotId = slotId
+        if let slot = currentStepSlot {
+            speakTransition("Next: \(slot.title)")
+        }
+    }
+
     func triggerManualShutter(slotId: String? = nil) async {
+        stopSpeech()
         do {
             let jpegData = try await _cameraService.captureStillPhoto()
             if let slotId {
-                pendingPreviewPhoto = PendingPhotoPreview(data: jpegData, slotId: slotId)
+                await evaluateAndStagePendingPhoto(jpegData: jpegData, for: slotId)
             } else {
                 await captureManualPhoto(jpegData: jpegData, for: nil)
             }
         } catch {
             activeErrorMessage = error.localizedDescription
+        }
+    }
+
+    func evaluateAndStagePendingPhoto(jpegData: Data, for slotId: String?) async {
+        let key = slotId ?? "_unassigned"
+        let attempt = (slotCaptureAttempts[key] ?? 0) + 1
+        slotCaptureAttempts[key] = attempt
+        let decision = PostShotQualityEvaluator.evaluate(jpegData: jpegData, attempt: attempt)
+        if decision.passed {
+            slotCaptureAttempts[key] = 0
+            postShotDecision = nil
+            pendingPreviewPhoto = nil
+            activeSlotForCamera = nil
+            await captureManualPhoto(jpegData: jpegData, for: slotId, sharpness: decision.sharpness)
+            completeStepFeedback(forSlotId: slotId)
+        } else {
+            pendingPreviewPhoto = PendingPhotoPreview(data: jpegData, slotId: slotId)
+            postShotDecision = decision
+            hapticNotification(.warning)
+            if let message = decision.message {
+                speakTransition(message)
+            }
+        }
+    }
+
+    func keepAnywayPendingPhoto() async {
+        guard let pending = pendingPreviewPhoto, postShotDecision?.canKeepAnyway == true else { return }
+        let key = pending.slotId ?? "_unassigned"
+        let sharpness = postShotDecision?.sharpness ?? 60.0
+        slotCaptureAttempts[key] = 0
+        postShotDecision = nil
+        pendingPreviewPhoto = nil
+        activeSlotForCamera = nil
+        await captureManualPhoto(jpegData: pending.data, for: pending.slotId, sharpness: sharpness)
+        completeStepFeedback(forSlotId: pending.slotId)
+    }
+
+    private func completeStepFeedback(forSlotId slotId: String?) {
+        hapticNotification(.success)
+        if let slotId, let slot = checklist.allSlots.first(where: { $0.id == slotId }) {
+            let phrase = GuidedStepPlanner.doneSpokenPhrase(for: slot)
+            lastStepConfirmationMessage = phrase
+            speakTransition(phrase)
+            if focusedSlotId == slotId {
+                focusedSlotId = nil
+            }
         }
     }
 
@@ -214,7 +332,7 @@ final class AuditSessionViewModel {
         }
     }
 
-    func captureManualPhoto(jpegData: Data, for slotId: String?) async {
+    func captureManualPhoto(jpegData: Data, for slotId: String?, sharpness: Double = 120.0) async {
         let slotCategory = slotId.flatMap { id in
             checklist.allSlots.first(where: { $0.id == id })?.targetCategory
         }
@@ -227,7 +345,7 @@ final class AuditSessionViewModel {
                 filename: "manual-\(UUID().uuidString).jpg",
                 category: slotCategory ?? .other,
                 source: .manualCamera,
-                sharpnessScore: 120.0
+                sharpnessScore: sharpness
             )
             capturedPhotos.append(photo)
 
@@ -245,17 +363,22 @@ final class AuditSessionViewModel {
 
     func setPendingPreview(jpegData: Data, for slotId: String?) {
         pendingPreviewPhoto = PendingPhotoPreview(data: jpegData, slotId: slotId)
+        postShotDecision = nil
     }
 
     func confirmPendingPhoto() async {
         guard let pending = pendingPreviewPhoto else { return }
+        let sharpness = postShotDecision?.sharpness ?? 120.0
+        postShotDecision = nil
         pendingPreviewPhoto = nil
         activeSlotForCamera = nil
-        await captureManualPhoto(jpegData: pending.data, for: pending.slotId)
+        await captureManualPhoto(jpegData: pending.data, for: pending.slotId, sharpness: sharpness)
+        completeStepFeedback(forSlotId: pending.slotId)
     }
 
     func discardPendingPhoto() {
         pendingPreviewPhoto = nil
+        postShotDecision = nil
     }
 
     func deletePhoto(photoId: String) async {
@@ -308,6 +431,8 @@ final class AuditSessionViewModel {
                 audioDurationSeconds = 0
                 audioMeterLevel = 0
                 activeRecordingZoneId = nil
+                liveTranscriptText = nil
+                hapticImpact(.light)
 
                 let queued = try await offlineQueue.enqueueAudio(
                     visitId: visitId,
@@ -328,11 +453,16 @@ final class AuditSessionViewModel {
             } catch {
                 isRecordingAudio = false
                 activeRecordingZoneId = nil
+                liveTranscriptText = nil
                 activeErrorMessage = error.localizedDescription
             }
         } else {
             do {
+                stopSpeech()
+                hapticImpact(.medium)
                 audioTranscriptionNotice = nil
+                lastTalkReadBack = nil
+                liveTranscriptText = "Listening..."
                 _ = try await audioRecorder.startRecording(visitId: visitId)
                 isRecordingAudio = true
                 activeRecordingZoneId = zoneId
@@ -355,12 +485,14 @@ final class AuditSessionViewModel {
     }
 
     func updateChoice(slotId: String, choice: String) async {
+        stopSpeech()
         updateSlot(id: slotId) { slot in
             slot.selectedChoice = choice
             slot.skipReason = nil
             slot.status = .captured
         }
         await persistAll()
+        completeStepFeedback(forSlotId: slotId)
     }
 
     func updateNumber(slotId: String, value: Double?) async {
@@ -383,9 +515,13 @@ final class AuditSessionViewModel {
     }
 
     func skipSlot(slotId: String, reason: String) async {
+        stopSpeech()
         updateSlot(id: slotId) { slot in
             slot.status = .skipped
             slot.skipReason = reason
+        }
+        if focusedSlotId == slotId {
+            focusedSlotId = nil
         }
         await persistAll()
     }
@@ -500,11 +636,21 @@ final class AuditSessionViewModel {
                 let trimmedText = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 audioNotes[index].transcriptPreview = trimmedText.isEmpty ? nil : trimmedText
                 audioNotes[index].transcriptSegments = result.segments
+                if let readBack = TalkFeedbackFormatter.readBackLine(for: trimmedText) {
+                    lastTalkReadBack = readBack
+                    speakTransition(readBack)
+                } else {
+                    lastTalkReadBack = nil
+                    audioTranscriptionNotice = TalkFeedbackFormatter.recoveryMessage
+                    speakTransition(TalkFeedbackFormatter.recoveryMessage)
+                }
                 await persistAll()
             }
         } catch {
-            // Local-first safety: keep the WAV recording saved offline and show a non-blocking notice.
-            audioTranscriptionNotice = "Saved locally; transcription skipped (\(error.localizedDescription))"
+            // Local-first safety: keep the WAV recording saved offline and show a non-blocking recovery prompt.
+            lastTalkReadBack = nil
+            audioTranscriptionNotice = TalkFeedbackFormatter.recoveryMessage
+            speakTransition(TalkFeedbackFormatter.recoveryMessage)
         }
     }
 

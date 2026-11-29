@@ -31,6 +31,18 @@ final class AuditReviewViewModel {
                 || !forcePassNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
+    var orderedIssues: [VerificationIssue] {
+        LeaveSiteGateBuilder.orderedIssues(result?.issues ?? [])
+    }
+
+    var plannerRequestIssues: [VerificationIssue] {
+        orderedIssues.filter { $0.isPlannerRequest }
+    }
+
+    var gateSummaryText: String {
+        LeaveSiteGateBuilder.gateSummaryText(from: result?.issues ?? [])
+    }
+
     private let syncService: AuditSyncService
     private let visitRepository: VisitRepository
     private let speechSynthesizer: SpeechSynthesizing
@@ -134,6 +146,18 @@ final class AuditReviewViewModel {
                 hapticHandler(.success)
             }
         }
+    }
+
+    func resolveConflictChoice(issueId: String, choice: String) {
+        speechSynthesizer.stopSpeaking()
+        resolveIssueLocally(issueId: issueId)
+        hapticHandler(.success)
+    }
+
+    func speakGateSummary() {
+        guard !isSpeechMuted, !isRecordingProvider(), let result else { return }
+        guard let summary = FollowUpSpeechSelector.gateSpokenSummary(for: result) else { return }
+        speechSynthesizer.speak(summary, language: "en-US")
     }
 
     func confirmStandardFinish() async -> Bool {

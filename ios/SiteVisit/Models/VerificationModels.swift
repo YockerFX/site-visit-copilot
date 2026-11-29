@@ -42,6 +42,63 @@ struct VerificationIssue: Identifiable, Hashable, Codable, Sendable {
     let photoId: String?
     let blocking: Bool
     var isResolved: Bool
+    let priority: Int
+    let choices: [String]
+    let isPlannerRequest: Bool
+
+    init(
+        id: String,
+        kind: VerificationIssueKind,
+        severity: FlagSeverity,
+        title: String,
+        instruction: String,
+        reasonDetail: String?,
+        slotId: String?,
+        zoneId: String?,
+        itemId: String?,
+        photoId: String?,
+        blocking: Bool,
+        isResolved: Bool,
+        priority: Int = 2,
+        choices: [String] = [],
+        isPlannerRequest: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.severity = severity
+        self.title = title
+        self.instruction = instruction
+        self.reasonDetail = reasonDetail
+        self.slotId = slotId
+        self.zoneId = zoneId
+        self.itemId = itemId
+        self.photoId = photoId
+        self.blocking = blocking
+        self.isResolved = isResolved
+        self.priority = priority
+        self.choices = choices
+        self.isPlannerRequest = isPlannerRequest || id.hasPrefix("request-") || id.hasPrefix("followup-request-")
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        kind = try container.decode(VerificationIssueKind.self, forKey: .kind)
+        severity = try container.decode(FlagSeverity.self, forKey: .severity)
+        title = try container.decode(String.self, forKey: .title)
+        instruction = try container.decode(String.self, forKey: .instruction)
+        reasonDetail = try container.decodeIfPresent(String.self, forKey: .reasonDetail)
+        slotId = try container.decodeIfPresent(String.self, forKey: .slotId)
+        zoneId = try container.decodeIfPresent(String.self, forKey: .zoneId)
+        itemId = try container.decodeIfPresent(String.self, forKey: .itemId)
+        photoId = try container.decodeIfPresent(String.self, forKey: .photoId)
+        blocking = try container.decode(Bool.self, forKey: .blocking)
+        isResolved = try container.decode(Bool.self, forKey: .isResolved)
+        priority = try container.decodeIfPresent(Int.self, forKey: .priority) ?? 2
+        choices = try container.decodeIfPresent([String].self, forKey: .choices) ?? []
+        let decodedFlag = try container.decodeIfPresent(Bool.self, forKey: .isPlannerRequest) ?? false
+        isPlannerRequest = decodedFlag || id.hasPrefix("request-") || id.hasPrefix("followup-request-")
+    }
 }
 
 enum VerificationOutcome: String, Codable, Hashable, Sendable {

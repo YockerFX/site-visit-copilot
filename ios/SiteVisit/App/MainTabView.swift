@@ -19,6 +19,13 @@ struct MainTabView: View {
                     }
                     .task {
                         await container.refreshSyncSnapshot()
+                        #if DEBUG
+                        if homePath.isEmpty,
+                           let preview = ProcessInfo.processInfo.environment["SITEVISIT_PREVIEW_SCREEN"] {
+                            await openDebugPreviewScreen(preview)
+                            return
+                        }
+                        #endif
                         if homePath.isEmpty, let activeId = container.config.activeVisitId {
                             homePath.append(.activeAudit(visitId: activeId, initialMode: .auto))
                         }
@@ -66,6 +73,7 @@ struct MainTabView: View {
             let session = container.auditSession(for: visitId, initialMode: initialMode)
             AuditCaptureContainerView(
                 viewModel: session,
+                syncSnapshot: container.syncSnapshot,
                 focusSlotId: focusSlotId,
                 onSaveAndExit: {
                     container.config.activeVisitId = nil
@@ -88,14 +96,15 @@ struct MainTabView: View {
                 container: container,
                 onBackToCapture: { focusSlot in
                     if let focusSlot {
-                        session.switchMode(to: .manual)
-                        if let slot = session.checklist.allSlots.first(where: { $0.id == focusSlot }),
-                           slot.kind == .photo {
-                            session.activeSlotForCamera = slot
-                        }
+                        session.focusStep(slotId: focusSlot)
                     }
                     if !path.wrappedValue.isEmpty {
                         path.wrappedValue.removeLast()
+                    }
+                },
+                onResolveConflictChoice: { slotId, choice in
+                    if let slotId {
+                        Task { await session.updateChoice(slotId: slotId, choice: choice) }
                     }
                 },
                 onCompleted: { wasForcePassed, reasonLabel, note in
@@ -124,13 +133,42 @@ struct MainTabView: View {
                 syncSnapshot: container.syncSnapshot,
                 wasForcePassed: wasForcePassed,
                 reasonLabel: reasonLabel,
-                note: note
+                note: note,
+                onRefreshSync: {
+                    await container.refreshSyncSnapshot()
+                },
+                onRetryUploads: {
+                    await container.retryFailedUploads()
+                }
             ) {
                 path.wrappedValue.removeAll()
                 Task { await container.visitListViewModel.refresh() }
             }
         }
     }
+
+    #if DEBUG
+    private func openDebugPreviewScreen(_ screen: String) async {
+        await container.visitListViewModel.loadVisits()
+        let visit = container.visitListViewModel.visits.first(where: { $0.id == "demo-lindenweg" })
+            ?? container.visitListViewModel.visits.first
+        guard let visit else { return }
+        container.rememberVisit(visit)
+        if let checklist = try? await container.checklistService.fetchAndLockChecklist(for: visit) {
+            container.rememberChecklist(checklist)
+        }
+        switch screen.lowercased() {
+        case "step":
+            homePath = [.activeAudit(visitId: visit.id, initialMode: .auto, focusSlotId: "meter_cabinet_open")]
+        case "gate":
+            homePath = [.auditReview(visitId: visit.id)]
+        case "safe_to_leave":
+            homePath = [.auditSubmitted(visitId: visit.id, wasForcePassed: false, reasonLabel: nil, note: nil)]
+        default:
+            break
+        }
+    }
+    #endif
 }
 
 private struct ObjectDetailDestination: View {
@@ -167,6 +205,7 @@ private struct AuditReviewDestination: View {
     let session: AuditSessionViewModel
     let container: AppContainer
     let onBackToCapture: (String?) -> Void
+    let onResolveConflictChoice: (String?, String) -> Void
     let onCompleted: (Bool, String?, String?) -> Void
 
     @State private var viewModel: AuditReviewViewModel?
@@ -181,6 +220,7 @@ private struct AuditReviewDestination: View {
                     audioNotes: session.audioNotes,
                     draftFacts: session.draftFacts,
                     onBackToCapture: onBackToCapture,
+                    onResolveConflictChoice: onResolveConflictChoice,
                     onCompleted: onCompleted
                 )
             } else {

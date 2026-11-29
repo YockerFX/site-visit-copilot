@@ -11,31 +11,40 @@ enum VerificationAdapter {
         var seenIds = Set<String>()
 
         for followUp in followUps {
-            let issueId = "followup-\(followUp.id)"
+            let isRequest = followUp.id.hasPrefix("request-")
+            let issueId = isRequest ? followUp.id : "followup-\(followUp.id)"
             guard seenIds.insert(issueId).inserted else { continue }
 
             let kind: VerificationIssueKind
             let severity: FlagSeverity
             let title: String
 
-            switch followUp.kind.lowercased() {
-            case "retake":
-                kind = .retakePhoto
-                severity = .warning
-                title = "Photo Retake Needed"
-            case "photo":
+            if isRequest {
                 kind = .missingItem
-                severity = .warning
-                title = "Missing Required Photo"
-            case "confirm":
-                kind = .conflict
-                severity = .warning
-                title = "Confirmation Needed"
-            default:
-                kind = .missingItem
-                severity = .info
-                title = "Missing Detail"
+                severity = .critical
+                title = "Planner Request"
+            } else {
+                switch followUp.kind.lowercased() {
+                case "retake":
+                    kind = .retakePhoto
+                    severity = .warning
+                    title = "Photo Retake Needed"
+                case "photo":
+                    kind = .missingItem
+                    severity = .warning
+                    title = "Missing Required Photo"
+                case "confirm":
+                    kind = .conflict
+                    severity = .warning
+                    title = "Confirmation Needed"
+                default:
+                    kind = .missingItem
+                    severity = .info
+                    title = "Missing Detail"
+                }
             }
+
+            let priority = followUp.priority ?? (isRequest ? 1 : (kind == .conflict ? 3 : 2))
 
             issues.append(
                 VerificationIssue(
@@ -49,8 +58,11 @@ enum VerificationAdapter {
                     zoneId: followUp.zone_id,
                     itemId: followUp.item_id,
                     photoId: nil,
-                    blocking: (followUp.priority ?? 2) <= 2,
-                    isResolved: false
+                    blocking: priority <= 2,
+                    isResolved: false,
+                    priority: priority,
+                    choices: followUp.choices ?? [],
+                    isPlannerRequest: isRequest
                 )
             )
         }

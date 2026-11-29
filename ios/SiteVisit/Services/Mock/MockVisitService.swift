@@ -159,14 +159,16 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                     kind: .conflict,
                     severity: .warning,
                     title: "Hot water tank conflict",
-                    instruction: "Confirm whether the 150 L tank or an instantaneous heater supplies hot water.",
-                    reasonDetail: "Prior intake note mentions instantaneous heater, but boiler room photo shows tank.",
+                    instruction: "The photo and your note disagree about hot water.",
+                    reasonDetail: "Prior intake note mentions instantaneous heater, but boiler room photo shows 150 L tank.",
                     slotId: "heating_notes",
                     zoneId: "zone_heating",
                     itemId: nil,
                     photoId: nil,
                     blocking: false,
-                    isResolved: false
+                    isResolved: false,
+                    priority: 3,
+                    choices: ["150 L hot-water tank", "Instantaneous heater"]
                 )
             )
         } else if visitId == "demo-sonnenallee" {

@@ -4,6 +4,7 @@ import UIKit
 
 struct AuditCaptureContainerView: View {
     @Bindable var viewModel: AuditSessionViewModel
+    var syncSnapshot: SyncQueueSnapshot = .idle
     let focusSlotId: String?
     let onSaveAndExit: () -> Void
     let onSubmitAudit: () -> Void
@@ -14,39 +15,28 @@ struct AuditCaptureContainerView: View {
     @State private var quickNoteText = ""
 
     var body: some View {
-        VStack(spacing: 0) {
-            persistentTopBar
-
-            Group {
-                switch viewModel.mode {
-                case .auto:
-                    AutoCaptureView(
-                        viewModel: viewModel,
-                        onOpenQuickNote: { isShowingQuickNote = true },
-                        onSubmitAudit: onSubmitAudit
-                    )
-                case .manual:
-                    ManualChecklistView(
-                        viewModel: viewModel,
-                        focusSlotId: focusSlotId,
-                        onSubmitAudit: onSubmitAudit
-                    )
-                }
-            }
-        }
+        GuidedStepView(
+            viewModel: viewModel,
+            syncSnapshot: syncSnapshot,
+            onSaveAndExit: onSaveAndExit,
+            onFinishVisit: onSubmitAudit,
+            onShowChecklist: { isShowingChecklistOverview = true }
+        )
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task {
             await viewModel.loadPersistedSession()
+            await viewModel.loadPlannerRequests()
             await viewModel.startCameraPipeline()
-            if let focusSlotId,
-               let slot = viewModel.checklist.allSlots.first(where: { $0.id == focusSlotId }),
-               slot.kind == .photo {
-                viewModel.activeSlotForCamera = slot
+            if let focusSlotId {
+                viewModel.focusStep(slotId: focusSlotId)
+            } else if let firstSlot = viewModel.currentStepSlot {
+                viewModel.speakTransition("Next: \(firstSlot.title)")
             }
         }
         .onDisappear {
+            viewModel.stopSpeech()
             viewModel.stopCameraPipeline()
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -67,7 +57,9 @@ struct AuditCaptureContainerView: View {
             Task { await viewModel.handleAudioSessionInterruption(type: type) }
         }
         .sheet(isPresented: $isShowingChecklistOverview) {
-            ChecklistOverviewSheet(checklist: viewModel.checklist)
+            ChecklistOverviewSheet(checklist: viewModel.checklist) { selectedSlotId in
+                viewModel.focusStep(slotId: selectedSlotId)
+            }
         }
         .sheet(item: $viewModel.activeSlotForCamera) { slot in
             SlotCameraSheet(
@@ -88,7 +80,10 @@ struct AuditCaptureContainerView: View {
             )
         }
         .sheet(item: $viewModel.skipTargetSlot) { slot in
-            SkipSlotReasonSheet(slot: slot) { reason in
+            SkipSlotReasonSheet(
+                slot: slot,
+                viewModel: viewModel
+            ) { reason in
                 Task { await viewModel.skipSlot(slotId: slot.id, reason: reason) }
             }
         }
@@ -189,6 +184,7 @@ struct AuditCaptureContainerView: View {
 
 private struct ChecklistOverviewSheet: View {
     let checklist: AuditChecklist
+    let onSelectSlot: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -197,19 +193,27 @@ private struct ChecklistOverviewSheet: View {
                 ForEach(checklist.zones) { zone in
                     Section("\(zone.title) (\(zone.completedCount)/\(zone.slots.count))") {
                         ForEach(zone.slots) { slot in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(slot.title)
-                                        .font(.subheadline.weight(.semibold))
-                                    if slot.required {
-                                        Text("Required")
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                            Button {
+                                onSelectSlot(slot.id)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(slot.title)
+                                            .font(.system(size: 18, weight: .bold))
+                                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                        if slot.required {
+                                            Text("Required")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                                        }
                                     }
+                                    Spacer()
+                                    StatusBadge.forSlotStatus(slot.status)
                                 }
-                                Spacer()
-                                StatusBadge.forSlotStatus(slot.status)
+                                .padding(.vertical, 4)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -253,20 +257,25 @@ private struct SlotCameraSheet: View {
     }
 
     private var liveSlotCameraContent: some View {
-        VStack(spacing: 0) {
+        let coaching = GuidedStepPlanner.referenceIllustration(for: slot).coachingHint
+
+        return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(slot.prompt)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                if let hint = slot.hint {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                HStack(spacing: 8) {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(ReonicTheme.Colors.primaryBlue)
+                    Text(coaching.phrase)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ReonicTheme.Colors.card)
+            .background(Color.white)
 
             ZStack {
                 if let session = viewModel.cameraService.previewSession {
@@ -276,9 +285,9 @@ private struct SlotCameraSheet: View {
                     VStack(spacing: 12) {
                         Image(systemName: "camera.viewfinder")
                             .font(.system(size: 48))
-                            .foregroundStyle(.white.opacity(0.75))
-                        Text("Simulator Camera Stub")
-                            .font(.headline)
+                            .foregroundStyle(.white.opacity(0.85))
+                        Text(coaching.phrase)
+                            .font(.system(size: 20, weight: .bold))
                             .foregroundStyle(.white)
                     }
                 }
@@ -287,19 +296,59 @@ private struct SlotCameraSheet: View {
 
             VStack(spacing: 10) {
                 ReonicPrimaryButton(
-                    title: "Capture Photo",
-                    systemImage: "camera.fill"
+                    title: "Take photo",
+                    systemImage: "camera.fill",
+                    minHeight: ReonicTheme.Metrics.fieldButtonHeight
                 ) {
                     Task { await viewModel.triggerManualShutter(slotId: slot.id) }
                 }
+                ReonicSecondaryButton(
+                    title: viewModel.isTorchEnabled ? "Torch: On" : "Torch: Off",
+                    systemImage: viewModel.isTorchEnabled ? "flashlight.on.fill" : "flashlight.off.fill",
+                    minHeight: 56
+                ) {
+                    viewModel.toggleTorch()
+                }
             }
             .padding(16)
-            .background(ReonicTheme.Colors.card)
+            .background(Color.white)
         }
     }
 
     private func photoPreviewContent(pending: PendingPhotoPreview) -> some View {
-        VStack(spacing: 16) {
+        let decision = viewModel.postShotDecision
+
+        return VStack(spacing: 16) {
+            if let decision, !decision.passed {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(ReonicTheme.Colors.warning)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(decision.message ?? "Photo is not clear enough. Try once more.")
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let hint = decision.coachingHint {
+                            Text(hint.phrase)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(ReonicTheme.Colors.textPrimary.opacity(0.8))
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ReonicTheme.Colors.warningTint)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(ReonicTheme.Colors.warning, lineWidth: 2)
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            }
+
             if let image = UIImage(data: pending.data) {
                 Image(uiImage: image)
                     .resizable()
@@ -307,25 +356,56 @@ private struct SlotCameraSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .padding(.horizontal, 16)
             }
+
             Spacer()
+
             VStack(spacing: 12) {
-                ReonicPrimaryButton(
-                    title: "Use Photo",
-                    systemImage: "checkmark.circle.fill",
-                    fillColor: ReonicTheme.Colors.success
-                ) {
-                    Task {
-                        await viewModel.confirmPendingPhoto()
-                        dismiss()
+                if let decision, !decision.passed {
+                    // Onfido pattern: Retake is the big primary button; Keep anyway only after 2nd attempt.
+                    ReonicPrimaryButton(
+                        title: "Retake",
+                        systemImage: "arrow.clockwise",
+                        fillColor: ReonicTheme.Colors.primaryBlue,
+                        minHeight: ReonicTheme.Metrics.fieldButtonHeight
+                    ) {
+                        viewModel.discardPendingPhoto()
                     }
-                }
-                ReonicSecondaryButton(title: "Retake", systemImage: "arrow.clockwise") {
-                    viewModel.discardPendingPhoto()
+
+                    if decision.canKeepAnyway {
+                        Button {
+                            Task {
+                                await viewModel.keepAnywayPendingPhoto()
+                                dismiss()
+                            }
+                        } label: {
+                            Text("Keep anyway")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                .underline()
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    ReonicPrimaryButton(
+                        title: "Use photo",
+                        systemImage: "checkmark.circle.fill",
+                        fillColor: ReonicTheme.Colors.success,
+                        minHeight: ReonicTheme.Metrics.fieldButtonHeight
+                    ) {
+                        Task {
+                            await viewModel.confirmPendingPhoto()
+                            dismiss()
+                        }
+                    }
+                    ReonicSecondaryButton(title: "Retake", systemImage: "arrow.clockwise") {
+                        viewModel.discardPendingPhoto()
+                    }
                 }
             }
             .padding(16)
         }
-        .background(ReonicTheme.Colors.canvas)
+        .background(Color.white)
     }
 }
 
@@ -407,6 +487,7 @@ private struct CapturedPhotoInspectorSheet: View {
 
 private struct SkipSlotReasonSheet: View {
     let slot: ChecklistSlot
+    @Bindable var viewModel: AuditSessionViewModel
     let onConfirmSkip: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -420,23 +501,46 @@ private struct SkipSlotReasonSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                Text("Why cannot \"\(slot.title)\" be captured?")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                VStack(spacing: 12) {
+                    Text("Why can't you do \"\(slot.title)\" now?")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                ForEach(reasons, id: \.self) { reason in
-                    ReonicSecondaryButton(title: reason) {
-                        onConfirmSkip(reason)
-                        dismiss()
+                    ReonicPrimaryButton(
+                        title: viewModel.isRecordingAudio ? "Stop & use spoken reason" : "Speak reason",
+                        systemImage: viewModel.isRecordingAudio ? "stop.circle.fill" : "mic.fill",
+                        fillColor: viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textPrimary,
+                        minHeight: ReonicTheme.Metrics.fieldButtonHeight
+                    ) {
+                        Task {
+                            let wasRecording = viewModel.isRecordingAudio
+                            await viewModel.toggleAudioRecording(zoneId: slot.zoneId, slotId: slot.id)
+                            if wasRecording {
+                                let spoken = viewModel.audioNotes.last?.transcriptPreview?.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let reason = (spoken?.isEmpty == false) ? spoken! : "Spoken reason recorded"
+                                onConfirmSkip(reason)
+                                dismiss()
+                            }
+                        }
+                    }
+
+                    ForEach(reasons, id: \.self) { reason in
+                        ReonicSecondaryButton(
+                            title: reason,
+                            minHeight: 64
+                        ) {
+                            onConfirmSkip(reason)
+                            dismiss()
+                        }
                     }
                 }
-                Spacer()
+                .padding(16)
             }
-            .padding(16)
-            .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Cannot Capture")
+            .background(Color.white)
+            .navigationTitle("Can't Do This Now")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

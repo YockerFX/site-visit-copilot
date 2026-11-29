@@ -52,6 +52,7 @@ enum ReonicTheme {
     enum Metrics {
         static let minButtonHeight: CGFloat = 60
         static let primaryCTAHeight: CGFloat = 64
+        static let fieldButtonHeight: CGFloat = 76
         static let cardCornerRadius: CGFloat = 14
         static let cardPadding: CGFloat = 16
         static let accentStripeWidth: CGFloat = 4

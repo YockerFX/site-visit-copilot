@@ -52,4 +52,10 @@ enum FollowUpSpeechSelector {
         let title = top.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? nil : title
     }
+
+    static func gateSpokenSummary(for result: VerificationResult) -> String? {
+        guard result.outcome != .backendUnavailable else { return nil }
+        guard !result.unresolvedIssues.isEmpty else { return nil }
+        return LeaveSiteGateBuilder.gateSummaryText(from: result.unresolvedIssues)
+    }
 }

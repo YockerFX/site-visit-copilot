@@ -173,6 +173,13 @@ final class AppContainer {
             },
             isOfflineProvider: { [weak self] in
                 self?.config.simulateOffline ?? false
+            },
+            syncService: auditSyncService,
+            isMutedProvider: { [weak self] in
+                self?.config.isFollowUpSpeechMuted ?? false
+            },
+            setMutedHandler: { [weak self] muted in
+                self?.config.isFollowUpSpeechMuted = muted
             }
         )
         activeSessions[visitId] = session
