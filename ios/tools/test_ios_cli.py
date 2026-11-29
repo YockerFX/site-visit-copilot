@@ -18,6 +18,7 @@ from tools.ios_cli import (
     resolve_app_bundle_id,
     resolve_app_display_name,
     resolve_engine_mode,
+    ui_test_filter,
 )
 from tools.pbxproj_sync import (
     load_config,
@@ -101,6 +102,48 @@ class PbxprojSyncTests(unittest.TestCase):
         self.assertIn('SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG DEV_BUILD $(inherited)";', pbx)
 
 
+    def test_ui_test_target_renders_target_and_own_scheme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_ios = Path(tmp) / "ios"
+            shutil.copytree(IOS_DIR / "SiteVisit", tmp_ios / "SiteVisit")
+            shutil.copytree(IOS_DIR / "SiteVisitTests", tmp_ios / "SiteVisitTests")
+            config = load_config(IOS_DIR)
+            config["ui_test_target"] = "SiteVisitUITests"
+            config["ui_test_bundle_id"] = "com.reonic.sitevisit.uitests"
+            (tmp_ios / "project.config.json").write_text(json.dumps(config), encoding="utf-8")
+            ui_dir = tmp_ios / "SiteVisitUITests"
+            ui_dir.mkdir()
+            (ui_dir / "SmokeUITests.swift").write_text(
+                "import XCTest\nfinal class SmokeUITests: XCTestCase {}\n", encoding="utf-8"
+            )
+
+            ok, _ = sync_project(tmp_ios, check_only=False)
+            self.assertTrue(ok)
+            pbx = (tmp_ios / "SiteVisit.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+            self.assertIn('productType = "com.apple.product-type.bundle.ui-testing";', pbx)
+            self.assertIn('productType = "com.apple.product-type.bundle.unit-test";', pbx)
+            self.assertIn("TEST_TARGET_NAME = SiteVisit;", pbx)
+            self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = com.reonic.sitevisit.uitests;", pbx)
+            # Only the unit bundle is hosted inside the app.
+            self.assertEqual(pbx.count("TEST_HOST = "), 2)
+
+            schemes = tmp_ios / "SiteVisit.xcodeproj/xcshareddata/xcschemes"
+            ui_scheme = (schemes / "SiteVisitUITests.xcscheme").read_text(encoding="utf-8")
+            self.assertIn('BuildableName = "SiteVisitUITests.xctest"', ui_scheme)
+            self.assertIn('parallelizable = "NO"', ui_scheme)
+            main_scheme = (schemes / "SiteVisit.xcscheme").read_text(encoding="utf-8")
+            self.assertNotIn("SiteVisitUITests", main_scheme)
+
+            self.assertTrue(sync_project(tmp_ios, check_only=True)[0])
+            self.assertEqual(verify_project(tmp_ios), [])
+
+    def test_config_without_ui_target_renders_no_ui_bundle(self) -> None:
+        config = load_config(IOS_DIR)
+        config.pop("ui_test_target", None)
+        pbx, ids = render_pbxproj(IOS_DIR, config)
+        self.assertNotIn("bundle.ui-testing", pbx)
+        self.assertNotIn("uitest_target", ids)
+
 class SimulatorSelectionTests(unittest.TestCase):
     SAMPLE_PAYLOAD: ClassVar[dict[str, Any]] = {
         "devices": {
@@ -169,6 +212,14 @@ class SimulatorSelectionTests(unittest.TestCase):
         self.assertEqual(
             format_direct_xctest_filter("SiteVisitTests", "SiteVisitTests/AppTabTests/testTabTitles"),
             "SiteVisitTests.AppTabTests/testTabTitles",
+        )
+
+    def test_ui_test_filter_prefixes_target(self) -> None:
+        self.assertEqual(ui_test_filter("SiteVisitUITests", None), "SiteVisitUITests")
+        self.assertEqual(ui_test_filter("SiteVisitUITests", "HomeUITests"), "SiteVisitUITests/HomeUITests")
+        self.assertEqual(
+            ui_test_filter("SiteVisitUITests", "SiteVisitUITests/HomeUITests/testA"),
+            "SiteVisitUITests/HomeUITests/testA",
         )
 
     def test_build_app_info_plist_merges_custom_keys(self) -> None:

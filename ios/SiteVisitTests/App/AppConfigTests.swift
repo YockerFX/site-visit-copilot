@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import SiteVisit
 
@@ -23,6 +24,25 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(config2.resolvedBaseURL.absoluteString, "http://192.168.1.42:8000")
         XCTAssertEqual(config2.aiEnginePreference, .gemmaLiteRT)
         XCTAssertTrue(config2.simulateOffline)
+    }
+
+    func testHasTokenNotifiesObserversOnSaveAndClear() throws {
+        let suiteName = "com.reonic.sitevisit.tests.token.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let config = AppConfig(userDefaults: defaults, tokenStore: InMemoryTokenStore(), environment: [:])
+
+        var changed = false
+        withObservationTracking { _ = config.hasToken } onChange: { changed = true }
+        try config.saveAPIToken("abc")
+        XCTAssertTrue(changed, "Saving a token must invalidate views that read hasToken")
+        XCTAssertTrue(config.hasToken)
+
+        changed = false
+        withObservationTracking { _ = config.hasToken } onChange: { changed = true }
+        try config.clearAPIToken()
+        XCTAssertTrue(changed, "Clearing a token must invalidate views that read hasToken")
+        XCTAssertFalse(config.hasToken)
     }
 
     func testVoiceSettingsAndTokenStorePersistence() throws {

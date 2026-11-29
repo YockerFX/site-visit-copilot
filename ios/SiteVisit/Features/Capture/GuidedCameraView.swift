@@ -310,6 +310,7 @@ struct GuidedCameraView: View {
         .buttonStyle(ReonicTactileButtonStyle())
         .accessibilityLabel("Take photo")
         .accessibilityHint("Takes a photo now")
+        .accessibilityIdentifier("camera.shutter")
     }
 
     private var torchButton: some View {

@@ -105,6 +105,7 @@ struct AuditReviewView: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text(summaryTitle(result.outcome))
+                                .accessibilityIdentifier("review.outcome")
                                 .font(.headline)
                                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
 
@@ -119,6 +120,7 @@ struct AuditReviewView: View {
                 if let errorMessage = viewModel.errorMessage {
                     Section {
                         Text(errorMessage)
+                            .accessibilityIdentifier("review.error")
                             .font(.footnote)
                             .foregroundStyle(ReonicTheme.Colors.warning)
                     }
@@ -188,6 +190,7 @@ struct AuditReviewView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .tint(ReonicTheme.Colors.primaryBlue)
+                    .accessibilityIdentifier("review.issue.\(issue.id).action")
                 }
 
                 Button("Confirm on Site") {
@@ -196,6 +199,7 @@ struct AuditReviewView: View {
                 .font(.footnote.weight(.medium))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .accessibilityIdentifier("review.issue.\(issue.id).resolve")
             }
         }
         .padding(.vertical, 4)
@@ -214,6 +218,7 @@ struct AuditReviewView: View {
                         if ok { onCompleted(false, nil, nil) }
                     }
                 }
+                .accessibilityIdentifier("review.submit")
             } else if viewModel.phase == .backendUnavailable {
                 ReonicPrimaryButton(title: "Retry Verification", systemImage: "arrow.clockwise") {
                     Task {
@@ -225,16 +230,20 @@ struct AuditReviewView: View {
                         )
                     }
                 }
+                .accessibilityIdentifier("review.retry")
                 ReonicSecondaryButton(title: "Submit with Field Exception", systemImage: "checkmark.shield") {
                     viewModel.isShowingForcePassSheet = true
                 }
+                .accessibilityIdentifier("review.finishAnyway")
             } else {
                 ReonicPrimaryButton(title: "Back to Checklist & Camera", systemImage: "camera.fill") {
                     onBackToCapture(viewModel.result?.unresolvedIssues.first?.slotId)
                 }
+                .accessibilityIdentifier("review.backToCapture")
                 Button("Submit with Field Exception...") {
                     viewModel.isShowingForcePassSheet = true
                 }
+                .accessibilityIdentifier("review.finishAnyway")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(ReonicTheme.Colors.textSecondary)
                 .padding(.vertical, 6)

@@ -80,6 +80,7 @@ struct MainTabView: View {
                 container: container,
                 onStartAudit: { checklist, mode, focusSlotId in
                     container.rememberChecklist(checklist)
+                    container.requestCaptureMode(mode, for: visit.id)
                     path.wrappedValue.append(
                         .activeAudit(visitId: visit.id, initialMode: mode, focusSlotId: focusSlotId)
                     )

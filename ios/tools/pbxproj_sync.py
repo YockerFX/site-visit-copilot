@@ -199,7 +199,6 @@ def _format_build_settings(settings: dict[str, Any], indent: str = "\t\t\t\t") -
 def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str, str]]:
     project_name = config["project_name"]
     app_target = config["app_target"]
-    test_target = config["test_target"]
     deployment_target = config["deployment_target"]
     swift_version = config["swift_version"]
     marketing_version = config["marketing_version"]
@@ -213,16 +212,31 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
     app_resources: list[FileEntry] = []
     app_group = _scan_directory(ios_dir, app_dir, app_target, app_sources, app_resources)
 
-    test_dir = ios_dir / test_target
-    test_sources: list[FileEntry] = []
-    test_resources: list[FileEntry] = []
-    test_group: GroupNode | None = None
-    if test_dir.is_dir():
-        scanned_tests = _scan_directory(ios_dir, test_dir, test_target, test_sources, test_resources)
-        if test_sources:
-            test_group = scanned_tests
-
-    has_tests = test_group is not None
+    # Each test bundle (unit, optional UI) is one spec; its key prefixes the stable ids.
+    test_specs: list[dict[str, Any]] = []
+    for key, name_key, kind in (("test", "test_target", "unit"), ("uitest", "ui_test_target", "ui")):
+        tname = config.get(name_key)
+        if not tname:
+            continue
+        tdir = ios_dir / tname
+        if not tdir.is_dir():
+            continue
+        t_sources: list[FileEntry] = []
+        t_resources: list[FileEntry] = []
+        scanned = _scan_directory(ios_dir, tdir, tname, t_sources, t_resources)
+        if t_sources:
+            test_specs.append(
+                {
+                    "key": key,
+                    "name": tname,
+                    "kind": kind,
+                    "sources": t_sources,
+                    "resources": t_resources,
+                    "group": scanned,
+                }
+            )
+    test_sources: list[FileEntry] = [f for spec in test_specs for f in spec["sources"]]
+    test_resources: list[FileEntry] = [f for spec in test_specs for f in spec["resources"]]
 
     # Stable IDs for core project graph objects
     ids = {
@@ -241,27 +255,29 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
         "app_debug": stable_uuid(f"config:target:Debug:{app_target}"),
         "app_release": stable_uuid(f"config:target:Release:{app_target}"),
     }
-    if has_tests:
+    for spec in test_specs:
+        k = spec["key"]
+        tn = spec["name"]
         ids.update(
             {
-                "test_product": stable_uuid(f"product:{test_target}.xctest"),
-                "test_target": stable_uuid(f"target:{test_target}"),
-                "test_sources_phase": stable_uuid(f"phase:sources:{test_target}"),
-                "test_frameworks_phase": stable_uuid(f"phase:frameworks:{test_target}"),
-                "test_resources_phase": stable_uuid(f"phase:resources:{test_target}"),
-                "test_config_list": stable_uuid(f"configlist:target:{test_target}"),
-                "test_debug": stable_uuid(f"config:target:Debug:{test_target}"),
-                "test_release": stable_uuid(f"config:target:Release:{test_target}"),
-                "test_proxy": stable_uuid(f"proxy:{test_target}:{app_target}"),
-                "test_dependency": stable_uuid(f"dep:{test_target}:{app_target}"),
+                f"{k}_product": stable_uuid(f"product:{tn}.xctest"),
+                f"{k}_target": stable_uuid(f"target:{tn}"),
+                f"{k}_sources_phase": stable_uuid(f"phase:sources:{tn}"),
+                f"{k}_frameworks_phase": stable_uuid(f"phase:frameworks:{tn}"),
+                f"{k}_resources_phase": stable_uuid(f"phase:resources:{tn}"),
+                f"{k}_config_list": stable_uuid(f"configlist:target:{tn}"),
+                f"{k}_debug": stable_uuid(f"config:target:Debug:{tn}"),
+                f"{k}_release": stable_uuid(f"config:target:Release:{tn}"),
+                f"{k}_proxy": stable_uuid(f"proxy:{tn}:{app_target}"),
+                f"{k}_dependency": stable_uuid(f"dep:{tn}:{app_target}"),
             }
         )
 
     all_groups: list[GroupNode] = []
     all_files: list[FileEntry] = []
     _collect_groups_and_files(app_group, all_groups, all_files)
-    if test_group is not None:
-        _collect_groups_and_files(test_group, all_groups, all_files)
+    for spec in test_specs:
+        _collect_groups_and_files(spec["group"], all_groups, all_files)
 
     # Guard against any accidental UUID collision
     seen_uuids: set[str] = set()
@@ -349,9 +365,10 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
     file_ref_lines = [
         f"\t\t{ids['app_product']} /* {app_target}.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = {pbx_quote(app_target + '.app')}; sourceTree = BUILT_PRODUCTS_DIR; }};"
     ]
-    if has_tests:
+    for spec in test_specs:
+        k, tn = spec["key"], spec["name"]
         file_ref_lines.append(
-            f"\t\t{ids['test_product']} /* {test_target}.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = {pbx_quote(test_target + '.xctest')}; sourceTree = BUILT_PRODUCTS_DIR; }};"
+            f"\t\t{ids[k + '_product']} /* {tn}.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = {pbx_quote(tn + '.xctest')}; sourceTree = BUILT_PRODUCTS_DIR; }};"
         )
     for f in sorted(all_files, key=lambda x: x.rel_path):
         file_ref_lines.append(
@@ -360,13 +377,13 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
 
     # Group section
     main_children = [f"\t\t\t\t{app_group.uuid} /* {app_group.name} */,"]
-    if test_group is not None:
-        main_children.append(f"\t\t\t\t{test_group.uuid} /* {test_group.name} */,")
+    for spec in test_specs:
+        main_children.append(f"\t\t\t\t{spec['group'].uuid} /* {spec['group'].name} */,")
     main_children.append(f"\t\t\t\t{ids['products_group']} /* Products */,")
 
     products_children = [f"\t\t\t\t{ids['app_product']} /* {app_target}.app */,"]
-    if has_tests:
-        products_children.append(f"\t\t\t\t{ids['test_product']} /* {test_target}.xctest */,")
+    for spec in test_specs:
+        products_children.append(f"\t\t\t\t{ids[spec['key'] + '_product']} /* {spec['name']}.xctest */,")
 
     group_blocks = [
         "\n".join(
@@ -555,6 +572,21 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
         "TEST_HOST": f"$(BUILT_PRODUCTS_DIR)/{app_target}.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/{app_target}",
     }
 
+    ui_test_target_settings: dict[str, Any] = {
+        k: v for k, v in test_target_settings.items() if k not in ("BUNDLE_LOADER", "TEST_HOST")
+    }
+    ui_test_target_settings["PRODUCT_BUNDLE_IDENTIFIER"] = config.get(
+        "ui_test_bundle_id", f"{config['bundle_id']}.uitests"
+    )
+    ui_test_target_settings["TEST_TARGET_NAME"] = app_target
+    for spec in test_specs:
+        if spec["kind"] == "ui":
+            spec["settings"] = ui_test_target_settings
+            spec["product_type"] = "com.apple.product-type.bundle.ui-testing"
+        else:
+            spec["settings"] = test_target_settings
+            spec["product_type"] = "com.apple.product-type.bundle.unit-test"
+
     sections: list[str] = []
 
     sections.append(
@@ -567,18 +599,25 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
         )
     )
 
-    if has_tests:
-        sections.append(
-            "\n".join(
+    if test_specs:
+        proxy_lines: list[str] = []
+        for spec in test_specs:
+            proxy_lines.extend(
                 [
-                    "/* Begin PBXContainerItemProxy section */",
-                    f"\t\t{ids['test_proxy']} /* PBXContainerItemProxy */ = {{",
+                    f"\t\t{ids[spec['key'] + '_proxy']} /* PBXContainerItemProxy */ = {{",
                     "\t\t\tisa = PBXContainerItemProxy;",
                     f"\t\t\tcontainerPortal = {ids['project']} /* Project object */;",
                     "\t\t\tproxyType = 1;",
                     f"\t\t\tremoteGlobalIDString = {ids['app_target']};",
                     f"\t\t\tremoteInfo = {pbx_quote(app_target)};",
                     "\t\t};",
+                ]
+            )
+        sections.append(
+            "\n".join(
+                [
+                    "/* Begin PBXContainerItemProxy section */",
+                    *proxy_lines,
                     "/* End PBXContainerItemProxy section */",
                 ]
             )
@@ -608,11 +647,11 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
             ]
         )
     ]
-    if has_tests:
+    for spec in test_specs:
         frameworks_blocks.append(
             "\n".join(
                 [
-                    f"\t\t{ids['test_frameworks_phase']} /* Frameworks */ = {{",
+                    f"\t\t{ids[spec['key'] + '_frameworks_phase']} /* Frameworks */ = {{",
                     "\t\t\tisa = PBXFrameworksBuildPhase;",
                     "\t\t\tbuildActionMask = 2147483647;",
                     "\t\t\tfiles = (",
@@ -675,27 +714,28 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
             ]
         )
     ]
-    if has_tests:
+    for spec in test_specs:
+        k, test_target = spec["key"], spec["name"]
         native_targets.append(
             "\n".join(
                 [
-                    f"\t\t{ids['test_target']} /* {test_target} */ = {{",
+                    f"\t\t{ids[k + '_target']} /* {test_target} */ = {{",
                     "\t\t\tisa = PBXNativeTarget;",
-                    f'\t\t\tbuildConfigurationList = {ids["test_config_list"]} /* Build configuration list for PBXNativeTarget "{test_target}" */;',
+                    f'\t\t\tbuildConfigurationList = {ids[k + "_config_list"]} /* Build configuration list for PBXNativeTarget "{test_target}" */;',
                     "\t\t\tbuildPhases = (",
-                    f"\t\t\t\t{ids['test_sources_phase']} /* Sources */,",
-                    f"\t\t\t\t{ids['test_frameworks_phase']} /* Frameworks */,",
-                    f"\t\t\t\t{ids['test_resources_phase']} /* Resources */,",
+                    f"\t\t\t\t{ids[k + '_sources_phase']} /* Sources */,",
+                    f"\t\t\t\t{ids[k + '_frameworks_phase']} /* Frameworks */,",
+                    f"\t\t\t\t{ids[k + '_resources_phase']} /* Resources */,",
                     "\t\t\t);",
                     "\t\t\tbuildRules = (",
                     "\t\t\t);",
                     "\t\t\tdependencies = (",
-                    f"\t\t\t\t{ids['test_dependency']} /* PBXTargetDependency */,",
+                    f"\t\t\t\t{ids[k + '_dependency']} /* PBXTargetDependency */,",
                     "\t\t\t);",
                     f"\t\t\tname = {pbx_quote(test_target)};",
                     f"\t\t\tproductName = {pbx_quote(test_target)};",
-                    f"\t\t\tproductReference = {ids['test_product']} /* {test_target}.xctest */;",
-                    '\t\t\tproductType = "com.apple.product-type.bundle.unit-test";',
+                    f"\t\t\tproductReference = {ids[k + '_product']} /* {test_target}.xctest */;",
+                    f'\t\t\tproductType = "{spec["product_type"]}";',
                     "\t\t};",
                 ]
             )
@@ -717,16 +757,16 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
         "\t\t\t\t\t};",
     ]
     project_targets = [f"\t\t\t\t{ids['app_target']} /* {app_target} */,"]
-    if has_tests:
+    for spec in test_specs:
         target_attr_lines.extend(
             [
-                f"\t\t\t\t\t{ids['test_target']} = {{",
+                f"\t\t\t\t\t{ids[spec['key'] + '_target']} = {{",
                 "\t\t\t\t\t\tCreatedOnToolsVersion = 16.0;",
                 f"\t\t\t\t\t\tTestTargetID = {ids['app_target']};",
                 "\t\t\t\t\t};",
             ]
         )
-        project_targets.append(f"\t\t\t\t{ids['test_target']} /* {test_target} */,")
+        project_targets.append(f"\t\t\t\t{ids[spec['key'] + '_target']} /* {spec['name']} */,")
 
     pkg_ref_project_section: list[str] = []
     if pkg_ref_entries:
@@ -786,15 +826,15 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
             ]
         )
     ]
-    if has_tests:
+    for spec in test_specs:
         resources_blocks.append(
             "\n".join(
                 [
-                    f"\t\t{ids['test_resources_phase']} /* Resources */ = {{",
+                    f"\t\t{ids[spec['key'] + '_resources_phase']} /* Resources */ = {{",
                     "\t\t\tisa = PBXResourcesBuildPhase;",
                     "\t\t\tbuildActionMask = 2147483647;",
                     "\t\t\tfiles = (",
-                    *(f"\t\t\t\t{f.build_uuid} /* {f.name} in Resources */," for f in test_resources),
+                    *(f"\t\t\t\t{f.build_uuid} /* {f.name} in Resources */," for f in spec["resources"]),
                     "\t\t\t);",
                     "\t\t\trunOnlyForDeploymentPostprocessing = 0;",
                     "\t\t};",
@@ -826,15 +866,15 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
             ]
         )
     ]
-    if has_tests:
+    for spec in test_specs:
         sources_blocks.append(
             "\n".join(
                 [
-                    f"\t\t{ids['test_sources_phase']} /* Sources */ = {{",
+                    f"\t\t{ids[spec['key'] + '_sources_phase']} /* Sources */ = {{",
                     "\t\t\tisa = PBXSourcesBuildPhase;",
                     "\t\t\tbuildActionMask = 2147483647;",
                     "\t\t\tfiles = (",
-                    *(f"\t\t\t\t{f.build_uuid} /* {f.name} in Sources */," for f in test_sources),
+                    *(f"\t\t\t\t{f.build_uuid} /* {f.name} in Sources */," for f in spec["sources"]),
                     "\t\t\t);",
                     "\t\t\trunOnlyForDeploymentPostprocessing = 0;",
                     "\t\t};",
@@ -852,16 +892,23 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
         )
     )
 
-    if has_tests:
+    if test_specs:
+        dep_lines: list[str] = []
+        for spec in test_specs:
+            dep_lines.extend(
+                [
+                    f"\t\t{ids[spec['key'] + '_dependency']} /* PBXTargetDependency */ = {{",
+                    "\t\t\tisa = PBXTargetDependency;",
+                    f"\t\t\ttarget = {ids['app_target']} /* {app_target} */;",
+                    f"\t\t\ttargetProxy = {ids[spec['key'] + '_proxy']} /* PBXContainerItemProxy */;",
+                    "\t\t};",
+                ]
+            )
         sections.append(
             "\n".join(
                 [
                     "/* Begin PBXTargetDependency section */",
-                    f"\t\t{ids['test_dependency']} /* PBXTargetDependency */ = {{",
-                    "\t\t\tisa = PBXTargetDependency;",
-                    f"\t\t\ttarget = {ids['app_target']} /* {app_target} */;",
-                    f"\t\t\ttargetProxy = {ids['test_proxy']} /* PBXContainerItemProxy */;",
-                    "\t\t};",
+                    *dep_lines,
                     "/* End PBXTargetDependency section */",
                 ]
             )
@@ -913,15 +960,16 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
             ]
         ),
     ]
-    if has_tests:
+    for spec in test_specs:
+        k = spec["key"]
         build_config_blocks.extend(
             [
                 "\n".join(
                     [
-                        f"\t\t{ids['test_debug']} /* Debug */ = {{",
+                        f"\t\t{ids[k + '_debug']} /* Debug */ = {{",
                         "\t\t\tisa = XCBuildConfiguration;",
                         "\t\t\tbuildSettings = {",
-                        _format_build_settings(test_target_settings),
+                        _format_build_settings(spec["settings"]),
                         "\t\t\t};",
                         "\t\t\tname = Debug;",
                         "\t\t};",
@@ -929,10 +977,10 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
                 ),
                 "\n".join(
                     [
-                        f"\t\t{ids['test_release']} /* Release */ = {{",
+                        f"\t\t{ids[k + '_release']} /* Release */ = {{",
                         "\t\t\tisa = XCBuildConfiguration;",
                         "\t\t\tbuildSettings = {",
-                        _format_build_settings(test_target_settings),
+                        _format_build_settings(spec["settings"]),
                         "\t\t\t};",
                         "\t\t\tname = Release;",
                         "\t\t};",
@@ -979,15 +1027,16 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
             ]
         ),
     ]
-    if has_tests:
+    for spec in test_specs:
+        k, test_target = spec["key"], spec["name"]
         config_list_blocks.append(
             "\n".join(
                 [
-                    f'\t\t{ids["test_config_list"]} /* Build configuration list for PBXNativeTarget "{test_target}" */ = {{',
+                    f'\t\t{ids[k + "_config_list"]} /* Build configuration list for PBXNativeTarget "{test_target}" */ = {{',
                     "\t\t\tisa = XCConfigurationList;",
                     "\t\t\tbuildConfigurations = (",
-                    f"\t\t\t\t{ids['test_debug']} /* Debug */,",
-                    f"\t\t\t\t{ids['test_release']} /* Release */,",
+                    f"\t\t\t\t{ids[k + '_debug']} /* Debug */,",
+                    f"\t\t\t\t{ids[k + '_release']} /* Release */,",
                     "\t\t\t);",
                     "\t\t\tdefaultConfigurationIsVisible = 0;",
                     "\t\t\tdefaultConfigurationName = Release;",
@@ -1045,12 +1094,19 @@ def render_pbxproj(ios_dir: Path, config: dict[str, Any]) -> tuple[str, dict[str
     return pbxproj, ids
 
 
-def render_xcscheme(config: dict[str, Any], ids: dict[str, str]) -> str:
+def render_xcscheme(config: dict[str, Any], ids: dict[str, str], test_key: str = "test") -> str:
+    """Render a shared scheme whose test action runs the bundle identified by test_key.
+
+    test_key "test" is the unit bundle (main scheme); "uitest" is the UI bundle, which
+    gets its own scheme so `cli test` never pays for slow UI runs. UI tests share one
+    simulator, so they are not parallelizable.
+    """
     project_name = config["project_name"]
     app_target = config["app_target"]
-    test_target = config["test_target"]
+    test_target = config["test_target"] if test_key == "test" else config.get("ui_test_target", "")
     app_id = ids["app_target"]
-    test_id = ids.get("test_target")
+    test_id = ids.get(f"{test_key}_target")
+    parallelizable = "YES" if test_key == "test" else "NO"
 
     testables_block = ""
     if test_id:
@@ -1058,7 +1114,7 @@ def render_xcscheme(config: dict[str, Any], ids: dict[str, str]) -> str:
             "      <Testables>\n"
             "         <TestableReference\n"
             '            skipped = "NO"\n'
-            '            parallelizable = "YES">\n'
+            f'            parallelizable = "{parallelizable}">\n'
             "            <BuildableReference\n"
             '               BuildableIdentifier = "primary"\n'
             f'               BlueprintIdentifier = "{test_id}"\n'
@@ -1175,6 +1231,14 @@ def sync_project(ios_dir: Path, check_only: bool = False) -> tuple[bool, list[st
     )
 
     targets = [(pbx_path, pbx_content), (scheme_path, scheme_content)]
+    ui_target = config.get("ui_test_target")
+    if ui_target and "uitest_target" in ids:
+        targets.append(
+            (
+                scheme_path.parent / f"{ui_target}.xcscheme",
+                render_xcscheme(config, ids, test_key="uitest"),
+            )
+        )
     stale: list[str] = []
     messages: list[str] = []
 
@@ -1290,7 +1354,8 @@ def verify_project(ios_dir: Path) -> list[str]:
                         swifts.add(resolved_files[fref].relative_to(ios_dir).as_posix())
             target_swift_files[tname] = swifts
 
-        for tname in (app_target, test_target):
+        ui_target = config.get("ui_test_target")
+        for tname in (app_target, test_target, *([ui_target] if ui_target else [])):
             tdir = ios_dir / tname
             if not tdir.is_dir():
                 continue
@@ -1306,18 +1371,23 @@ def verify_project(ios_dir: Path) -> list[str]:
                 )
 
         # Validate xcscheme XML and BlueprintIdentifiers
-        try:
-            tree = ET.parse(scheme_path)  # noqa: S314 - parses only local repo-generated xcscheme file
-            scheme_ids = {
-                el.attrib["BlueprintIdentifier"]
-                for el in tree.findall(".//BuildableReference")
-                if "BlueprintIdentifier" in el.attrib
-            }
-            unknown_ids = scheme_ids - target_ids
-            if unknown_ids:
-                errors.append(f"Scheme references unknown target UUIDs: {sorted(unknown_ids)}")
-        except ET.ParseError as exc:
-            errors.append(f"Invalid XML in {scheme_path.name}: {exc}")
+        scheme_paths = [scheme_path]
+        ui_scheme_path = scheme_path.parent / f"{ui_target}.xcscheme" if ui_target else None
+        if ui_scheme_path is not None and ui_scheme_path.exists():
+            scheme_paths.append(ui_scheme_path)
+        for sp in scheme_paths:
+            try:
+                tree = ET.parse(sp)  # noqa: S314 - parses only local repo-generated xcscheme file
+                scheme_ids = {
+                    el.attrib["BlueprintIdentifier"]
+                    for el in tree.findall(".//BuildableReference")
+                    if "BlueprintIdentifier" in el.attrib
+                }
+                unknown_ids = scheme_ids - target_ids
+                if unknown_ids:
+                    errors.append(f"Scheme {sp.name} references unknown target UUIDs: {sorted(unknown_ids)}")
+            except ET.ParseError as exc:
+                errors.append(f"Invalid XML in {sp.name}: {exc}")
 
     # Validate optional Info.plist if present
     app_info_plist = ios_dir / app_target / "Info.plist"

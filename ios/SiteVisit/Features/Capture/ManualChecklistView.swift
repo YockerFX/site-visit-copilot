@@ -123,6 +123,7 @@ struct ManualChecklistView: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("checklist.slot.\(slot.id)")
                             }
                         } label: {
                             HStack(spacing: 8) {
@@ -151,6 +152,7 @@ struct ManualChecklistView: View {
                         isDisabled: !viewModel.canSubmit,
                         action: onSubmitAudit
                     )
+                    .accessibilityIdentifier("checklist.verify")
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
                 }
