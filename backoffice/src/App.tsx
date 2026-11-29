@@ -1,17 +1,20 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { AlertCircle, CheckCircle2, Circle, ShieldCheck } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import {
   buildReonicExportPayload,
+  canPlan,
   createPhotoRequest,
+  FORBIDDEN_MESSAGE,
   isBackendConfigured,
+  onForbidden,
   syncFlagPatch,
   syncItemPatch,
 } from '@/lib/api'
 import { isFlagHandled } from '@/lib/attention'
 import { adaptSummary } from '@/lib/checklistAdapter'
 import { useLiveVisits } from '@/lib/useLiveVisits'
-import { TokenDialog } from '@/components/TokenDialog'
+import { LoginScreen } from '@/components/LoginScreen'
 import { TopBar } from '@/components/TopBar'
 import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
@@ -101,6 +104,17 @@ export function App() {
 
   const liveState = useLiveVisits({ activeVisitId, setActiveVisitId, setVisits })
   const { refreshNow } = liveState
+  // Demo mode has no accounts and behaves like a planner.
+  const canEdit = !LIVE_MODE || canPlan(liveState.session?.user.role)
+  const NO_PERMISSION_REASON = 'Nur Planer dürfen diese Aktion ausführen.'
+
+  useEffect(() => onForbidden(() => notify(FORBIDDEN_MESSAGE, 'error')), [notify])
+
+  function denyUnlessPlanner(): boolean {
+    if (canEdit) return false
+    notify(NO_PERMISSION_REASON, 'error')
+    return true
+  }
 
   // Writes to the backend and reports failures; in demo mode there is nothing to write.
   async function persistItem(
@@ -294,6 +308,7 @@ export function App() {
   }
 
   function handleChangeReviewStatus(status: VisitReviewStatus) {
+    if (denyUnlessPlanner()) return
     const labelMap: Record<VisitReviewStatus, string> = {
       approved: 'Als „geprüft“ für Angebots-Team freigegeben',
       in_clarification: 'In Klärung mit Customer Support / Uwe gesetzt',
@@ -346,6 +361,7 @@ export function App() {
   }
 
   function handleUpdateItem(itemId: string, value: string | string[] | null) {
+    if (denyUnlessPlanner()) return
     const persisted = persistItem(itemId, value)
     const now = nowTimeString()
     updateCurrentVisit((curr) => {
@@ -395,6 +411,7 @@ export function App() {
     choiceLabel: string,
     auditNote?: string,
   ) {
+    if (denyUnlessPlanner()) return
     const persisted = persistItem(itemId, value, auditNote ?? choiceLabel)
     const now = nowTimeString()
     const conflictLabel = visit.items.find((i) => i.id === itemId)?.label ?? itemId
@@ -462,6 +479,7 @@ export function App() {
   }
 
   async function handleRequestPhoto(item: ChecklistItem, note: string): Promise<boolean> {
+    if (denyUnlessPlanner()) return false
     const partId = (item.partIds ?? [item.id])[0]
     if (LIVE_MODE) {
       const result = await createPhotoRequest(visit.id, partId, note)
@@ -499,6 +517,7 @@ export function App() {
   }
 
   function handleAcknowledgeFlag(flag: VisitFlag, note: string) {
+    if (denyUnlessPlanner()) return
     const now = nowTimeString()
     if (LIVE_MODE) {
       void syncFlagPatch(visit.id, flag.id, false, { acknowledge: true, note }).then((result) => {
@@ -872,6 +891,10 @@ export function App() {
     }, 2400)
   }
 
+  if (liveState.authOpen) {
+    return <LoginScreen message={liveState.authMessage} onLoggedIn={liveState.handleLoggedIn} />
+  }
+
   const filledCount = visit.items.filter((i) => i.status === 'filled').length
   const openFlagsCount = visit.flags.filter((f) => !isFlagHandled(f)).length
 
@@ -882,6 +905,9 @@ export function App() {
         visitIndex={visitIndex}
         totalVisits={visits.length}
         editMode={editMode}
+        user={LIVE_MODE ? liveState.session?.user : null}
+        canEdit={canEdit}
+        onSignOut={() => void liveState.signOut()}
         onToggleEditMode={() => setEditMode((p) => !p)}
         onOpenVisitList={() => setVisitListOpen(true)}
         onNavigateVisit={handleNavigateVisit}
@@ -966,7 +992,7 @@ export function App() {
           </p>
          </div>
          {roleView !== 'support' && (
-           <ApproveControl visit={visit} onChangeReviewStatus={handleChangeReviewStatus} />
+           <ApproveControl visit={visit} onChangeReviewStatus={handleChangeReviewStatus} readOnly={!canEdit} />
          )}
         </div>
 
@@ -983,8 +1009,8 @@ export function App() {
                 : 'Besuche werden geladen …'}
             </span>
             {liveState.error && (
-              <button type="button" onClick={liveState.openAuth} className="underline cursor-pointer">
-                Token ändern
+              <button type="button" onClick={refreshNow} className="underline cursor-pointer">
+                Erneut versuchen
               </button>
             )}
           </div>
@@ -997,6 +1023,7 @@ export function App() {
             {/* Attention first: regulatory flags, conflicts, missing, needs_human */}
             {roleView !== 'support' && (
               <AttentionSection
+                readOnly={!canEdit}
                 visit={visit}
                 onInspect={(primary, title, secondary) =>
                   setInspectedEvidence({ primary, secondary, title })
@@ -1135,12 +1162,6 @@ export function App() {
           <span>{toast.message}</span>
         </div>
       )}
-
-      <TokenDialog
-        open={liveState.authOpen}
-        message={liveState.authMessage}
-        onSubmit={liveState.submitToken}
-      />
 
       <EvidenceModal
         evidence={inspectedEvidence?.primary ?? null}

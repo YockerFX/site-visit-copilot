@@ -25,6 +25,8 @@ interface Props {
   onRequestPhoto: (item: ChecklistItem, note: string) => Promise<boolean>
   onAcknowledgeFlag: (flag: VisitFlag, note: string) => void
   isRerunning: boolean
+  /** Consultants may read but not act on planner-only items. */
+  readOnly?: boolean
   /** Demo mode only: stands in for Uwe adding the missing photo. */
   onSimulatePhoto?: () => void
 }
@@ -152,7 +154,7 @@ function PipelineStrip({ visit, isRerunning }: { visit: VisitRecord; isRerunning
 }
 
 /** Approve gate; lives in the page header so it is always visible. Disabled while regulatory flags are unacknowledged. */
-export function ApproveControl({ visit, onChangeReviewStatus }: { visit: VisitRecord; onChangeReviewStatus: (status: VisitReviewStatus) => void }) {
+export function ApproveControl({ visit, onChangeReviewStatus, readOnly }: { visit: VisitRecord; onChangeReviewStatus: (status: VisitReviewStatus) => void; readOnly?: boolean }) {
   const regulatory = visit.flags.filter((f) => (f.regulatory ?? f.level === 'high') && f.status !== 'dismissed' && !(f.resolved && f.status === undefined))
   const blocking = regulatory.filter((f) => !isFlagHandled(f))
   if (visit.reviewStatus === 'approved') {
@@ -162,7 +164,7 @@ export function ApproveControl({ visit, onChangeReviewStatus }: { visit: VisitRe
           <ShieldCheck className="h-4 w-4" aria-hidden />
           Freigegeben
         </span>
-        <button type="button" className={LIGHT} onClick={() => onChangeReviewStatus('needs_review')}>
+        <button type="button" className={LIGHT} disabled={readOnly} onClick={() => onChangeReviewStatus('needs_review')}>
           Freigabe zurücknehmen
         </button>
       </div>
@@ -173,9 +175,10 @@ export function ApproveControl({ visit, onChangeReviewStatus }: { visit: VisitRe
     <div className="flex flex-col items-end gap-1">
       <button
         type="button"
-        disabled={blocked}
+        disabled={blocked || readOnly}
+        title={readOnly ? 'Nur Planer dürfen Besuche freigeben.' : undefined}
         onClick={() => onChangeReviewStatus('approved')}
-        className={cn(DARK, blocked && 'cursor-not-allowed border border-[#E4E4E7] bg-[#F4F4F5] text-[#A1A1AA] hover:bg-[#F4F4F5]')}
+        className={cn(DARK, (blocked || readOnly) && 'cursor-not-allowed border border-[#E4E4E7] bg-[#F4F4F5] text-[#A1A1AA] hover:bg-[#F4F4F5]')}
       >
         Besuch freigeben
       </button>
@@ -191,7 +194,7 @@ export function ApproveControl({ visit, onChangeReviewStatus }: { visit: VisitRe
 }
 
 export function AttentionSection(props: Props) {
-  const { visit, onInspect, onCloseEvidence, onResolveConflict, onConfirmItem, onRequestPhoto, onAcknowledgeFlag, onSimulatePhoto, isRerunning } = props
+  const { visit, onInspect, onCloseEvidence, onResolveConflict, onConfirmItem, onRequestPhoto, onAcknowledgeFlag, onSimulatePhoto, isRerunning, readOnly } = props
   const entries = useMemo(() => buildAttention(visit), [visit])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [ackOpenId, setAckOpenId] = useState<string | null>(null)
@@ -298,7 +301,7 @@ export function AttentionSection(props: Props) {
                   <ConfidenceChip confidence={entry.item.confidence} />
                 </>
               )}
-              {linkedItem && canRequest && linkedItem.status !== 'filled' && (
+              {linkedItem && canRequest && !readOnly && linkedItem.status !== 'filled' && (
                 <RequestControl item={linkedItem} visit={visit} onRequestPhoto={onRequestPhoto} />
               )}
             </div>
@@ -331,6 +334,8 @@ export function AttentionSection(props: Props) {
                     <button
                       type="button"
                       className={DARK}
+                      disabled={readOnly}
+                      title={readOnly ? 'Nur Planer dürfen Hinweise quittieren.' : undefined}
                       onClick={() => {
                         onAcknowledgeFlag(entry.flag, ackNote)
                         setAckOpenId(null)
