@@ -20,7 +20,12 @@ from app.config import MAX_AUDIO_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_BYTES
 
 log = logging.getLogger("security")
 
-DEFAULT_ALLOWED_ORIGINS = ("http://localhost:5173", "http://localhost:3000")
+DEFAULT_ALLOWED_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+)
 
 SECURITY_HEADERS: dict[str, str] = {
     "X-Content-Type-Options": "nosniff",

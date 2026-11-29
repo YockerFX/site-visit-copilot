@@ -111,6 +111,7 @@ class ProvenanceBadge(BaseModel):
     time_seconds: float | None = Field(default=None, ge=0.0)
     speaker: str | None = None
     photo_id: str | None = None
+    bbox: list[int] | None = Field(default=None, min_length=4, max_length=4)  # [ymin, xmin, ymax, xmax], 0-1000
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     captured_at: datetime | None = None
 

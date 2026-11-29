@@ -555,3 +555,34 @@ struct FlowWrapLayout: Layout {
         }
     }
 }
+
+/// Calm white card with a soft drop shadow and an optional top accent line.
+/// Used on the simplified field screens so each card reads as one thing.
+struct SoftCardModifier: ViewModifier {
+    var accent: Color?
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let accent {
+                Capsule()
+                    .fill(accent)
+                    .frame(width: 56, height: 5)
+                    .padding(.bottom, 14)
+            }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(ReonicTheme.Colors.card)
+                .shadow(color: ReonicTheme.Colors.navy.opacity(0.08), radius: 16, y: 6)
+        )
+    }
+}
+
+extension View {
+    func softCard(accent: Color? = nil) -> some View {
+        modifier(SoftCardModifier(accent: accent))
+    }
+}

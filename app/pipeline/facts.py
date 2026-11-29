@@ -279,6 +279,8 @@ class FactCandidate(BaseModel):
     quote: str | None = None
     time_seconds: float | None = Field(default=None, ge=0.0)
     photo_id: str | None = None
+    # where in the photo the evidence is: [ymin, xmin, ymax, xmax], 0-1000 (Gemini convention)
+    bbox: list[int] | None = Field(default=None, min_length=4, max_length=4)
     hedged: bool = False
     supersedes_fact_id: str | None = None
     quality_flags: list[str] = Field(default_factory=list)
@@ -311,6 +313,7 @@ class FactCandidate(BaseModel):
             time_seconds=self.time_seconds,
             speaker=self.speaker,
             photo_id=self.photo_id,
+            bbox=self.bbox,
             confidence=compute_effective_confidence(self),
             captured_at=self.captured_at,
         )

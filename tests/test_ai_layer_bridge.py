@@ -11,7 +11,7 @@ from PIL import Image
 from app.adapters.clickhouse_store import ClickHouseStore
 from app.contracts.d2_ingest import D2EventEnvelope, SyncBatchRequest
 from app.contracts.ui_views import D1Intake
-from app.forms import load_fact_keys
+from app.forms import load_fact_keys, load_form
 from app.pipeline import ai_layer_bridge as bridge
 from app.pipeline.orchestrator import VisitPipeline
 from app.pipeline.transcript import TranscriptObservation
@@ -24,8 +24,21 @@ def jpeg() -> bytes:
     return buf.getvalue()
 
 
-def obs(key, value=None, number=None, text="seen", confidence=0.9):
-    return {"key": key, "text": text, "value": value, "number": number, "bbox": None, "confidence": confidence}
+def sharp_jpeg() -> bytes:
+    """High-contrast checkerboard JPEG so Laplacian sharpness scores high."""
+    img = Image.new("RGB", (64, 64), (20, 20, 20))
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            if ((x // 4) + (y // 4)) % 2 == 0:
+                px[x, y] = (240, 240, 240)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=95)
+    return buf.getvalue()
+
+
+def obs(key, value=None, number=None, text="seen", confidence=0.9, bbox=None):
+    return {"key": key, "text": text, "value": value, "number": number, "bbox": bbox, "confidence": confidence}
 
 
 def photo_call(slot, observations, issues=()):
@@ -57,8 +70,53 @@ def test_translate_values_and_drops():
         ("electrical.meter_type", "ferraris"),
         ("pv_grid.meter_change_needed", "Yes"),
     ]
-    assert bridge.translate("heat_pump.distance_to_neighbour_m", 7) == [("hp.neighbour_distance_bucket", "5-10 m")]
+    assert bridge.translate("heat_pump.distance_to_neighbour_m", 7) == [
+        ("hp.neighbour_distance_m", 7),
+        ("hp.neighbour_distance_bucket", "5-10 m"),
+    ]
     assert bridge.translate("not.a.key", "x") == []
+
+
+def test_every_photo_slot_is_mapped_to_reonic_parts():
+    photo_slots = {
+        s["id"]
+        for z in load_form()["zones"]
+        for s in z["slots"]
+        if s["kind"] == "photo"
+    }
+    assert set(bridge.AI_SLOT_TO_REONIC_PART_IDS) == photo_slots
+
+
+def test_reonic_uuid_hint_resolves_to_ai_slot_and_routes_photo():
+    seen_prompts: list[str] = []
+
+    def call(model, prompt, images, schema):
+        assert schema is PhotoObservation
+        seen_prompts.append(prompt)
+        return {
+            "slot_id": "meter_cabinet_open",
+            "quality_issues": [],
+            "observations": [obs("meter_cabinet.fuse_type", "screw_fuse")],
+        }
+
+    reonic_meter_part = "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5"
+    assert bridge.resolve_ai_slot_id(reonic_meter_part) == "meter_cabinet_open"
+    cands, vision_obs = bridge.analyze_photo(
+        sharp_jpeg(), "photo-m1", reonic_meter_part, call=call
+    )
+    assert 'slot "meter_cabinet_open"' in seen_prompts[0]
+    assert reonic_meter_part in vision_obs.detected_slot_part_ids
+    assert vision_obs.quality_scores["sharpness"] >= 0.8
+    assert "screw_fuses" in vision_obs.hazards_detected
+    assert any(c.canonical_key == "electrical.fuse_type" for c in cands)
+
+
+def test_laplacian_sharpness_distinguishes_sharp_and_flat():
+    assert bridge.compute_image_sharpness(b"not-an-image") is None
+    flat_score = bridge.compute_image_sharpness(jpeg())
+    crisp_score = bridge.compute_image_sharpness(sharp_jpeg())
+    assert flat_score is not None and crisp_score is not None
+    assert crisp_score > 0.8 and flat_score < 0.1
 
 
 def test_meter_cabinet_photo_becomes_canonical_candidates():
@@ -83,6 +141,21 @@ def test_meter_cabinet_photo_becomes_canonical_candidates():
     assert all(x.fact_id.startswith("ai:") for x in cands)
     again = bridge.facts_from_photo(b"img", "photo-abc", "meter_cabinet_open", call=call)
     assert [x.fact_id for x in again] == [x.fact_id for x in cands]
+
+
+def test_photo_bbox_reaches_candidate_and_badge():
+    call = photo_call(
+        "meter_cabinet_open",
+        [
+            obs("meter_cabinet.board_material", "wood", bbox=[100, 200, 700, 900]),
+            obs("meter_cabinet.fuse_type", "screw_fuse", bbox=[900, 0, 100, 50]),  # inverted: dropped
+        ],
+    )
+    by_key = {c.canonical_key: c for c in bridge.facts_from_photo(b"img", "p1", "meter_cabinet_open", call=call)}
+    board = by_key["meter_cabinet.board_type"]
+    assert board.bbox == [100, 200, 700, 900]
+    assert board.to_provenance_badge().bbox == [100, 200, 700, 900]
+    assert by_key["electrical.fuse_type"].bbox is None
 
 
 def test_hot_water_options_fold_into_one_list_value():
@@ -152,7 +225,7 @@ ASBESTOS_CALL = photo_call(
     "roof_covering_closeup",
     [
         obs("roof.material", "corrugated_cement", text="grey corrugated fibre-cement sheets"),
-        obs("roof.asbestos_suspect", "true", text="grey corrugated fibre-cement sheets"),
+        obs("roof.asbestos_suspect", "true", text="grey corrugated fibre-cement sheets", bbox=[50, 0, 600, 1000]),
     ],
 )
 
@@ -169,6 +242,7 @@ def test_asbestos_photo_and_1968_build_year_raise_flag(tmp_path, monkeypatch):
     flag = next(f for f in after.flags if f.rule_code == "TRGS519-CORRUGATED")
     assert flag.severity == "critical" and "Statutory TRGS 519" in flag.detail
     assert {p.source_type for p in flag.provenance} == {"photo"}
+    assert any(p.bbox == [50, 0, 600, 1000] for p in flag.provenance)  # backoffice can outline the roof
     keys = {f.canonical_key: f for f in after.canonical_facts}
     assert keys["roof.asbestos_suspect"].value is True
     assert keys["pv.roof_tile_type"].value == "Other"
@@ -234,42 +308,74 @@ def test_transcript_event_adds_ai_candidates(tmp_path, monkeypatch):
     assert any(p.quote == "ten kWp at least" for p in fact.provenance)
 
 
-def test_store_photo_auto_slots_clean_photos_routes_asbestos_and_flags_blurry_retake(tmp_path, monkeypatch):
+def test_photo_auto_routes_to_reonic_image_slot_and_populates_photo_quality(tmp_path, monkeypatch):
     pipeline = make_pipeline(tmp_path, monkeypatch)
     monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+    pipeline.ai_call = ASBESTOS_CALL
     v = new_visit(pipeline)
-
-    # 1. Clean HAK photo -> auto-assigned to Reonic HAK ImagePart UUID
-    pipeline.ai_call = photo_call(
-        "hak_photo",
-        [{"text": "Gray house connection box", "key": "house_connection.box_present", "value": "true", "number": None, "bbox": None, "confidence": 0.92}],
-    )
-    hak, _ = pipeline.store_photo(v.visit_id, jpeg(), "IMG_0008.jpg", defer_recompute=True)
-
-    # 2. Garage asbestos roof -> auto-routed to "Roof surfaces not to cover" (c917b002-...)
-    pipeline.ai_call = photo_call(
-        "roof_overview_1",
-        [
-            {"text": "Corrugated fibre cement roof", "key": "roof.material", "value": "corrugated_cement", "number": None, "bbox": None, "confidence": 0.95},
-            {"text": "Suspected asbestos sheets", "key": "roof.asbestos_suspect", "value": "true", "number": None, "bbox": None, "confidence": 0.95},
-        ],
-    )
-    asb, _ = pipeline.store_photo(v.visit_id, jpeg(), "IMG_0003.jpg", defer_recompute=True)
-
-    # 3. Blurry/finger basement photo -> NOT slotted into clean heater slot, raises retake flag!
-    pipeline.ai_call = photo_call("heater_photo", [], issues=["blur", "finger", "dark"])
-    blurry, _ = pipeline.store_photo(v.visit_id, jpeg(), "IMG_0006.jpg", defer_recompute=False)
-
+    # Upload WITHOUT hint_part_id: AI layer triages to roof_covering_closeup -> Reonic Roof tile slot.
+    payload, _ = pipeline.store_photo(v.visit_id, sharp_jpeg(), "roof_closeup.jpg")
     y = pipeline.get_checklist_y(v.visit_id)
-    part_attachments = {
-        p.part_id: p.attachment_ids
+    roof_tile_photo_item = next(
+        item
         for blk in y.blocks
         for seg in blk.segments
-        for it in seg.items
-        if it.item_type == "Image"
-        for p in it.parts
-    }
-    assert hak.photo_id in part_attachments["d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0"]
-    assert asb.photo_id in part_attachments["c917b002-098d-4a22-bc66-b1846b33a641"]
-    assert blurry.photo_id not in part_attachments["a154952f-5a94-4b6b-b528-904b8e5683f7"]
-    assert any(fl.reason.value == "photo_retake" or "retake" in fl.title.lower() for fl in y.flags)
+        for item in seg.items
+        if item.item_id == "8386b490-4831-4fd2-b8b1-2b2029872d15"
+    )
+    assert any(payload.photo_id in part.attachment_ids for part in roof_tile_photo_item.parts)
+    # 4-part photo quality facts should be populated from the VisionObservationPayload.
+    fact_keys = {f.canonical_key for f in y.canonical_facts}
+    assert "photo_quality.no_reflections" in fact_keys
+    assert "photo_quality.good_brightness" in fact_keys
+    assert "photo_quality.no_fingers_shadows" in fact_keys
+
+
+def test_plain_text_voice_note_runs_ai_transcript_extraction(tmp_path, monkeypatch):
+    pipeline = make_pipeline(tmp_path, monkeypatch)
+    monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+    facts = [
+        {
+            "segment": 0,
+            "quote": "pitch is 35 degrees",
+            "key": "roof.pitch_deg",
+            "value": None,
+            "number": 35,
+            "confidence": 0.85,
+        }
+    ]
+    pipeline.ai_call = transcript_call(facts)
+    v = new_visit(pipeline)
+    env = D2EventEnvelope.model_validate(
+        {
+            "event_id": "evt-vn1",
+            "visit_id": v.visit_id,
+            "idempotency_key": "idem-vn1",
+            "event_kind": "voice_note",
+            "payload": {
+                "voice_note_id": "vn-1",
+                "transcript_text": "Checked the south roof, pitch is 35 degrees.",
+                "speaker": "Uwe",
+            },
+        }
+    )
+    pipeline.sync_events(v.visit_id, SyncBatchRequest(events=[env]))
+    y = pipeline.get_checklist_y(v.visit_id)
+    pitch = next(f for f in y.canonical_facts if f.canonical_key == "pv.roof_pitch")
+    assert pitch.value == "35 degrees"
+    assert pitch.fact_id.startswith("ai:vn-1:")
+
+
+def test_defer_recompute_skips_blocking_ai_photo_call(tmp_path, monkeypatch):
+    pipeline = make_pipeline(tmp_path, monkeypatch)
+    monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+
+    def boom(*a, **k):
+        raise AssertionError("defer_recompute=True must not block on synchronous AI vision")
+
+    pipeline.ai_call = boom
+    v = new_visit(pipeline)
+    payload, deduped = pipeline.store_photo(
+        v.visit_id, sharp_jpeg(), "burst.jpg", defer_recompute=True
+    )
+    assert payload.photo_id and not deduped

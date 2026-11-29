@@ -25,6 +25,7 @@ enum ReonicTheme {
 
         // Brand & Category Dots
         static let navy = Color(hex: 0x071B71)
+        static let ink = Color.dynamic(0x071B71, 0xFDFDFB)
         static let solarYellow = Color(hex: 0xF2D473)
         static let heatloadOrange = Color(hex: 0xF54900)
         static let travelBlue = Color(hex: 0x1C71EF)

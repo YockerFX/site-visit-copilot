@@ -7,6 +7,7 @@ import functools
 import os
 import re
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -31,6 +32,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from app import config
+from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
+from app.adapters.visit_store import VisitEvent
 from app.contracts.d2_ingest import (
     PhotoCapturePayload,
     SyncBatchRequest,
@@ -104,6 +107,29 @@ def _sanitize_disposition_filename(filename: str) -> str:
 def _format_sse_frame(event_id: str, payload: SSEEventPayload) -> str:
     data = payload.model_dump_json()
     return f"event: {payload.event_type}\nid: {event_id}\ndata: {data}\n\n"
+
+
+class BackofficeItemPatchCompat(BaseModel):
+    """Lightweight compatibility payload emitted by backoffice/src/lib/api.ts."""
+
+    value: str | list[str] | None = None
+    resolved_by: str = "user"
+
+
+class BatchCreateVisitsRequest(BaseModel):
+    """Wave 3 batch visit intake payload (up to 50 visits per batch)."""
+
+    visits: list[D1Intake] = Field(min_length=1, max_length=50)
+
+
+@asynccontextmanager
+async def _per_visit_lock(pipeline: VisitPipeline, visit_id: str) -> AsyncIterator[None]:
+    """Serialize concurrent async mutations for a visit_id via VisitStore's loop-scoped lock."""
+    if VISIT_STORE_SAFE_ID_RE.fullmatch(visit_id):
+        async with pipeline.visit_store.visit_lock(visit_id):
+            yield
+    else:
+        yield
 
 
 def get_pipeline(request: Request) -> VisitPipeline:
@@ -299,14 +325,26 @@ def list_visits(pipeline: PipelineDep) -> list[VisitSummaryView]:
 
 
 @router.post("/visits", status_code=201, response_model=ChecklistYView)
-def create_visit(
+async def create_visit(
     intake: D1Intake,
     pipeline: PipelineDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ChecklistYView:
     """Validate D1Intake, compile <5 ms ClickHouse D3 batch, and initialize Checklist Y."""
-    _ = idempotency_key
-    return pipeline.create_visit(intake)
+    return await anyio.to_thread.run_sync(
+        functools.partial(pipeline.create_visit, intake, idempotency_key=idempotency_key)
+    )
+
+
+@router.post("/visits/batch", status_code=201, response_model=list[ChecklistYView])
+async def create_visits_batch(
+    payload: BatchCreateVisitsRequest,
+    pipeline: PipelineDep,
+) -> list[ChecklistYView]:
+    """Batch-create up to 50 visits with <5 ms ClickHouse D3 pre-visit compilation."""
+    return await anyio.to_thread.run_sync(
+        functools.partial(pipeline.create_visits_batch, payload.visits)
+    )
 
 
 @router.post("/visits/{visit_id}/photos", status_code=202, response_model=PhotoCapturePayload)
@@ -321,17 +359,18 @@ async def upload_photo(
     """Validate and store a site photo or PDF attachment with magic-byte and idempotency guards."""
     raw_bytes = await file.read()
     filename = file.filename or ""
-    payload, _deduped = await anyio.to_thread.run_sync(
-        functools.partial(
-            pipeline.store_photo,
-            visit_id,
-            data=raw_bytes,
-            filename=filename,
-            hint_part_id=hint_part_id,
-            idempotency_key=idempotency_key,
-            defer_recompute=defer_recompute,
+    async with _per_visit_lock(pipeline, visit_id):
+        payload, _deduped = await anyio.to_thread.run_sync(
+            functools.partial(
+                pipeline.store_photo,
+                visit_id,
+                data=raw_bytes,
+                filename=filename,
+                hint_part_id=hint_part_id,
+                idempotency_key=idempotency_key,
+                defer_recompute=defer_recompute,
+            )
         )
-    )
     return payload
 
 
@@ -547,31 +586,72 @@ def get_checklist_y(visit_id: str, pipeline: PipelineDep) -> ChecklistYView:
 
 
 @router.patch("/visits/{visit_id}/items/{item_id}", response_model=ItemView)
-def patch_item(
+async def patch_item(
     visit_id: str,
     item_id: str,
-    payload: ItemPatchRequest,
+    raw_payload: Annotated[dict[str, Any], Body(...)],
     pipeline: PipelineDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ItemView:
-    """Apply optimistic-locked human edit on a Checklist Y item and lock against pipeline clobber."""
-    return pipeline.patch_item(
-        visit_id,
-        item_id,
-        payload,
-        idempotency_key=idempotency_key,
+    """Apply optimistic-locked human edit on a Checklist Y item and lock against pipeline clobber.
+
+    Accepts both the canonical ``ItemPatchRequest`` contract and the lightweight
+    ``backoffice/src/lib/api.ts`` shorthand ``{value, resolved_by}``.
+    """
+    is_backoffice_shorthand = (
+        "action" not in raw_payload
+        and "expected_item_revision" not in raw_payload
+        and "value" in raw_payload
     )
+
+    async with _per_visit_lock(pipeline, visit_id):
+        if is_backoffice_shorthand:
+            try:
+                compat = BackofficeItemPatchCompat.model_validate(raw_payload)
+            except Exception as exc:
+                raise RequestValidationError(
+                    [{"loc": ("body",), "msg": str(exc), "type": "value_error"}]
+                ) from exc
+            parsed_patch = await anyio.to_thread.run_sync(
+                functools.partial(
+                    pipeline.build_backoffice_compat_patch,
+                    visit_id,
+                    item_id,
+                    value=compat.value,
+                    resolved_by=compat.resolved_by,
+                )
+            )
+        else:
+            from pydantic import ValidationError as PydanticValidationError
+
+            try:
+                parsed_patch = ItemPatchRequest.model_validate(raw_payload)
+            except PydanticValidationError as exc:
+                raise RequestValidationError(exc.errors()) from exc
+
+        return await anyio.to_thread.run_sync(
+            functools.partial(
+                pipeline.patch_item,
+                visit_id,
+                item_id,
+                parsed_patch,
+                idempotency_key=idempotency_key,
+            )
+        )
 
 
 @router.patch("/visits/{visit_id}/flags/{flag_id}", response_model=FlagView)
-def patch_flag(
+async def patch_flag(
     visit_id: str,
     flag_id: str,
     payload: FlagPatchRequest,
     pipeline: PipelineDep,
 ) -> FlagView:
     """Resolve/confirm/dismiss a review flag, triggering ClickHouse flywheel and SSE d3_update."""
-    return pipeline.patch_flag(visit_id, flag_id, payload)
+    async with _per_visit_lock(pipeline, visit_id):
+        return await anyio.to_thread.run_sync(
+            functools.partial(pipeline.patch_flag, visit_id, flag_id, payload)
+        )
 
 
 @router.get("/visits/{visit_id}/events")
@@ -649,15 +729,25 @@ def export_reonic(visit_id: str, pipeline: PipelineDep) -> ReonicStrictExport:
 
 
 @router.post("/d3/preview", response_model=CompiledDecisionBatch)
-def preview_d3(intake: D1Intake, pipeline: PipelineDep) -> CompiledDecisionBatch:
+async def preview_d3(intake: D1Intake, pipeline: PipelineDep) -> CompiledDecisionBatch:
     """Run instant <5 ms ClickHouse D3 pre-visit preview without persisting a visit."""
-    return pipeline.preview_d3(intake)
+    return await anyio.to_thread.run_sync(functools.partial(pipeline.preview_d3, intake))
 
 
 @router.get("/visits/{visit_id}/sync-pack", response_model=SyncPackResponse)
 def get_sync_pack(visit_id: str, pipeline: PipelineDep) -> SyncPackResponse:
     """Serve compact (<150 KB) offline basement sync pack for field co-pilot."""
     return pipeline.get_sync_pack(visit_id)
+
+
+@router.get("/visits/{visit_id}/audit-events", response_model=list[VisitEvent])
+def get_audit_events(
+    visit_id: str,
+    pipeline: PipelineDep,
+    since_seq: Annotated[int, Query(ge=0)] = 0,
+) -> list[VisitEvent]:
+    """Return PII-redacted write-ahead VisitEvent audit log from VisitStore."""
+    return pipeline.get_audit_events(visit_id, since_seq=since_seq)
 
 
 @router.post("/checklists")
@@ -675,12 +765,17 @@ def register_checklist(
 
 
 @router.get("/eval")
-def get_eval_summary(
+async def get_eval_summary(
     pipeline: PipelineDep,
     suite_id: Annotated[str | None, Query()] = None,
 ) -> dict[str, Any]:
     """Return live ClickHouse 10-bin ECE calibration, leaderboard, and cost-saved metrics."""
-    return pipeline.ch_store.get_eval_summary(suite_id=suite_id)
+    async_getter = getattr(pipeline.ch_store, "get_eval_summary_async", None)
+    if callable(async_getter):
+        return await async_getter(suite_id=suite_id)
+    return await anyio.to_thread.run_sync(
+        functools.partial(pipeline.ch_store.get_eval_summary, suite_id=suite_id)
+    )
 
 
 @router.post("/visits/{visit_id}/voice-note", dependencies=[Depends(require_api_token)])

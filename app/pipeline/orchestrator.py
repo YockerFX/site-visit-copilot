@@ -23,6 +23,14 @@ from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
 from app.adapters.protocols import ClickHouseStoreProtocol
 from app.adapters.stub_ui_sse import InMemoryEventBus
+from app.adapters.visit_store import (
+    SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE,
+)
+from app.adapters.visit_store import (
+    VisitEvent,
+    VisitEventType,
+    VisitStore,
+)
 from app.contracts.common import utc_now
 from app.contracts.d2_ingest import (
     CopilotFeedView,
@@ -404,6 +412,7 @@ class VisitPipeline:
         compiler: ChecklistCompiler | None = None,
         event_bus: InMemoryEventBus | None = None,
         storage_dir: str | Path | None = None,
+        visit_store: VisitStore | None = None,
     ) -> None:
         self.ch_store: ClickHouseStoreProtocol = ch_store or ClickHouseStore()
         self.compiler: ChecklistCompiler = compiler or ChecklistCompiler()
@@ -412,6 +421,12 @@ class VisitPipeline:
             Path(storage_dir) if storage_dir is not None else DEFAULT_STORAGE_DIR
         )
         self.storage_dir.mkdir(parents=True, exist_ok=True)
+        self.visit_store: VisitStore = visit_store or VisitStore(
+            base_dir=self.storage_dir,
+            fsync=True,
+            redact_event_pii=True,
+            redact_snapshot_pii=False,
+        )
 
         self.projector: ChecklistProjector = ChecklistProjector()
         self.rules_engine: DeterministicRulesEngine = DeterministicRulesEngine()
@@ -530,6 +545,38 @@ class VisitPipeline:
         tmp_file = state_file.with_suffix(".json.tmp")
         tmp_file.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp_file, state_file)
+
+    def _mirror_to_visit_store(
+        self,
+        state: VisitState,
+        checklist_y: ChecklistYView,
+        *,
+        event_type: VisitEventType,
+        idempotency_key: str | None = None,
+        event_payload: dict[str, Any] | None = None,
+        is_create: bool = False,
+    ) -> None:
+        """Mirror canonical ChecklistYView snapshot + PII-redacted audit event into VisitStore."""
+        if not VISIT_STORE_SAFE_ID_RE.fullmatch(state.visit_id):
+            return
+        try:
+            if is_create and not self.visit_store.has_visit(state.visit_id):
+                self.visit_store.create_visit(checklist_y, idempotency_key=idempotency_key)
+            else:
+                self.visit_store.save_snapshot(
+                    checklist_y,
+                    event_type=event_type,
+                    event_payload=event_payload,
+                    idempotency_key=idempotency_key,
+                    bump_revision=False,
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "VisitStore mirror skipped for %s (%s): %s",
+                state.visit_id,
+                event_type,
+                type(exc).__name__,
+            )
 
     def _load_single_visit(self, state_file: Path) -> VisitState | None:
         try:
@@ -771,12 +818,24 @@ class VisitPipeline:
         d1: D1Intake,
         visit_id: str | None = None,
         checklist_override: Checklist | None = None,
+        idempotency_key: str | None = None,
     ) -> ChecklistYView:
         """Create a visit, execute <5 ms ClickHouse D3 analysis, project Checklist Y, and persist."""
-        resolved_id = (
-            _validate_visit_id(visit_id) if visit_id is not None else f"visit-{uuid.uuid4().hex[:12]}"
+        cleaned_idem = (
+            idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
         )
         with self._lock:
+            if cleaned_idem is not None:
+                # Persistent create-visit idempotency across retries and restarts via VisitStore.
+                existing_id = self.visit_store._create_idempotency_index.get(cleaned_idem)
+                if existing_id is not None and self.has_visit(existing_id):
+                    return self.get_checklist_y(existing_id)
+
+            resolved_id = (
+                _validate_visit_id(visit_id)
+                if visit_id is not None
+                else f"visit-{uuid.uuid4().hex[:12]}"
+            )
             compiled = self._resolve_compiled_checklist(
                 d1.checklist_id, checklist_override=checklist_override
             )
@@ -818,6 +877,13 @@ class VisitPipeline:
             )
             self._visits[resolved_id] = state
             self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="visit_created",
+                idempotency_key=cleaned_idem,
+                is_create=True,
+            )
 
             if state.d3_insights:
                 self.event_bus.publish_sync(
@@ -830,6 +896,114 @@ class VisitPipeline:
                     )
                 )
             return checklist_y
+
+    def create_visits_batch(self, intakes: list[D1Intake]) -> list[ChecklistYView]:
+        """Batch-create up to 50 visits with pre-visit ClickHouse D3 compilation."""
+        if len(intakes) > 50:
+            raise ValidationDomainError(
+                f"Batch size {len(intakes)} exceeds maximum allowed (50).",
+                error_code="VALIDATION_ERROR",
+            )
+        return [self.create_visit(intake) for intake in intakes]
+
+    def get_audit_events(self, visit_id: str, *, since_seq: int = 0) -> list[VisitEvent]:
+        """Return PII-redacted write-ahead VisitEvent audit records from VisitStore."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            if not VISIT_STORE_SAFE_ID_RE.fullmatch(state.visit_id):
+                return []
+            return self.visit_store.get_events(state.visit_id, since_seq=since_seq)
+
+    def build_backoffice_compat_patch(
+        self,
+        visit_id: str,
+        item_id: str,
+        *,
+        value: str | list[str] | None,
+        resolved_by: str = "user",
+    ) -> ItemPatchRequest:
+        """Translate backoffice shorthand ``{value, resolved_by}`` into a strict ItemPatchRequest."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            meta = state.compiled.items_by_id.get(item_id)
+            existing_view = _find_item_in_y(current_y, item_id)
+            if meta is None and existing_view is None:
+                raise ItemNotFoundError(visit_id, item_id)
+
+            actual_rev = state.item_revisions.get(item_id, 1)
+            actor: Any = "planner" if resolved_by in {"user", "planner"} else "consultant"
+            if resolved_by == "homeowner":
+                actor = "homeowner"
+
+            if value is None:
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="clear",
+                )
+
+            item_type = meta.item_type if meta is not None else existing_view.item_type  # type: ignore[union-attr]
+            parts = meta.parts if meta is not None else []
+
+            if item_type == "Radio":
+                raw_val = value[0] if isinstance(value, list) and value else str(value)
+                cleaned = raw_val.strip().lower()
+                matched_part_id: str | None = None
+                for p in parts:
+                    if p.part_id == raw_val or p.label.strip().lower() == cleaned:
+                        matched_part_id = p.part_id
+                        break
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="set_value",
+                    selected_part_id=matched_part_id or raw_val,
+                )
+
+            if item_type == "Checkbox":
+                selected_list = value if isinstance(value, list) else [str(value)]
+                first_raw = selected_list[0] if selected_list else ""
+                cleaned = first_raw.strip().lower()
+                matched_part_id = None
+                for p in parts:
+                    if p.part_id == first_raw or p.label.strip().lower() == cleaned:
+                        matched_part_id = p.part_id
+                        break
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="set_value",
+                    part_id=matched_part_id or (parts[0].part_id if parts else first_raw),
+                    checked=bool(selected_list),
+                )
+
+            if item_type == "Image":
+                att_ids = value if isinstance(value, list) else [str(value)]
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="set_value",
+                    part_id=parts[0].part_id if parts else None,
+                    attachment_ids=att_ids,
+                )
+
+            if item_type == "Signature":
+                signer = value[0] if isinstance(value, list) and value else str(value)
+                return ItemPatchRequest(
+                    expected_item_revision=actual_rev,
+                    actor=actor,
+                    action="sign",
+                    signer_name=signer,
+                )
+
+            text_val = ", ".join(value) if isinstance(value, list) else str(value)
+            return ItemPatchRequest(
+                expected_item_revision=actual_rev,
+                actor=actor,
+                action="set_value",
+                text_value=text_val,
+            )
 
     def list_visits(self) -> list[VisitSummaryView]:
         """Return VisitSummaryView records ordered most-recently-updated first."""
@@ -845,42 +1019,52 @@ class VisitPipeline:
     def _ai_kwargs(self) -> dict[str, Any]:
         return {"call": self.ai_call} if self.ai_call is not None else {}
 
+    def _ai_enabled(self) -> bool:
+        if config.get_fact_source() != "ai_layer":
+            return False
+        # Skip live Gemini calls cleanly when MOCK_GEMINI=1 unless a test injected `self.ai_call`.
+        return not (_is_mock_gemini() and self.ai_call is None)
+
     def _ai_photo_analysis(
-        self, data: bytes, mime_type: str, photo_id: str, hint: str | None
+        self,
+        data: bytes,
+        mime_type: str,
+        photo_id: str,
+        hint: str | None,
+        *,
+        defer_recompute: bool = False,
     ) -> tuple[list[FactCandidate], VisionObservationPayload | None]:
-        """Run AI layer photo validation + slot classification outside any lock; never raises."""
-        if config.get_fact_source() != "ai_layer" or mime_type not in _PILLOW_PROCESSABLE_MIMES:
+        """Run AI-layer photo validation + slot routing outside any lock; never raises."""
+        if (
+            defer_recompute
+            or not self._ai_enabled()
+            or mime_type not in _PILLOW_PROCESSABLE_MIMES
+        ):
             return [], None
         try:
             return ai_layer_bridge.analyze_photo(data, photo_id, hint, **self._ai_kwargs())
-        except Exception as exc:  # noqa: BLE001 - fallback to fast model on preview 504/503
-            log.warning("ai_layer primary photo step failed (%s); trying MODEL_FAST fallback", type(exc).__name__)
-            if config.MODEL_FAST and config.MODEL_FAST != config.MODEL_VISION:
-                try:
-                    return ai_layer_bridge.analyze_photo(
-                        data, photo_id, hint, model=config.MODEL_FAST, **self._ai_kwargs()
-                    )
-                except Exception as exc2:  # noqa: BLE001 - model step must never break the request
-                    log.warning("ai_layer photo fallback skipped (%s)", type(exc2).__name__)
-            return [], None
+        except Exception as exc:  # noqa: BLE001 - preview models 503/504 regularly; try MODEL_FAST
+            log.warning("ai_layer photo step failed (%s); trying MODEL_FAST", type(exc).__name__)
+        if config.MODEL_FAST and config.MODEL_FAST != config.MODEL_VISION:
+            try:
+                return ai_layer_bridge.analyze_photo(
+                    data, photo_id, hint, model=config.MODEL_FAST, **self._ai_kwargs()
+                )
+            except Exception as exc2:  # noqa: BLE001 - model step must never break the request
+                log.warning("ai_layer photo fallback skipped (%s)", type(exc2).__name__)
+        return [], None
 
     def _ai_transcript_candidates(
         self, envelopes: list[D2EventEnvelope]
     ) -> dict[str, list[FactCandidate]]:
         """Run the AI layer transcript extraction per event outside any lock; never raises."""
         out: dict[str, list[FactCandidate]] = {}
-        if config.get_fact_source() != "ai_layer":
+        if not self._ai_enabled():
             return out
         for env in envelopes:
             payload = env.payload
             if isinstance(payload, TranscriptChunkPayload):
-                segs, prefix, stype = payload.segments, env.event_id, "transcript"
-            elif isinstance(payload, VoiceNotePayload) and payload.segments:
-                segs, prefix, stype = payload.segments, payload.voice_note_id, "voice_note"
-            else:
-                continue
-            transcript = {
-                "segments": [
+                raw_segments = [
                     {
                         "segment_index": seg.segment_index if seg.segment_index is not None else i,
                         "time_seconds": seg.time_seconds,
@@ -888,9 +1072,35 @@ class VisitPipeline:
                         "speaker_role": seg.speaker_role,
                         "text": seg.text,
                     }
-                    for i, seg in enumerate(segs)
+                    for i, seg in enumerate(payload.segments)
                 ]
-            }
+                prefix, stype = env.event_id, "transcript"
+            elif isinstance(payload, VoiceNotePayload):
+                if payload.segments:
+                    raw_segments = [
+                        {
+                            "segment_index": seg.segment_index if seg.segment_index is not None else i,
+                            "time_seconds": seg.time_seconds,
+                            "speaker": seg.speaker,
+                            "speaker_role": seg.speaker_role,
+                            "text": seg.text,
+                        }
+                        for i, seg in enumerate(payload.segments)
+                    ]
+                else:
+                    raw_segments = [
+                        {
+                            "segment_index": 0,
+                            "time_seconds": 0.0,
+                            "speaker": payload.speaker or "Consultant",
+                            "speaker_role": "consultant",
+                            "text": payload.transcript_text,
+                        }
+                    ]
+                prefix, stype = payload.voice_note_id, "voice_note"
+            else:
+                continue
+            transcript = {"segments": raw_segments}
             try:
                 out[env.event_id] = ai_layer_bridge.facts_from_transcript(
                     transcript, source_id=prefix, source_type=stype, **self._ai_kwargs()
@@ -988,17 +1198,37 @@ class VisitPipeline:
                 )
 
         # Model call runs without the pipeline lock so other requests are not blocked.
-        ai_candidates, ai_obs = self._ai_photo_analysis(clean_bytes, mime_type, photo_id, hint_part_id)
+        ai_candidates, ai_vision_obs = self._ai_photo_analysis(
+            clean_bytes,
+            mime_type,
+            photo_id,
+            hint_part_id,
+            defer_recompute=defer_recompute,
+        )
 
         with self._lock:
             state = self._get_state(visit_id)
             for cand in ai_candidates:
                 state.fact_store.add_candidate(cand)
-            if ai_obs is not None:
-                state.vision_observations = [
-                    obs for obs in state.vision_observations if obs.photo_id != photo_id
-                ]
-                state.vision_observations.append(ai_obs)
+            if ai_vision_obs is not None:
+                state.vision_observations.append(ai_vision_obs)
+                # Route detected Reonic ImagePart slots and compute 4-part photo_quality.*
+                # checkboxes without duplicating FactCandidates already added with `ai:` IDs + bbox.
+                has_door_cand = any(
+                    c.canonical_key == "electrical.meter_cabinet_door_closed"
+                    for c in ai_candidates
+                )
+                slot_quality_obs = ai_vision_obs.model_copy(
+                    update={
+                        "extracted_facts": {},
+                        "hazards_detected": [],
+                        "door_closed_detected": (
+                            False if has_door_cand else ai_vision_obs.door_closed_detected
+                        ),
+                    }
+                )
+                self.ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
+                self.ingestor._photo_observations[photo_id] = ai_vision_obs
 
             if not defer_recompute:
                 _, _, changed_items = self._recompute_state(
@@ -1008,6 +1238,18 @@ class VisitPipeline:
                 state.updated_at = utc_now()
 
             self._persist_visit(state)
+            if state.last_checklist_y is not None:
+                self._mirror_to_visit_store(
+                    state,
+                    state.last_checklist_y,
+                    event_type="d2_event",
+                    idempotency_key=effective_key,
+                    event_payload={
+                        "kind": "photo_stored",
+                        "photo_id": photo_id,
+                        "hint_part_id": hint_part_id,
+                    },
+                )
             self.event_bus.publish_sync(
                 SSEEventPayload(
                     event_type="photo_processed",
@@ -1122,6 +1364,18 @@ class VisitPipeline:
                 state.updated_at = utc_now()
 
             self._persist_visit(state)
+            if state.last_checklist_y is not None:
+                self._mirror_to_visit_store(
+                    state,
+                    state.last_checklist_y,
+                    event_type="d2_event",
+                    event_payload={
+                        "kind": "sync_batch",
+                        "accepted_count": len(accepted_ids),
+                        "deduped_count": len(deduped_ids),
+                        "rejected_count": len(rejected_ids),
+                    },
+                )
 
             if recomputed:
                 self.event_bus.publish_sync(
@@ -1504,6 +1758,18 @@ class VisitPipeline:
                 state.patch_idempotency[effective_key] = updated_item.model_dump(mode="json")
 
             self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="item_patched",
+                idempotency_key=effective_key,
+                event_payload={
+                    "item_id": item_id,
+                    "action": patch.action,
+                    "actor": patch.actor,
+                    "changed_item_ids": all_changed,
+                },
+            )
             self.event_bus.publish_sync(
                 SSEEventPayload(
                     event_type="y_delta",
@@ -1605,6 +1871,17 @@ class VisitPipeline:
                 raise FlagNotFoundError(visit_id, flag_id)
 
             self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="flag_patched",
+                event_payload={
+                    "flag_id": updated_flag.flag_id,
+                    "rule_code": rule_code,
+                    "status": patch.status,
+                    "actor": patch.actor,
+                },
+            )
 
             self.event_bus.publish_sync(
                 SSEEventPayload(

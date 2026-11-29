@@ -863,3 +863,72 @@ def test_8_sync_pack_d3_preview_list_visits_and_eval(
     assert "total_samples" in calibration
     assert "cost_saved_usd" in calibration
     assert calibration["total_samples"] >= 1
+
+
+def test_9_wave3_visit_store_idempotency_batch_and_backoffice_compat(
+    e2e_env: tuple[SyncASGIClient, VisitPipeline],
+) -> None:
+    """Verify VisitStore audit log, create-visit idempotency, POST /visits/batch, and backoffice PATCH."""
+    client, pipeline = e2e_env
+
+    # 1. Persistent Idempotency-Key on POST /api/visits returns identical visit_id
+    intake_payload = {
+        "postal_code": "86150",
+        "construction_year": 1972,
+        "project_scope": ["pv", "heat_pump"],
+    }
+    r1 = client.post(
+        "/api/visits",
+        json=intake_payload,
+        headers={"Idempotency-Key": "create-idem-001"},
+    )
+    assert r1.status_code == 201, r1.text
+    r2 = client.post(
+        "/api/visits",
+        json=intake_payload,
+        headers={"Idempotency-Key": "create-idem-001"},
+    )
+    assert r2.status_code == 201, r2.text
+    visit_id = r1.json()["visit_id"]
+    assert r2.json()["visit_id"] == visit_id
+
+    # VisitStore persisted both events.jsonl and atomic snapshot.json on disk
+    visit_dir = pipeline.storage_dir / visit_id
+    assert (visit_dir / "events.jsonl").is_file()
+    assert (visit_dir / "snapshot.json").is_file()
+
+    # 2. Backoffice lightweight PATCH shorthand {value, resolved_by: "user"} works seamlessly
+    r_compat = client.patch(
+        f"/api/visits/{visit_id}/items/{B2_METER_NUM_ITEM_ID}",
+        json={"value": "1ESY9988776655", "resolved_by": "user"},
+    )
+    assert r_compat.status_code == 200, r_compat.text
+    patched = r_compat.json()
+    assert patched["text_value"] == "1ESY9988776655"
+    assert patched["locked_by_user"] is True
+
+    # 3. GET /api/visits/{visit_id}/audit-events returns write-ahead events (visit_created + item_patched)
+    r_audit = client.get(f"/api/visits/{visit_id}/audit-events")
+    assert r_audit.status_code == 200, r_audit.text
+    events = r_audit.json()
+    event_types = [ev["event_type"] for ev in events]
+    assert "visit_created" in event_types
+    assert "item_patched" in event_types
+
+    # 4. POST /api/visits/batch creates multiple visits in one call
+    r_batch = client.post(
+        "/api/visits/batch",
+        json={
+            "visits": [
+                {"postal_code": "10115", "construction_year": 1965, "project_scope": ["pv"]},
+                {"postal_code": "80331", "construction_year": 2019, "project_scope": ["pv"]},
+            ]
+        },
+    )
+    assert r_batch.status_code == 201, r_batch.text
+    batch_views = [ChecklistYView.model_validate(v) for v in r_batch.json()]
+    assert len(batch_views) == 2
+    assert batch_views[0].summary.postal_code == "10115"
+    assert batch_views[1].summary.postal_code == "80331"
+    assert batch_views[1].d3_insights == []  # 2019 modern PV silent-by-default
+
