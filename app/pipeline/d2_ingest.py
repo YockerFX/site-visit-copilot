@@ -56,6 +56,7 @@ def _load_part_to_image_key_map() -> dict[str, str]:
 
 
 PART_ID_TO_IMAGE_CANONICAL_KEY: dict[str, str] = _load_part_to_image_key_map()
+_IMAGE_CANONICAL_KEYS: frozenset[str] = frozenset(PART_ID_TO_IMAGE_CANONICAL_KEY.values())
 
 # Map Fact Layer ontology aliases and teammate shorthand keys onto canonical Reonic keys.
 CANONICAL_KEY_ALIASES: dict[str, str] = {
@@ -1068,9 +1069,10 @@ class D2Ingestor:
         if scores.get("no_fingers_shadows", scores.get("no_obstructions", 1.0)) < 0.65 or scores.get("fingers_shadows", 0.0) > 0.35:
             quality_flags.append("occluded")
 
-        # 1. Door-closed observation
+        # 1. Door-closed observation (never boost capped untrusted observations <= 0.60 above their cap)
         if obs.door_closed_detected:
             key = "electrical.meter_cabinet_door_closed"
+            door_conf = base_conf if base_conf <= 0.60 else max(base_conf, 0.85)
             store.add_candidate(
                 FactCandidate(
                     fact_id=f"vis:{obs.photo_id}:{key}",
@@ -1079,7 +1081,7 @@ class D2Ingestor:
                     source_type="vision_observation",
                     source_id=obs.photo_id,
                     photo_id=obs.photo_id,
-                    confidence=max(base_conf, 0.85),
+                    confidence=door_conf,
                     quality_flags=list(quality_flags),
                 )
             )
@@ -1121,7 +1123,14 @@ class D2Ingestor:
         emitted_keys: set[str] = set()
         for raw_key, raw_val in obs.extracted_facts.items():
             for canonical_key, norm_val in _expand_vision_fact(raw_key, raw_val):
-                if norm_val is None or canonical_key in emitted_keys:
+                # Defense-in-depth (#46): image slot attachments come only from detected_slot_part_ids,
+                # store_photo, or validated patch_item, never from arbitrary extracted_facts keys.
+                if (
+                    norm_val is None
+                    or canonical_key in emitted_keys
+                    or canonical_key.startswith("photo_slot.")
+                    or canonical_key in _IMAGE_CANONICAL_KEYS
+                ):
                     continue
                 emitted_keys.add(canonical_key)
                 store.add_candidate(
@@ -1138,13 +1147,14 @@ class D2Ingestor:
                 )
                 touched.append(canonical_key)
 
-        # 4. Hazards detected (never cleared automatically)
+        # 4. Hazards detected (never cleared automatically; respect trust-boundary confidence cap <= 0.60)
         for hazard in obs.hazards_detected:
             slug = _slugify(hazard)
             h_key = f"hazard.{slug}"
             h_flags = list(quality_flags)
             if slug not in h_flags:
                 h_flags.append(slug)
+            hazard_conf = base_conf if base_conf <= 0.60 else max(base_conf, 0.80)
             store.add_candidate(
                 FactCandidate(
                     fact_id=f"vis:{obs.photo_id}:{h_key}",
@@ -1153,7 +1163,7 @@ class D2Ingestor:
                     source_type="vision_observation",
                     source_id=obs.photo_id,
                     photo_id=obs.photo_id,
-                    confidence=max(base_conf, 0.80),
+                    confidence=hazard_conf,
                     quality_flags=h_flags,
                 )
             )

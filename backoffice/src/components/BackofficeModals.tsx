@@ -355,6 +355,16 @@ interface EvalScorecardModalProps {
   onClose: () => void
 }
 
+function safeFixed(value: number | null | undefined, digits: number): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : (0).toFixed(digits)
+}
+
+function formatCostEur(value: number | null | undefined): string {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : 0
+  if (n > 0 && n < 0.01) return n.toFixed(4)
+  return n.toFixed(2)
+}
+
 export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
   const [data, setData] = useState<EvalDashboardResponse>(DEMO_EVAL_DASHBOARD)
   const [loading, setLoading] = useState(false)
@@ -365,10 +375,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
     setLoading(true)
     fetchEvalDashboard()
       .then((live) => {
-        // Without ClickHouse the backend serves its bundled seed rows; label them as such.
-        const engine = (live as { engine_mode?: string }).engine_mode
-        if (!cancelled)
-          setData({ ...live, source: engine === 'fallback_json' ? 'backend_seed' : 'clickhouse_live' })
+        if (!cancelled) setData(live)
       })
       .catch((err: unknown) => {
         console.warn('eval dashboard fallback to demo fixture', err instanceof Error ? err.message : err)
@@ -383,6 +390,9 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
   }, [open])
 
   if (!open) return null
+
+  const calibrationBins = Array.isArray(data.calibration_bins) ? data.calibration_bins : []
+  const leaderboardRows = Array.isArray(data.leaderboard) ? data.leaderboard : []
 
   return (
     <div
@@ -403,13 +413,19 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             </span>
             <div>
               <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-                ClickHouse Eval Bar · {data.evaluated_visits} Test-Besuche & 10-Bin ECE
+                ClickHouse Eval Bar · {data.evaluated_visits ?? 0} Test-Besuche & 10-Bin ECE
               </h3>
               <p className="flex items-center gap-1.5 text-[12px] text-[#616161]">
                 <Database className="h-3 w-3 text-[#1C71EF]" />
                 <span>
-                  {data.run_label ?? (data.source === 'clickhouse_live' ? 'Live GET /api/eval (ClickHouse)' : data.source === 'backend_seed' ? 'Backend Seed-Daten (ohne ClickHouse)' : 'Demo-Fixture')}
-                  {data.d3_p50_latency_ms != null && ` · D3 p50 ${data.d3_p50_latency_ms.toFixed(1)} ms`}
+                  {data.run_label ??
+                    (data.source === 'clickhouse_live'
+                      ? 'Live GET /api/eval (ClickHouse)'
+                      : data.source === 'backend_seed'
+                        ? 'Backend Seed-Daten (ohne ClickHouse)'
+                        : 'Demo-Fixture')}
+                  {data.d3_p50_latency_ms != null &&
+                    ` · D3 p50 ${safeFixed(data.d3_p50_latency_ms, 1)} ms`}
                 </span>
                 {loading && <Loader2 className="h-3 w-3 animate-spin" />}
               </p>
@@ -430,30 +446,30 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Feld-Genauigkeit</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1B1D20] tabular-nums">
-                {data.avg_field_accuracy.toFixed(1)} %
+                {safeFixed(data.avg_field_accuracy, 1)} %
               </p>
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Risiko-Recall</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                {data.avg_flag_recall.toFixed(1)} %
+                {safeFixed(data.avg_flag_recall, 1)} %
               </p>
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">10-Bin ECE</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1C71EF] tabular-nums">
-                {data.ece_10_bin != null ? data.ece_10_bin.toFixed(3) : '–'}
+                {data.ece_10_bin != null ? safeFixed(data.ece_10_bin, 3) : '–'}
               </p>
               {data.ece_10_bin == null && <span className="text-[10.5px] text-[#71717A]">nicht gemessen</span>}
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Kostenersparnis vs. All-LLM</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                {data.cost_saved_pct != null ? `-${data.cost_saved_pct.toFixed(0)} %` : '–'}
+                {data.cost_saved_pct != null ? `-${safeFixed(data.cost_saved_pct, 0)} %` : '–'}
               </p>
               <span className="text-[10.5px] text-[#71717A] tabular-nums">
                 {data.cost_per_visit_eur != null && data.all_llm_cost_per_visit_eur != null
-                  ? `€${data.cost_per_visit_eur.toFixed(2)} statt €${data.all_llm_cost_per_visit_eur.toFixed(2)}`
+                  ? `€${formatCostEur(data.cost_per_visit_eur)} statt €${formatCostEur(data.all_llm_cost_per_visit_eur)}`
                   : 'nicht gemessen'}
               </span>
             </div>
@@ -466,35 +482,53 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                 Konfidenz-Kalibrierung (10-Bin ECE · Empirisch vs. Konfidenz)
               </span>
               <span className="text-[#71717A] tabular-nums">
-                Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total}</strong>
+                Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total ?? 0}</strong>
               </span>
             </div>
-            {data.calibration_bins.length === 0 && (
+            {calibrationBins.length === 0 ? (
               <p className="text-[12px] text-[#71717A]">
                 In diesem Lauf nicht gemessen (Kalibrierung braucht den Lauf mit Gemini).
               </p>
+            ) : (
+              <div className="grid grid-cols-10 items-end gap-1.5 h-24 pt-2">
+                {calibrationBins.map((bin) => {
+                  const isEmpty = bin.count === 0
+                  return (
+                    <div key={bin.bin_index} className="flex h-full flex-col items-center justify-end gap-1">
+                      <div className="relative flex h-full w-full items-end justify-center gap-0.5">
+                        <div
+                          className={cn('w-2 rounded-t bg-[#D4D1C9]', isEmpty && 'opacity-30')}
+                          style={{
+                            height: isEmpty
+                              ? '4%'
+                              : `${Math.max(6, Math.round(bin.avg_confidence * 100))}%`,
+                          }}
+                          title={
+                            isEmpty
+                              ? 'Keine Stichproben in diesem Bin'
+                              : `Konfidenz: ${(bin.avg_confidence * 100).toFixed(0)}%`
+                          }
+                        />
+                        <div
+                          className={cn('w-2 rounded-t bg-[#1C71EF]', isEmpty && 'opacity-20')}
+                          style={{
+                            height: isEmpty
+                              ? '4%'
+                              : `${Math.max(6, Math.round(bin.empirical_accuracy * 100))}%`,
+                          }}
+                          title={
+                            isEmpty
+                              ? 'Keine Stichproben in diesem Bin'
+                              : `Empirische Genauigkeit: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`
+                          }
+                        />
+                      </div>
+                      <span className="text-[10px] text-[#71717A] tabular-nums">{bin.range_label}</span>
+                    </div>
+                  )
+                })}
+              </div>
             )}
-            <div className={`grid grid-cols-10 items-end gap-1.5 h-24 pt-2 ${data.calibration_bins.length === 0 ? 'hidden' : ''}`}>
-              {data.calibration_bins.map((bin) => (
-                <div key={bin.bin_index} className="flex h-full flex-col items-center justify-end gap-1">
-                  <div className="relative flex h-full w-full items-end justify-center gap-0.5">
-                    <div
-                      className="w-2 rounded-t bg-[#D4D1C9]"
-                      style={{ height: `${Math.max(6, Math.round(bin.avg_confidence * 100))}%` }}
-                      title={`Konfidenz: ${(bin.avg_confidence * 100).toFixed(0)}%`}
-                    />
-                    <div
-                      className="w-2 rounded-t bg-[#1C71EF]"
-                      style={{
-                        height: `${Math.max(6, Math.round(bin.empirical_accuracy * 100))}%`,
-                      }}
-                      title={`Empirische Genauigkeit: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`}
-                    />
-                  </div>
-                  <span className="text-[10px] text-[#71717A] tabular-nums">{bin.range_label}</span>
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Leaderboard Table */}
@@ -510,40 +544,48 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEFEF]">
-                {data.leaderboard.map((row) => (
-                  <tr key={row.visit_id} className="bg-white">
-                    <td className="px-3.5 py-2.5">
-                      <p className="font-medium text-[#1A1A1A]">{row.label}</p>
-                      {row.known_failure && (
-                        <p className="mt-0.5 text-[11.5px] text-[#B45309]">
-                          Bekannte Grenze: {row.known_failure}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.field_accuracy} %
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.flag_recall != null ? `${row.flag_recall} %` : '–'}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right tabular-nums">
-                      {row.false_positives}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right">
-                      {row.status === 'pass' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          OK
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
-                          <AlertTriangle className="h-3 w-3" />
-                          Grenze
-                        </span>
-                      )}
+                {leaderboardRows.length === 0 ? (
+                  <tr className="bg-white">
+                    <td colSpan={5} className="px-3.5 py-4 text-center text-[12.5px] text-[#71717A]">
+                      Noch keine Eval-Läufe im Backend erfasst.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  leaderboardRows.map((row) => (
+                    <tr key={row.visit_id} className="bg-white">
+                      <td className="px-3.5 py-2.5">
+                        <p className="font-medium text-[#1A1A1A]">{row.label}</p>
+                        {row.known_failure && (
+                          <p className="mt-0.5 text-[11.5px] text-[#B45309]">
+                            Bekannte Grenze: {row.known_failure}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
+                        {safeFixed(row.field_accuracy, 1)} %
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
+                        {row.flag_recall != null ? `${safeFixed(row.flag_recall, 1)} %` : '–'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right tabular-nums">
+                        {row.false_positives}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right">
+                        {row.status === 'pass' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            OK
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                            <AlertTriangle className="h-3 w-3" />
+                            Grenze
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

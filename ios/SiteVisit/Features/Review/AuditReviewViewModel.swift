@@ -73,7 +73,7 @@ final class AuditReviewViewModel {
                 visitId: visitId,
                 checkedAt: Date(),
                 outcome: .backendUnavailable,
-                summaryMessage: "Offline or server unreachable. All photos and notes are safely saved on this iPhone.",
+                summaryMessage: "Could not reach backend server. All photos and recordings remain safely saved on this iPhone.",
                 issues: []
             )
             phase = .backendUnavailable
@@ -83,10 +83,28 @@ final class AuditReviewViewModel {
     func resolveIssueLocally(issueId: String) {
         guard var current = result else { return }
         if let index = current.issues.firstIndex(where: { $0.id == issueId }) {
+            let issue = current.issues[index]
             current.issues[index].isResolved = true
             result = current
             if current.unresolvedIssues.isEmpty {
                 phase = .passed
+            }
+            // Persist flag confirmation to backend when applicable.
+            if issue.id.hasPrefix("flag:") || issue.id.hasPrefix("flag-") {
+                Task { [syncService, visitId] in
+                    do {
+                        try await syncService.resolveFlag(
+                            visitId: visitId,
+                            flagId: issue.id,
+                            status: "confirmed",
+                            note: "Confirmed on site by consultant"
+                        )
+                    } catch {
+                        await MainActor.run { [weak self] in
+                            self?.errorMessage = "Confirmed locally (sync error: \(error.localizedDescription))"
+                        }
+                    }
+                }
             }
         }
     }
@@ -123,7 +141,8 @@ final class AuditReviewViewModel {
         do {
             try await syncService.completeVisit(visitId: visitId, forcePass: record)
         } catch {
-            // Even when offline, Force Pass queues locally and completes the field visit.
+            // Surface sync notice visibly rather than silently swallowing errors.
+            errorMessage = "Completed locally; exception will sync when online (\(error.localizedDescription))."
         }
         await visitRepository.updateVisitStatus(visitId: visitId, status: .forcePassed)
         isShowingForcePassSheet = false

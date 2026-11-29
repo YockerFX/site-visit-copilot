@@ -139,10 +139,16 @@ Full source citations and license audits live in [`data_seed/PROVENANCE.md`](dat
 | `GET` | `/api/visits` | List all visits (`VisitSummaryView[]`) for backoffice inbox |
 | `POST` | `/api/visits` | Create visit from `D1Intake`, run `<5 ms` ClickHouse `D3`, persist (`Idempotency-Key` supported) |
 | `POST` | `/api/visits/batch` | Batch-create up to 50 visits with `D3` compilation |
-| `POST` | `/api/visits/{id}/photos` | Upload site photo / PDF (`multipart/form-data`, magic-byte check, EXIF GPS strip) |
+| `POST` | `/api/visits/{id}/photos` | Upload site photo / PDF (`multipart/form-data`, `defer_recompute=true` supported, magic-byte check, EXIF GPS strip) |
 | `GET` | `/api/visits/{id}/photos/{photo_id}` | Serve stored photo/PDF evidence for click-to-evidence lightbox |
-| `DELETE` | `/api/visits/{id}` | Erase a visit (state, photos, audit log) |
-| `POST` | `/api/visits/{id}/sync` | Idempotent `D2EventEnvelope` batch ingest (on-device observations & transcripts from the iOS app) |
+| `POST` | `/api/visits/{id}/voice-note` | Upload walkthrough WAV/audio note -> Gradium STT -> pipeline facts + persisted audio asset |
+| `GET` | `/api/visits/{id}/audio/{audio_id}` | Stream persisted walkthrough audio note (`audio/wav`) |
+| `POST` | `/api/visits/{id}/sync` | Idempotent `D2EventEnvelope` or `IOSSyncBatchIn` batch ingest (drops observations referencing unstored `photo_id`s) |
+| `POST` | `/api/visits/{id}/process` | Run parallel Gemini Vision on deferred photos + single coalesced pipeline recompute + readiness report |
+| `GET` | `/api/visits/{id}/readiness` | Structured `VisitReadinessReport` (blocking hazards, conflicts, missing required fields/photos) before leaving site |
+| `GET` | `/api/visits/{id}/followups` | Prioritized follow-up questions & missing photo slots for the field technician |
+| `POST` | `/api/visits/{id}/submit` | Persist visit submission (`submitted` or `exception` with reason) and emit SSE update |
+| `DELETE` | `/api/visits/{id}` | GDPR visit erasure across memory, local SQLite DB, `VisitStore`, SSE replay buffer, and on-disk media (204) |
 | `GET` | `/api/visits/{id}/checklist-y` | Full projected `ChecklistYView` read model (blocks, items, flags, D3 cards, traces) |
 | `PATCH` | `/api/visits/{id}/items/{item_id}` | Optimistic-locked human edit (supports both canonical `ItemPatchRequest` & backoffice `{value, resolved_by}`) |
 | `PATCH` | `/api/visits/{id}/flags/{flag_id}` | Confirm/dismiss/resolve flag → triggers live ClickHouse Bayesian flywheel + SSE `d3_update` |
@@ -168,8 +174,8 @@ cp .env.example .env
 # Every /api route except GET /api/health needs a bearer token; generate one locally:
 grep -q '^API_TOKEN=.' .env || echo "API_TOKEN=$(openssl rand -hex 24)" >> .env
 
-# Run the FastAPI server on http://127.0.0.1:8000 (Swagger docs only with ENABLE_DOCS=1)
-uv run --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+# Run the FastAPI server with local SQLite persistence + 6 weekly seeded demo visits
+SEED_DEMO_VISIT=1 uv run --env-file .env uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 # Call it with the token, e.g.
 curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:8000/api/visits
@@ -183,12 +189,12 @@ npm install
 VITE_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-### 3. Tests, Linting & Eval Harness
+### 3. Tests, Linting, E2E & Eval Harness
 ```bash
 # Lint + Bandit SAST security checks
 uv run ruff check .
 
-# Full test suite
+# Full test suite (380+ tests)
 uv run pytest -q
 
 # Eval over our 5 test visits (eval/visits/): offline, deterministic, no Gemini
@@ -200,9 +206,15 @@ uv run --env-file .env python eval/eval.py
 # strict-export validity, optional 10-bin ECE with --gold-file and ClickHouse write-back
 MOCK_GEMINI=1 CLICKHOUSE_MODE=fallback uv run python -m app.pipeline.eval --fixtures-dir fixtures/visits
 
-# End-to-end over HTTP with the real key (10 checks: photos, transcript, bbox, flags, update, export)
-bash scripts/e2e.sh
-# Accuracy A/B on our own visits (photos + full transcript), native vs ai_layer fact source
+# Live Gemini Vision evaluation on real test visits (demo-lindenweg & new-build-clean)
+uv run --env-file .env python eval/eval.py --live
+
+# Full 18-step live HTTP E2E verification (health, auth, seeded visits, batch photos, Gradium STT,
+# Gemini Vision /process, readiness, Backoffice contracts, strict Reonic export, submit, GDPR DELETE)
+uv run --env-file .env python scripts/e2e_full.py --base-url http://127.0.0.1:8000
+
+# Legacy pipeline eval harness & A/B fact source benchmark
+MOCK_GEMINI=1 CLICKHOUSE_MODE=fallback uv run python -m app.pipeline.eval
 CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_fact_source
 ```
 
@@ -254,8 +266,8 @@ Of the 85 scored items, 13/46 expected filled/conflict items and 35/39 expected 
 - **Safety keys are photo-only.** Asbestos, meter board, fuses, cover and main fuse are never taken from speech; without a photo they stay missing on purpose.
 - **Auth is one shared token** (`API_TOKEN`). Fine for a demo device, not for several users; there is no per-device rotation yet.
 - **Not deployed.** The backend runs locally (laptop or hotspot); there is no HTTPS hosting, CI, backup or monitoring yet.
-- **Data retention.** `DELETE /api/visits/{id}` erases a pipeline visit and `VISIT_RETENTION_DAYS` erases old visits on startup; ClickHouse flag-vote rows (pseudonymous visit id, rule code, PLZ) and voice copilot registry visits are not erased.
-- **On-device model.** Gemma 4 E2B runs only on a real iPhone (2.6 GB model file); the simulator and older phones fall back to Apple Vision OCR.
+- **Data retention.** `DELETE /api/visits/{id}` erases a pipeline visit (memory, local SQLite, VisitStore, SSE replay, and disk) and `VISIT_RETENTION_DAYS` erases old visits on startup; ClickHouse flag-vote rows (pseudonymous visit id, rule code, PLZ) and voice copilot registry visits are not erased.
+- **On-device vision (optional).** Local on-device vision (Gemma 4 E2B via LiteRT-LM / Apple Vision OCR) is OFF by default in iOS Settings; backend Gemini Vision models perform primary photo analysis and checklist verification. Gemma 4 E2B runs only on a real iPhone (2.6 GB model file).
 
 Security findings from the review are tracked in issues #45, #46, #47 and #51 (all closed).
 

@@ -33,6 +33,7 @@ private struct DebugCaptureLauncher: View {
             if let visitId {
                 AuditCaptureContainerView(
                     viewModel: container.auditSession(for: visitId, initialMode: .auto),
+                    apiClient: container.apiClient,
                     focusSlotId: nil,
                     onSaveAndExit: {},
                     onSubmitAudit: {}

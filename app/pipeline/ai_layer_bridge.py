@@ -71,12 +71,16 @@ REONIC_PART_ID_TO_AI_SLOT: dict[str, str] = {
     SOLAR_THERMAL_PART_ID: "roof_overview_2",
     "a154952f-5a94-4b6b-b528-904b8e5683f7": "heater_photo",
     "02baa8c8-cfca-40e3-a872-f7e2c1b1221e": "heater_nameplate",
+    "30ec4aa4-f3d4-4958-adc6-c342358069c9": "heater_photo",
+    "7f133743-6191-4ac3-8edb-3cdb1310937b": "hp_spot_photo",
     "1d850399-40ad-4972-ac1e-cdada9ff973c": "hp_spot_photo",
     "401c890e-5d90-461d-98ee-d9b7073abbb9": "hp_spot_photo",
     "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f": "meter_closeup",
     "c2cc9f8f-e808-45d9-aae5-762d7e284408": "meter_closeup",  # Block 3 duplicate Meter 1.8.0
     "c7fb337b-54fe-4fa1-80a9-39bf2db2740b": "meter_closeup",  # Meter 2.8.0
     "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0": "hak_photo",
+    "e5d8e8bc-9bca-4106-be3b-8424e5bce0f4": "house_front",
+    "90b82921-6619-43ba-a147-0b9f91d87485": "house_front",
 }
 
 

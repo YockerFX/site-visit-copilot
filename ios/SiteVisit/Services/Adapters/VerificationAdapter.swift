@@ -1,6 +1,50 @@
 import Foundation
 
 enum VerificationAdapter {
+    static func mapReadinessReport(
+        _ dto: ReadinessReportDTO,
+        checkedAt: Date = Date()
+    ) -> VerificationResult {
+        var issues: [VerificationIssue] = []
+        var seen = Set<String>()
+
+        for item in dto.blocking_issues + dto.warnings {
+            guard seen.insert(item.issue_id).inserted else { continue }
+            let kind: VerificationIssueKind
+            switch item.category.lowercased() {
+            case "photo_quality": kind = .retakePhoto
+            case "missing_photo", "missing_field": kind = .missingItem
+            case "conflict": kind = .conflict
+            default: kind = .riskFlag
+            }
+            issues.append(
+                VerificationIssue(
+                    id: item.issue_id,
+                    kind: kind,
+                    severity: mapSeverity(item.severity),
+                    title: item.title,
+                    instruction: item.detail,
+                    reasonDetail: item.category.replacingOccurrences(of: "_", with: " ").capitalized,
+                    slotId: item.part_id ?? item.item_id,
+                    zoneId: nil,
+                    itemId: item.item_id,
+                    photoId: nil,
+                    blocking: item.blocking,
+                    isResolved: false
+                )
+            )
+        }
+
+        let outcome: VerificationOutcome = (dto.is_ready_to_leave && issues.isEmpty) ? .passed : .actionRequired
+        return VerificationResult(
+            visitId: dto.visit_id,
+            checkedAt: checkedAt,
+            outcome: outcome,
+            summaryMessage: dto.summary_message,
+            issues: issues
+        )
+    }
+
     static func mapVerificationResult(
         visitId: String,
         followUps: [FollowUpDTO],
@@ -73,7 +117,7 @@ enum VerificationAdapter {
                     title: flag.title,
                     instruction: flag.detail ?? "Verify this site risk and document with photo or note.",
                     reasonDetail: flag.reason,
-                    slotId: nil,
+                    slotId: flag.part_id,
                     zoneId: nil,
                     itemId: flag.item_id,
                     photoId: nil,

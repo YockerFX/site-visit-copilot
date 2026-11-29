@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { Camera, CheckCircle2, Layers, Mic, ShieldAlert, X } from 'lucide-react'
 import type { CanonicalFactView } from '@/types/reonic-contracts'
 import type { EvidenceItem } from '@/types/visit'
@@ -11,6 +12,22 @@ interface EvidenceModalProps {
   onClose: () => void
 }
 
+function computeBboxStyle(bbox?: number[] | null): CSSProperties | null {
+  if (!Array.isArray(bbox) || bbox.length !== 4) return null
+  if (!bbox.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+  const ymin = Math.max(0, Math.min(1000, bbox[0]))
+  const xmin = Math.max(0, Math.min(1000, bbox[1]))
+  const ymax = Math.max(0, Math.min(1000, bbox[2]))
+  const xmax = Math.max(0, Math.min(1000, bbox[3]))
+  if (ymax <= ymin || xmax <= xmin) return null
+  return {
+    top: `${(ymin / 10).toFixed(2)}%`,
+    left: `${(xmin / 10).toFixed(2)}%`,
+    height: `${((ymax - ymin) / 10).toFixed(2)}%`,
+    width: `${((xmax - xmin) / 10).toFixed(2)}%`,
+  }
+}
+
 export function EvidenceModal({
   evidence,
   secondaryEvidence,
@@ -19,6 +36,14 @@ export function EvidenceModal({
   onClose,
 }: EvidenceModalProps) {
   if (!evidence) return null
+
+  const activeBbox =
+    evidence.bbox ??
+    canonicalFact?.provenance.find(
+      (p) => p.photo_id && p.photo_id === evidence.photoId && Array.isArray(p.bbox) && p.bbox.length === 4,
+    )?.bbox ??
+    null
+  const bboxStyle = computeBboxStyle(activeBbox)
 
   return (
     <div
@@ -54,12 +79,21 @@ export function EvidenceModal({
         {/* Body */}
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
-            <div className="relative overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
-              <AuthedImg
-                src={evidence.url}
-                alt={evidence.file ?? title}
-                className="max-h-[52vh] w-full rounded-[15px] object-contain"
-              />
+            <div className="relative flex items-center justify-center overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
+              <div className="relative inline-block max-w-full">
+                <AuthedImg
+                  src={evidence.url}
+                  alt={evidence.file ?? title}
+                  className="block max-h-[52vh] max-w-full w-auto h-auto rounded-[15px]"
+                />
+                {bboxStyle && (
+                  <div
+                    aria-label="Markierter Bildbereich"
+                    style={bboxStyle}
+                    className="pointer-events-none absolute rounded-lg border-2 border-indigo-400 bg-indigo-500/15 shadow-[0_0_0_1px_rgba(99,102,241,0.45),0_0_16px_rgba(99,102,241,0.28)]"
+                  />
+                )}
+              </div>
               {evidence.highlightLabel && (
                 <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#1B1D20]/84 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
                   <ShieldAlert className="h-3.5 w-3.5 text-[#FFDA44]" />

@@ -35,6 +35,7 @@ from app.contracts.reonic_schema import (
     SignatureItem,
 )
 from app.contracts.ui_views import (
+    AudioAssetRecord,
     BlockView,
     CanonicalFactView,
     ChecklistYView,
@@ -45,6 +46,7 @@ from app.contracts.ui_views import (
     PartStateView,
     PipelineStageTrace,
     ProvenanceBadge,
+    ReadinessIssue,
     ReonicCheckboxAnswer,
     ReonicCheckboxPartAnswer,
     ReonicExportAnswer,
@@ -55,6 +57,7 @@ from app.contracts.ui_views import (
     ReonicSignatureAnswer,
     ReonicStrictExport,
     SegmentView,
+    VisitReadinessReport,
     VisitSummaryView,
 )
 from app.pipeline.checklist_compiler import (
@@ -105,7 +108,10 @@ class VisitState:
     d3_insights: list[D3InsightCard] = field(default_factory=list)
     photos: dict[str, PhotoCapturePayload] = field(default_factory=dict)
     photo_idempotency: dict[str, str] = field(default_factory=dict)
+    audio_assets: dict[str, AudioAssetRecord] = field(default_factory=dict)
+    deferred_photo_ids: set[str] = field(default_factory=set)
     vision_observations: list[VisionObservationPayload] = field(default_factory=list)
+    ingestor: Any = None  # Per-visit D2Ingestor to prevent cross-visit contamination
     seen_sync_keys: set[str] = field(default_factory=set)
     # Photos whose AI analysis failed; shown as a flag so 'not analysed' never looks like 'nothing found'.
     analysis_failed_photos: set[str] = field(default_factory=set)
@@ -113,6 +119,10 @@ class VisitState:
     item_revisions: dict[str, int] = field(default_factory=dict)
     manual_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     flag_dispositions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    submission_status: str = "not_started"
+    submitted_at: datetime | None = None
+    exception_reason: str | None = None
+    exception_note: str | None = None
     # item_id -> planner request for the consultant to capture a missing photo.
     photo_requests: dict[str, dict[str, Any]] = field(default_factory=dict)
     rules_result: Any = None  # RuleEvaluationResult | None
@@ -298,7 +308,15 @@ class ChecklistProjector:
             for pid in obs.detected_slot_part_ids:
                 _add(pid, obs.photo_id)
 
-        # 3. CanonicalFactStore photo_slot.<part_id> and image canonical keys.
+        # 3. CanonicalFactStore photo_slot.<part_id> and single-slot image canonical keys.
+        # Multi-part Image items with distinct sub-slots (e.g., "Roof surfaces to cover" vs
+        # "Roof surfaces not to cover") must NOT fan out item-level canonical keys across sibling parts.
+        titles_per_canon: dict[str, set[str]] = {}
+        for slot in compiled.image_slots:
+            titles_per_canon.setdefault(slot.canonical_key, set()).add(
+                slot.part_title.strip().lower()
+            )
+
         if visit_state.fact_store is not None:
             for slot in compiled.image_slots:
                 raw_slot = visit_state.fact_store.get_value(f"photo_slot.{slot.part_id}")
@@ -308,12 +326,13 @@ class ChecklistProjector:
                 elif isinstance(raw_slot, str) and raw_slot:
                     _add(slot.part_id, raw_slot)
 
-                raw_canon = visit_state.fact_store.get_value(slot.canonical_key)
-                if isinstance(raw_canon, list):
-                    for photo_id in raw_canon:
-                        _add(slot.part_id, str(photo_id))
-                elif isinstance(raw_canon, str) and raw_canon:
-                    _add(slot.part_id, raw_canon)
+                if len(titles_per_canon.get(slot.canonical_key, set())) <= 1:
+                    raw_canon = visit_state.fact_store.get_value(slot.canonical_key)
+                    if isinstance(raw_canon, list):
+                        for photo_id in raw_canon:
+                            _add(slot.part_id, str(photo_id))
+                    elif isinstance(raw_canon, str) and raw_canon:
+                        _add(slot.part_id, raw_canon)
 
         # 4. AdjudicationResult attachment_ids_by_part.
         adj = visit_state.adjudication_result
@@ -1493,11 +1512,34 @@ class ChecklistProjector:
             else None
         )
 
+        effective_submission_status: Any = visit_state.submission_status
+        if effective_submission_status not in ("submitted", "exception"):
+            has_activity = bool(
+                visit_state.photos
+                or visit_state.audio_assets
+                or visit_state.manual_overrides
+                or filled_total > 0
+            )
+            effective_submission_status = "in_progress" if has_activity else "not_started"
+
+        display_title = (
+            visit_state.intake.visit_label
+            or visit_state.intake.street_address
+            or f"Site Visit {visit_state.visit_id}"
+        )
+
         summary = VisitSummaryView(
             visit_id=visit_state.visit_id,
             checklist_id=visit_state.checklist_id,
             postal_code=visit_state.intake.postal_code,
             city=visit_state.intake.city,
+            title=display_title,
+            street_address=visit_state.intake.street_address,
+            homeowner_name=visit_state.intake.homeowner_name,
+            scheduled_date=visit_state.intake.scheduled_date,
+            scheduled_window=visit_state.intake.scheduled_window,
+            job_description=visit_state.intake.job_description,
+            is_current_visit=bool(getattr(visit_state.intake, "is_current_visit", False)),
             era_bucket=visit_state.intake.resolved_era_bucket,
             project_scope=list(visit_state.intake.project_scope),
             building_type=visit_state.intake.building_type,
@@ -1509,6 +1551,10 @@ class ChecklistProjector:
             needs_human_items=needs_human_total,
             missing_required_items=missing_required_total,
             open_flags_count=open_flags_count,
+            photo_count=len(visit_state.photos),
+            audio_count=len(visit_state.audio_assets),
+            submission_status=effective_submission_status,
+            submitted_at=visit_state.submitted_at,
             post_visit_action=post_visit_action,
             sync_state=SyncState.SYNCED,
         )
@@ -2013,4 +2059,234 @@ class ChecklistProjector:
             checklistType=compiled.checklist.type,
             templateName=compiled.checklist.name,
             answers=answers,
+        )
+
+    def build_readiness_report(
+        self,
+        visit_state: VisitState,
+        checklist_y: ChecklistYView,
+    ) -> VisitReadinessReport:
+        """Compute authoritative pre-departure readiness check for iOS and Backoffice."""
+        blocking: list[ReadinessIssue] = []
+        warnings: list[ReadinessIssue] = []
+        seen_ids: set[str] = set()
+        flagged_missing_parts: set[str] = set()
+
+        def _add(issue: ReadinessIssue) -> None:
+            if issue.issue_id in seen_ids:
+                return
+            seen_ids.add(issue.issue_id)
+            if issue.blocking:
+                blocking.append(issue)
+            else:
+                warnings.append(issue)
+
+        pending_photos = len(visit_state.deferred_photo_ids)
+        if pending_photos > 0:
+            _add(
+                ReadinessIssue(
+                    issue_id="pending:photo-analysis",
+                    severity="warning",
+                    category="photo_quality",
+                    title=f"{pending_photos} photo(s) pending vision analysis",
+                    detail="Run backend processing before leaving so Gemini vision can verify all uploaded photos.",
+                    blocking=True,
+                )
+            )
+
+        open_conflicts = 0
+        open_critical_flags = 0
+
+        for flag in checklist_y.flags:
+            if flag.status != "open":
+                continue
+            if flag.severity == "critical":
+                open_critical_flags += 1
+            if flag.reason in {ReviewReason.CONFLICT, ReviewReason.POST_EDIT_EVIDENCE_CONFLICT}:
+                open_conflicts += 1
+                _add(
+                    ReadinessIssue(
+                        issue_id=f"flag:{flag.flag_id}",
+                        severity="critical",
+                        category="conflict",
+                        title=flag.title,
+                        detail=flag.detail,
+                        item_id=flag.item_id,
+                        part_id=flag.part_id,
+                        flag_id=flag.flag_id,
+                        blocking=True,
+                    )
+                )
+            elif flag.reason == ReviewReason.HAZARD:
+                _add(
+                    ReadinessIssue(
+                        issue_id=f"flag:{flag.flag_id}",
+                        severity=flag.severity,
+                        category="hazard",
+                        title=flag.title,
+                        detail=flag.detail,
+                        item_id=flag.item_id,
+                        part_id=flag.part_id,
+                        flag_id=flag.flag_id,
+                        blocking=(flag.severity == "critical"),
+                    )
+                )
+            elif flag.reason in {ReviewReason.DOOR_CLOSED, ReviewReason.RETAKE_RECOMMENDED}:
+                _add(
+                    ReadinessIssue(
+                        issue_id=f"flag:{flag.flag_id}",
+                        severity=flag.severity,
+                        category="photo_quality",
+                        title=flag.title,
+                        detail=flag.detail,
+                        item_id=flag.item_id,
+                        part_id=flag.part_id,
+                        flag_id=flag.flag_id,
+                        blocking=True,
+                    )
+                )
+            elif flag.reason == ReviewReason.MISSING_PHOTO or (
+                flag.rule_code and "MISSING-PHOTO" in flag.rule_code
+            ):
+                if flag.part_id:
+                    flagged_missing_parts.add(flag.part_id)
+                _add(
+                    ReadinessIssue(
+                        issue_id=f"flag:{flag.flag_id}",
+                        severity=flag.severity,
+                        category="missing_photo",
+                        title=flag.title,
+                        detail=flag.detail,
+                        item_id=flag.item_id,
+                        part_id=flag.part_id,
+                        flag_id=flag.flag_id,
+                        blocking=True,
+                    )
+                )
+            else:
+                _add(
+                    ReadinessIssue(
+                        issue_id=f"flag:{flag.flag_id}",
+                        severity=flag.severity,
+                        category="needs_review",
+                        title=flag.title,
+                        detail=flag.detail,
+                        item_id=flag.item_id,
+                        part_id=flag.part_id,
+                        flag_id=flag.flag_id,
+                        blocking=False,
+                    )
+                )
+
+        missing_required_photos = 0
+        missing_required_non_sig = 0
+        for block in checklist_y.blocks:
+            if not block.visible:
+                continue
+            for seg in block.segments:
+                if not seg.visible:
+                    continue
+                for item in seg.items:
+                    if not item.visible or item.item_type in DISPLAY_ONLY_TYPES:
+                        continue
+                    if item.item_type == "Image":
+                        for part in item.parts:
+                            if (
+                                part.required
+                                and part.status == FieldStatus.MISSING
+                                and not part.attachment_ids
+                            ):
+                                missing_required_photos += 1
+                                if part.part_id not in flagged_missing_parts:
+                                    _add(
+                                        ReadinessIssue(
+                                            issue_id=f"missing-photo:{part.part_id}",
+                                            severity="warning",
+                                            category="missing_photo",
+                                            title=f"Missing photo: {part.label}",
+                                            detail=f"Take a clear photo for '{part.label}' before leaving the site.",
+                                            item_id=item.item_id,
+                                            part_id=part.part_id,
+                                            blocking=True,
+                                        )
+                                    )
+                    elif item.item_type == "Signature":
+                        if item.required and item.status != FieldStatus.FILLED:
+                            _add(
+                                ReadinessIssue(
+                                    issue_id=f"signature:{item.item_id}",
+                                    severity="info",
+                                    category="needs_review",
+                                    title=f"Signature pending: {item.title}",
+                                    detail="Collect signature before final handover.",
+                                    item_id=item.item_id,
+                                    blocking=False,
+                                )
+                            )
+                    elif item.required and item.status == FieldStatus.MISSING:
+                        missing_required_non_sig += 1
+                        _add(
+                            ReadinessIssue(
+                                issue_id=f"missing-field:{item.item_id}",
+                                severity="warning",
+                                category="missing_field",
+                                title=f"Missing answer: {item.title}",
+                                detail=f"Fill in '{item.title}' or record a voice note covering this detail.",
+                                item_id=item.item_id,
+                                blocking=True,
+                            )
+                        )
+                    elif item.status == FieldStatus.NEEDS_HUMAN and not any(
+                        i.item_id == item.item_id for i in blocking
+                    ):
+                        _add(
+                            ReadinessIssue(
+                                issue_id=f"review:{item.item_id}",
+                                severity="info",
+                                category="needs_review",
+                                title=f"Confirm: {item.title}",
+                                detail="AI proposed a value or detected uncertainty. Quick confirmation recommended.",
+                                item_id=item.item_id,
+                                blocking=False,
+                            )
+                        )
+
+        is_ready = len(blocking) == 0
+        if is_ready:
+            rec_action: Any = "ready_to_submit"
+            summary_msg = "Checklist is verified and ready to submit."
+        elif open_conflicts > 0:
+            rec_action = "resolve_conflicts"
+            summary_msg = f"{open_conflicts} conflict(s) need confirmation before leaving."
+        elif open_critical_flags > 0:
+            rec_action = "review_hazards"
+            summary_msg = f"{open_critical_flags} safety hazard(s) require on-site verification."
+        elif missing_required_photos > 0 or pending_photos > 0:
+            rec_action = "capture_missing_photos"
+            summary_msg = f"{missing_required_photos} required photo(s) still missing."
+        else:
+            rec_action = "complete_required_fields"
+            summary_msg = f"{missing_required_non_sig} required checklist field(s) still missing."
+
+        total_items = checklist_y.summary.total_items
+        filled_items = checklist_y.summary.filled_items
+        completion_pct = round((filled_items / total_items) * 100.0, 1) if total_items > 0 else 0.0
+
+        return VisitReadinessReport(
+            visit_id=visit_state.visit_id,
+            visit_revision=visit_state.visit_revision,
+            is_ready_to_leave=is_ready,
+            recommended_action=rec_action,
+            summary_message=summary_msg,
+            completion_pct=completion_pct,
+            total_items=total_items,
+            filled_items=filled_items,
+            missing_required_items=checklist_y.summary.missing_required_items,
+            missing_required_photos=missing_required_photos,
+            open_conflicts=open_conflicts,
+            open_critical_flags=open_critical_flags,
+            pending_photo_analysis=pending_photos,
+            blocking_issues=blocking,
+            warnings=warnings,
+            submission_status=checklist_y.summary.submission_status,
         )
