@@ -42,6 +42,19 @@ def seed_demo_visit(pipeline: VisitPipeline) -> bool:
     return True
 
 
+def _retention_days() -> int | None:
+    """VISIT_RETENTION_DAYS (GDPR #47): unset or invalid means keep visits indefinitely."""
+    raw = os.environ.get("VISIT_RETENTION_DAYS", "").strip()
+    if not raw:
+        return None
+    try:
+        days = int(raw)
+    except ValueError:
+        log.warning("VISIT_RETENTION_DAYS is not an integer; retention disabled.")
+        return None
+    return days if days > 0 else None
+
+
 def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
     """Create and configure a FastAPI application wired to a VisitPipeline instance."""
 
@@ -63,6 +76,12 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
             )
         except Exception as exc:  # noqa: BLE001
             log.warning("ClickHouse warmup degraded to fallback (%s).", type(exc).__name__)
+        retention_days = _retention_days()
+        if retention_days is not None:
+            erased = await anyio.to_thread.run_sync(
+                active_pipeline.erase_visits_older_than, retention_days
+            )
+            log.info("Retention: erased %d visit(s) older than %d days.", len(erased), retention_days)
         # Opt-in so tests and fresh stores stay empty unless the demo asks for the seed.
         if os.environ.get("SEED_DEMO_VISIT", "").strip() == "1":
             seeded = await anyio.to_thread.run_sync(seed_demo_visit, active_pipeline)

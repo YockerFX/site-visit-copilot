@@ -8,11 +8,12 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -886,6 +887,56 @@ class VisitPipeline:
                 return cleaned in self._get_state(visit_id).photo_idempotency
         except (VisitNotFoundError, ValidationDomainError):
             return False
+
+    def server_stored_photo_ids(self, visit_id: str) -> set[str]:
+        """Photo ids whose bytes this server stored under the visit's media dir (#46).
+
+        Records registered over /sync without an upload have no server-side file and are
+        excluded, so client observations cannot bind to them.
+        """
+        with self._lock:
+            state = self._get_state(visit_id)
+            media_root = self._media_dir(state.visit_id).resolve()
+            stored: set[str] = set()
+            for photo_id, photo in state.photos.items():
+                if not photo.storage_uri:
+                    continue
+                path = Path(photo.storage_uri).resolve()
+                if path.is_relative_to(media_root) and path.is_file():
+                    stored.add(photo_id)
+            return stored
+
+    def delete_visit(self, visit_id: str) -> None:
+        """Erase a visit (GDPR #47): state, snapshot, event log, media and in-memory indexes.
+
+        Raises VisitNotFoundError for unknown ids. Paths are derived from the validated id only.
+        """
+        safe_id = _validate_visit_id(visit_id)
+        with self._lock:
+            if not self.has_visit(safe_id):
+                raise VisitNotFoundError(visit_id)
+            state = self._visits.pop(safe_id, None)
+            photo_ids: set[str] = set()
+            if state is not None:
+                photo_ids = set(state.photos) | {o.photo_id for o in state.vision_observations}
+            for pid in photo_ids:
+                self.ingestor._photo_observations.pop(pid, None)
+                self._analysis_failed.discard(pid)
+            if VISIT_STORE_SAFE_ID_RE.fullmatch(safe_id):
+                self.visit_store.delete_visit(safe_id)
+            visit_dir = self._visit_dir(safe_id)
+            if visit_dir.is_dir():
+                shutil.rmtree(visit_dir)
+        log.info("Visit %s erased.", safe_id)
+
+    def erase_visits_older_than(self, days: int) -> list[str]:
+        """Retention (#47): erase visits created more than ``days`` days ago; returns erased ids."""
+        cutoff = utc_now() - timedelta(days=days)
+        with self._lock:
+            expired = [vid for vid, st in self._visits.items() if st.created_at < cutoff]
+            for vid in expired:
+                self.delete_visit(vid)
+        return expired
 
     def photo_count(self, visit_id: str) -> int:
         """Return the number of stored photos for ``visit_id`` (0 if not found)."""

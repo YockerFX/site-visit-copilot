@@ -574,6 +574,31 @@ class VisitStore:
             )
             return True
 
+    def delete_visit(self, visit_id: str) -> bool:
+        """Erase a visit (GDPR): snapshot, event log, idempotency ledgers and in-memory caches.
+
+        Only the store's own files (``events.jsonl``, ``snapshot.json``) are removed here;
+        the caller owns the rest of the visit directory. Returns True if anything existed.
+        """
+        safe_id = validate_visit_id(visit_id)
+        with self._create_lock, self._get_thread_lock(safe_id):
+            existed = False
+            with self._meta_lock:
+                existed |= self._visits.pop(safe_id, None) is not None
+                existed |= self._events.pop(safe_id, None) is not None
+                self._next_seq.pop(safe_id, None)
+                self._idempotency_keys.pop(safe_id, None)
+                self._idempotency_events.pop(safe_id, None)
+                for key in [k for k, v in self._create_idempotency_index.items() if v == safe_id]:
+                    del self._create_idempotency_index[key]
+            for path in (self._events_path(safe_id), self._snapshot_path(safe_id)):
+                if path.is_file():
+                    path.unlink()
+                    existed = True
+            with self._meta_lock:
+                self._visit_thread_locks.pop(safe_id, None)
+            return existed
+
     def _cleanup_stale_temps(self, visit_dir: Path) -> int:
         cleaned = 0
         for child in visit_dir.iterdir():
