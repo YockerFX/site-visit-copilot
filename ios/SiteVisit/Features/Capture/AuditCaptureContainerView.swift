@@ -6,11 +6,8 @@ struct AuditCaptureContainerView: View {
     let focusSlotId: String?
     let onSaveAndExit: () -> Void
     let onSubmitAudit: () -> Void
-    /// Mode requested by the route; applied once so later user switches are not overridden.
-    var initialMode: CaptureMode? = nil
 
     @State private var isShowingQuickNoteSheet = false
-    @State private var didApplyInitialMode = false
 
     var body: some View {
         ZStack {
@@ -27,15 +24,11 @@ struct AuditCaptureContainerView: View {
             }
         }
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        // Checklist mode uses the outer stack's bar; a nested NavigationStack here reset the whole
+        // Today path, so "Switch to checklist" threw Uwe back to the visit list.
+        .toolbar(viewModel.mode == .auto ? .hidden : .visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task {
-            if !didApplyInitialMode {
-                didApplyInitialMode = true
-                if let initialMode {
-                    viewModel.switchMode(to: initialMode)
-                }
-            }
             await viewModel.loadPersistedSession()
             if viewModel.mode == .auto {
                 await viewModel.startCameraPipeline()
@@ -68,42 +61,43 @@ struct AuditCaptureContainerView: View {
     }
 
     private var checklistScreen: some View {
-        NavigationStack {
-            ManualChecklistView(
-                viewModel: viewModel,
-                apiClient: apiClient,
-                focusSlotId: focusSlotId,
-                showBottomSubmitButton: true,
-                onSubmitAudit: onSubmitAudit
-            )
-            .navigationTitle("Checklist")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Done") {
-                        onSaveAndExit()
-                    }
+        ManualChecklistView(
+            viewModel: viewModel,
+            apiClient: apiClient,
+            focusSlotId: focusSlotId,
+            showBottomSubmitButton: true,
+            onSubmitAudit: onSubmitAudit
+        )
+        .navigationTitle("Checklist")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Done") {
+                    onSaveAndExit()
                 }
-                ToolbarItem(placement: .principal) {
-                    Picker("Mode", selection: Binding(
-                        get: { viewModel.mode },
-                        set: { viewModel.switchMode(to: $0) }
-                    )) {
-                        Text("Walkthrough").tag(CaptureMode.auto)
-                        Text("Checklist").tag(CaptureMode.manual)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 210)
+                .accessibilityIdentifier("checklist.done")
+            }
+            ToolbarItem(placement: .principal) {
+                Picker("Mode", selection: Binding(
+                    get: { viewModel.mode },
+                    set: { viewModel.switchMode(to: $0) }
+                )) {
+                    Text("Walkthrough").tag(CaptureMode.auto)
+                    Text("Checklist").tag(CaptureMode.manual)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await viewModel.toggleAudioRecording(zoneId: nil, slotId: nil) }
-                    } label: {
-                        Image(systemName: viewModel.isRecordingAudio ? "stop.circle.fill" : "mic")
-                            .foregroundStyle(viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.primaryBlue)
-                    }
-                    .accessibilityLabel(viewModel.isRecordingAudio ? "Stop recording" : "Record note")
+                .pickerStyle(.segmented)
+                .frame(width: 210)
+                .accessibilityIdentifier("capture.modePicker")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await viewModel.toggleAudioRecording(zoneId: nil, slotId: nil) }
+                } label: {
+                    Image(systemName: viewModel.isRecordingAudio ? "stop.circle.fill" : "mic")
+                        .foregroundStyle(viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.primaryBlue)
                 }
+                .accessibilityLabel(viewModel.isRecordingAudio ? "Stop recording" : "Record note")
+                .accessibilityIdentifier("checklist.record")
             }
         }
     }

@@ -62,6 +62,12 @@ final class UITestLaunchTests: XCTestCase {
         let again = container.auditSession(for: "demo-lindenweg", initialMode: .auto)
         XCTAssertTrue(first === again)
         XCTAssertEqual(again.mode, .manual, "Checklist mode chosen by the user must not snap back to the walkthrough")
+
+        // A newly pushed walkthrough route applies its mode exactly once.
+        container.requestCaptureMode(.auto, for: "demo-lindenweg")
+        XCTAssertEqual(container.auditSession(for: "demo-lindenweg", initialMode: .auto).mode, .auto)
+        again.switchMode(to: .manual)
+        XCTAssertEqual(container.auditSession(for: "demo-lindenweg", initialMode: .auto).mode, .manual)
     }
 
     func testLiveURLLeavesMockMode() {

@@ -18,6 +18,7 @@ final class AppContainer {
 
     private(set) var syncSnapshot: SyncQueueSnapshot = .idle
     private var activeSessions: [String: AuditSessionViewModel] = [:]
+    @ObservationIgnored private var pendingCaptureModes: [String: CaptureMode] = [:]
     private var cachedChecklists: [String: AuditChecklist] = [:]
     private var cachedVisitsById: [String: VisitSummary] = [:]
 
@@ -149,13 +150,22 @@ final class AppContainer {
         )
     }
 
+    /// Called when a capture route is pushed; the next `auditSession(for:)` lookup applies it once.
+    func requestCaptureMode(_ mode: CaptureMode, for visitId: String) {
+        pendingCaptureModes[visitId] = mode
+    }
+
     func auditSession(for visitId: String, initialMode: CaptureMode) -> AuditSessionViewModel {
         if let existing = activeSessions[visitId] {
             if let fresh = cachedChecklists[visitId] {
                 existing.applyRefreshedChecklist(fresh)
             }
-            // initialMode only applies to new sessions. Switching here ran inside MainTabView's body,
-            // so every re-render forced the mode back and "Switch to checklist" snapped to the walkthrough.
+            // Only a freshly pushed route may change the mode. This runs inside MainTabView's body, so
+            // switching unconditionally re-forced the route mode on every re-render and
+            // "Switch to checklist" snapped straight back to the walkthrough.
+            if let requested = pendingCaptureModes.removeValue(forKey: visitId) {
+                existing.switchMode(to: requested)
+            }
             return existing
         }
 
