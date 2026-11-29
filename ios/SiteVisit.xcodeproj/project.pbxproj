@@ -11,6 +11,7 @@
 		CD8042B1E0443D7856AB3232 /* AppContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33C58650380CA56B8513B8F1 /* AppContainer.swift */; };
 		935CB4269ACE9CE963AA4226 /* AppRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF40CF203BBCE76ADAC18584 /* AppRoute.swift */; };
 		67419F3FD1EF44BF8EF1831C /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2512794E1F9ECE828AF3A5A /* AppTab.swift */; };
+		1E3626F45E8238F5C86B53DD /* DebugScreenshotMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89B7BE16BD146BC2858EFE8 /* DebugScreenshotMode.swift */; };
 		514CC8AAC786110217C5D004 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A68469D6E08BA39A60C414 /* MainTabView.swift */; };
 		A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501298996E7B4838099F0955 /* SiteVisitApp.swift */; };
 		561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5288B4319D233E1CFA215B45 /* ReonicComponents.swift */; };
@@ -118,6 +119,7 @@
 		33C58650380CA56B8513B8F1 /* AppContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContainer.swift; sourceTree = "<group>"; };
 		CF40CF203BBCE76ADAC18584 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
 		E2512794E1F9ECE828AF3A5A /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
+		C89B7BE16BD146BC2858EFE8 /* DebugScreenshotMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugScreenshotMode.swift; sourceTree = "<group>"; };
 		F4A68469D6E08BA39A60C414 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		501298996E7B4838099F0955 /* SiteVisitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteVisitApp.swift; sourceTree = "<group>"; };
 		24DCE895EB831B221051B4C8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -265,6 +267,7 @@
 				33C58650380CA56B8513B8F1 /* AppContainer.swift */,
 				CF40CF203BBCE76ADAC18584 /* AppRoute.swift */,
 				E2512794E1F9ECE828AF3A5A /* AppTab.swift */,
+				C89B7BE16BD146BC2858EFE8 /* DebugScreenshotMode.swift */,
 				F4A68469D6E08BA39A60C414 /* MainTabView.swift */,
 				501298996E7B4838099F0955 /* SiteVisitApp.swift */,
 			);
@@ -757,6 +760,7 @@
 				CD8042B1E0443D7856AB3232 /* AppContainer.swift in Sources */,
 				935CB4269ACE9CE963AA4226 /* AppRoute.swift in Sources */,
 				67419F3FD1EF44BF8EF1831C /* AppTab.swift in Sources */,
+				1E3626F45E8238F5C86B53DD /* DebugScreenshotMode.swift in Sources */,
 				514CC8AAC786110217C5D004 /* MainTabView.swift in Sources */,
 				A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */,
 				561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */,

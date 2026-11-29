@@ -6,6 +6,10 @@ struct MainTabView: View {
     @State private var selectedTab: AppTab = .home
     @State private var homePath: [AppRoute] = []
     @State private var schedulePath: [AppRoute] = []
+    #if DEBUG
+    @State private var debugForceSignIn = DebugScreenshotMode.screen == "signin"
+    @State private var debugCaptureTarget: DebugCaptureTarget?
+    #endif
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -21,8 +25,7 @@ struct MainTabView: View {
                     .task {
                         await container.refreshSyncSnapshot()
                         #if DEBUG
-                        if homePath.isEmpty,
-                           let preview = ProcessInfo.processInfo.environment["SITEVISIT_PREVIEW_SCREEN"] {
+                        if homePath.isEmpty, let preview = DebugScreenshotMode.screen {
                             await openDebugPreviewScreen(preview)
                             return
                         }
@@ -57,6 +60,13 @@ struct MainTabView: View {
         .fullScreenCover(isPresented: signInPresented) {
             SignInView(container: container)
         }
+        #if DEBUG
+        .fullScreenCover(item: $debugCaptureTarget) { target in
+            NavigationStack {
+                debugCaptureView(for: target)
+            }
+        }
+        #endif
         .task {
             // Sessions have a fixed lifetime; drop an expired one before the server has to refuse it.
             while !Task.isCancelled {
@@ -73,7 +83,12 @@ struct MainTabView: View {
 
     private var signInPresented: Binding<Bool> {
         Binding(
-            get: { container.requiresSignIn },
+            get: {
+                #if DEBUG
+                if debugForceSignIn { return true }
+                #endif
+                return container.requiresSignIn
+            },
             set: { _ in }
         )
     }
@@ -191,14 +206,42 @@ struct MainTabView: View {
             container.rememberChecklist(checklist)
         }
         switch screen.lowercased() {
+        case "schedule":
+            selectedTab = .schedule
+        case "settings":
+            selectedTab = .settings
+        case "object":
+            homePath = [.objectDetail(visit)]
         case "step":
             homePath = [.activeAudit(visitId: visit.id, initialMode: .auto, focusSlotId: "meter_cabinet_open")]
-        case "gate":
+        case "auto":
+            debugCaptureTarget = DebugCaptureTarget(mode: .auto, visitId: visit.id)
+        case "manual":
+            debugCaptureTarget = DebugCaptureTarget(mode: .manual, visitId: visit.id)
+        case "gate", "review", "forcepass":
             homePath = [.auditReview(visitId: visit.id)]
-        case "safe_to_leave":
+        case "safe_to_leave", "submitted":
             homePath = [.auditSubmitted(visitId: visit.id, wasForcePassed: false, reasonLabel: nil, note: nil)]
         default:
+            // "home" and "signin" need no navigation.
             break
+        }
+    }
+
+    @ViewBuilder
+    private func debugCaptureView(for target: DebugCaptureTarget) -> some View {
+        let session = container.auditSession(for: target.visitId, initialMode: target.mode)
+        Group {
+            switch target.mode {
+            case .auto:
+                AutoCaptureView(viewModel: session, onOpenQuickNote: {}, onSubmitAudit: {})
+            case .manual:
+                ManualChecklistView(viewModel: session, focusSlotId: nil, onSubmitAudit: {})
+            }
+        }
+        .task {
+            await session.loadPersistedSession()
+            await session.loadPlannerRequests()
         }
     }
     #endif
@@ -267,5 +310,17 @@ private struct AuditReviewDestination: View {
                 viewModel = container.makeReviewViewModel(for: visitId)
             }
         }
+        #if DEBUG
+        .task {
+            guard DebugScreenshotMode.screen == "forcepass" else { return }
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(500))
+                if let review = viewModel, review.phase == .actionRequired {
+                    review.isShowingForcePassSheet = true
+                    return
+                }
+            }
+        }
+        #endif
     }
 }
