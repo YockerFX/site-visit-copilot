@@ -1,9 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Reonic iOS brand tokens aligned with the Reonic iOS Brand Guide (v2.18).
-/// Pure white canvas, 1 pt hairlines (#F0F0F2), single Indigo accent (#374BE6),
-/// FAB blue (#1C71EF), and category dots.
+/// App design tokens: white canvas, 1 pt hairlines (#F0F0F2), a single Indigo
+/// accent (#374BE6), category dot colors, typography and layout metrics.
 enum ReonicTheme {
     enum Colors {
         // Surfaces & Neutrals
@@ -16,12 +15,8 @@ enum ReonicTheme {
 
         // Primary Interaction Accent (Reonic Indigo)
         static let primaryBlue = Color.dynamic(0x374BE6, 0x7B87F2)
-        static let primaryBluePressed = Color(hex: 0x293AC4)
         static let accentIndigo = Color.dynamic(0x374BE6, 0x7B87F2)
         static let accentIndigoTint = Color.dynamic(0xE8E9FB, 0x2A2F5C)
-        static let tabSelected = Color.dynamic(0xEDF0FF, 0x262C5A)
-        static let eventFill = Color.dynamic(0xDDE1FC, 0x262C5A)
-        static let fabBlue = Color(hex: 0x1C71EF)
 
         // Brand & Category Dots
         static let navy = Color(hex: 0x071B71)
@@ -106,10 +101,8 @@ enum ReonicTheme {
         static let primaryCTAHeight: CGFloat = 56
         static let cardCornerRadius: CGFloat = 14
         static let chipCornerRadius: CGFloat = 6
-        static let menuCornerRadius: CGFloat = 20
         static let cardPadding: CGFloat = 14
         static let accentStripeWidth: CGFloat = 4
-        static let fabSize: CGFloat = 56
     }
 }
 
