@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { AlertCircle, Circle, Sparkles } from 'lucide-react'
+import { DEMO_IDS } from '@/data/demoIds'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import {
   ApiClientError,
@@ -65,8 +66,6 @@ import type {
   WorkspaceRoleView,
 } from '@/types/visit'
 
-// Reonic ImagePart 'Service connection box (HAK)' (app/mappings/reonic_h360_offer_en.json).
-const HAK_REONIC_PART_ID = 'd9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0'
 
 // Timeline group label for events created during this session.
 function todayGroupLabel(): string {
@@ -164,7 +163,7 @@ function hydrateDemoVisits(): VisitRecord[] {
     const vdeInsight = preview.d3_insights.find((d) => d.tier === 'VNB_TAB_PROFILE')
     const asbestosInsight = preview.d3_insights.find((d) => d.tier === 'RISK_PRIOR')
     const enrichedFlags = v.flags.map((f) => {
-      if (f.id === 'flag_meter_cabinet' && vdeInsight) {
+      if (f.id === DEMO_IDS.flagMeterCabinet && vdeInsight) {
         return {
           ...f,
           d3FactId: vdeInsight.d3_fact_id,
@@ -172,7 +171,7 @@ function hydrateDemoVisits(): VisitRecord[] {
           flagStatus: f.resolved ? ('resolved' as const) : ('open' as const),
         }
       }
-      if (f.id === 'flag_asbestos' && asbestosInsight) {
+      if (f.id === DEMO_IDS.flagAsbestos && asbestosInsight) {
         return {
           ...f,
           d3FactId: asbestosInsight.d3_fact_id,
@@ -1004,7 +1003,7 @@ export function App() {
     try {
       const blob = await (await fetch('/demo-photos/demo-lindenweg/08_hak_service_connection_box.jpg')).blob()
       const file = new File([blob], '08_hak_service_connection_box.jpg', { type: 'image/jpeg' })
-      await uploadVisitPhoto(visit.id, file, HAK_REONIC_PART_ID)
+      await uploadVisitPhoto(visit.id, file, DEMO_IDS.hakReonicPartId)
       const fresh = await fetchChecklistY(visit.id)
       updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
       setApiBannerError(null)
@@ -1075,7 +1074,7 @@ export function App() {
           return item
         }),
         flags: curr.flags.map((f) =>
-          f.id === 'flag_hak_missing' ? { ...f, resolved: true, flagStatus: 'resolved' } : f,
+          f.id === DEMO_IDS.flagHakMissing ? { ...f, resolved: true, flagStatus: 'resolved' } : f,
         ),
         timeline: [
           {

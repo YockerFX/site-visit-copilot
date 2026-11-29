@@ -11,6 +11,7 @@ import {
   Phone,
   Send,
 } from 'lucide-react'
+import { DEMO_IDS } from '@/data/demoIds'
 import { cn } from '@/lib/utils'
 import type { VisitRecord } from '@/types/visit'
 
@@ -185,7 +186,7 @@ export function CustomerSupportPanel({
               </ul>
             )}
 
-            {!hasHakPhoto && visit.id === 'demo-lindenweg' && (
+            {!hasHakPhoto && visit.id === DEMO_IDS.visitLindenweg && (
               <button
                 type="button"
                 onClick={onSimulateHakPhoto}
