@@ -40,6 +40,20 @@ service_url() {
   "${G[@]}" run services describe "$1" --region="$REGION" --format='value(status.url)' 2>/dev/null || true
 }
 
+# Cloud Run serves every service under two hostnames (hash form and project-number form).
+# CORS must list both, otherwise the backoffice breaks when opened via the other URL.
+service_origins() {
+  local url num
+  url="$(service_url "$1")"
+  [ -n "$url" ] || return 0
+  num="$("${G[@]}" projects describe "$GCP_PROJECT" --format='value(projectNumber)' 2>/dev/null || true)"
+  if [ -n "$num" ]; then
+    printf '%s,https://%s-%s.%s.run.app' "$url" "$1" "$num" "$REGION"
+  else
+    printf '%s' "$url"
+  fi
+}
+
 image_ref() {
   local tag="${IMAGE_TAG:-$(git rev-parse --short HEAD)}"
   printf '%s-docker.pkg.dev/%s/%s/%s:%s' "$REGION" "$GCP_PROJECT" "$REPO" "$1" "$tag"
@@ -86,7 +100,7 @@ backend() {
   image="$(image_ref "$BACKEND")"
   if [ "$SKIP_BUILD" != 1 ]; then "${G[@]}" builds submit --tag "$image" .; fi
 
-  origins="$(service_url "$BACKOFFICE")"
+  origins="$(service_origins "$BACKOFFICE")"
   origins="${origins:-${ALLOWED_ORIGINS:-http://localhost:5173}}"
   for name in "${PLAIN_VARS[@]}"; do
     val="$(env_value "$name")"
@@ -135,9 +149,9 @@ YAML
   "${G[@]}" run deploy "$BACKOFFICE" --image="$image" --region="$REGION" \
     --min-instances=0 --max-instances=2 --port=8080 --allow-unauthenticated
   bo_url="$(service_url "$BACKOFFICE")"
-  # CORS: the backend must allow exactly the backoffice origin
+  # CORS: the backend must allow exactly the backoffice origins (both Cloud Run hostnames)
   "${G[@]}" run services update "$BACKEND" --region="$REGION" \
-    --update-env-vars="^@^ALLOWED_ORIGINS=$bo_url" >/dev/null
+    --update-env-vars="^@^ALLOWED_ORIGINS=$(service_origins "$BACKOFFICE")" >/dev/null
   echo "backoffice: $bo_url"
 }
 
