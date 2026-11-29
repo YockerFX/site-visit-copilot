@@ -24,8 +24,6 @@ import json
 import os
 import re
 import sys
-import tempfile
-import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,8 +32,20 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parent
 VISITS_DIR = ROOT / "visits"
-NOT_SCORED = {"building.year"}  # comes from the intake, not from extraction
-DEFAULT_SCOPE = ["pv", "battery", "heat_pump"]
+# Run as a script, sys.path[0] is eval/ and `eval` would resolve to this file; the repo root
+# must come first so `eval` is the package and `app` is importable.
+if sys.path[:1] != [str(REPO_ROOT)]:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from eval.common import (
+    DEFAULT_POSTAL_CODE,
+    DEFAULT_SCOPE,
+    NOT_SCORED,
+    load_visit,
+    matches,
+    non_prior,
+    run_through_pipeline,
+)
 
 # expected flag text -> regex over "rule_code title detail" of a raised flag
 FLAG_PATTERNS: dict[str, str] = {
@@ -57,28 +67,6 @@ MISSING_PHOTO_PATTERNS: dict[str, str] = {
     "house_front": r"house front|whole house|front of the house",
 }
 _MISSING_PREFIX = "Missing required photo: "
-
-
-def _norm(v: Any) -> Any:
-    if isinstance(v, list):
-        return sorted(str(x).strip().lower() for x in v)
-    if isinstance(v, bool):
-        return v
-    if isinstance(v, (int, float)):
-        return float(v)
-    return str(v).strip().lower()
-
-
-def _matches(actual: Any, expected: Any) -> bool:
-    a, e = _norm(actual), _norm(expected)
-    if isinstance(a, list) and not isinstance(e, list):
-        return e in a
-    return a == e
-
-
-def _non_prior(fact: dict) -> bool:
-    prov = fact.get("provenance") or []
-    return bool(prov) and any(p.get("source_type") != "d3_prior" for p in prov)
 
 
 def _flag_text(flag: dict) -> str:
@@ -136,14 +124,14 @@ def score_view(expected: dict, view: dict) -> dict[str, Any]:
         filled = {
             ck: facts[ck].get("value")
             for ck in targets
-            if ck in facts and facts[ck].get("value") is not None and _non_prior(facts[ck])
+            if ck in facts and facts[ck].get("value") is not None and non_prior(facts[ck])
         }
         if status == "filled" and "value" in exp:
             pairs = bridge.translate(key, exp["value"])
             if not pairs:
                 row["result"] = "unscorable"
             else:
-                ok = all(ck in facts and _matches(facts[ck].get("value"), cv) for ck, cv in pairs)
+                ok = all(ck in facts and matches(facts[ck].get("value"), cv) for ck, cv in pairs)
                 row.update(
                     result="ok" if ok else "wrong",
                     want={ck: cv for ck, cv in pairs},
@@ -197,47 +185,16 @@ def score_view(expected: dict, view: dict) -> dict[str, Any]:
 
 
 def run_visit(vdir: Path) -> dict[str, Any]:
-    from app.adapters.clickhouse_store import ClickHouseStore
-    from app.contracts.d2_ingest import (
-        D2EventEnvelope,
-        SyncBatchRequest,
-        TranscriptChunkPayload,
-    )
-    from app.contracts.ui_views import D1Intake
-    from app.pipeline.orchestrator import VisitPipeline
-
-    expected = json.loads((vdir / "expected.json").read_text(encoding="utf-8"))
-    transcript = json.loads((vdir / "transcript.json").read_text(encoding="utf-8"))
+    expected, transcript = load_visit(vdir)
     intake = expected.get("intake") or {}
-    with tempfile.TemporaryDirectory(prefix="eval_visit_") as tmp:
-        # the pipeline gets its own offline store: eval visits must not feed the live flywheel
-        pipeline = VisitPipeline(
-            ch_store=ClickHouseStore(force_mode="fallback_json"), storage_dir=Path(tmp) / "visits"
-        )
-        started = time.perf_counter()
-        view = pipeline.create_visit(
-            D1Intake(
-                postal_code=str(intake.get("postal_code", "68159")),
-                construction_year=expected["items"]["building.year"]["value"],
-                project_scope=intake.get("project_scope", DEFAULT_SCOPE),
-            )
-        )
-        vid = view.visit_id
-        for name, slot in expected.get("photos", {}).items():
-            data = (vdir / "photos" / name).read_bytes()
-            pipeline.store_photo(vid, data, name, hint_part_id=slot)
-        transcript.setdefault("source", "external_stt")
-        env = D2EventEnvelope(
-            event_id=f"eval-{vid}-t1",
-            visit_id=vid,
-            idempotency_key=f"{vid}:transcript:1",
-            client_seq=1,
-            event_kind="transcript_chunk",
-            payload=TranscriptChunkPayload.model_validate(transcript),
-        )
-        pipeline.sync_events(vid, SyncBatchRequest(visit_id=vid, events=[env]))
-        out = pipeline.get_checklist_y(vid).model_dump(mode="json")
-        elapsed = time.perf_counter() - started
+    out, _records, elapsed = run_through_pipeline(
+        vdir,
+        expected,
+        transcript,
+        postal_code=str(intake.get("postal_code", DEFAULT_POSTAL_CODE)),
+        project_scope=intake.get("project_scope", DEFAULT_SCOPE),
+        event_prefix="eval",
+    )
     result = score_view(expected, out)
     result.update(
         visit=vdir.name,
@@ -371,8 +328,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.fast:
         os.environ["MOCK_GEMINI"] = "1"
-    if str(REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT))
     from app import config
     from app.adapters.clickhouse_store import ClickHouseStore
 
