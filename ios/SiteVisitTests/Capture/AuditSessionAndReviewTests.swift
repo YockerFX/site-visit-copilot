@@ -291,3 +291,12 @@ final class AuditSessionAndReviewTests: XCTestCase {
         XCTAssertEqual(vm.phase, .passed, "only a non-blocking hint is left, so standard submit is offered")
     }
 }
+
+@MainActor
+final class ReviewErrorMessageTests: XCTestCase {
+    func testOfflineErrorIsPlainSentence() {
+        let msg = AuditReviewViewModel.plainMessage(for: URLError(.notConnectedToInternet))
+        XCTAssertFalse(msg.contains("NSURLErrorDomain"))
+        XCTAssertTrue(msg.contains("saved on this iPhone"))
+    }
+}
