@@ -14,6 +14,8 @@ final class AppConfig {
         static let simulateOffline = "sitevisit.config.simulateOffline"
         static let isFollowUpSpeechMuted = "sitevisit.config.isFollowUpSpeechMuted"
         static let activeVisitId = "sitevisit.session.activeVisitId"
+        static let authUser = "sitevisit.auth.user"
+        static let authExpiresAt = "sitevisit.auth.expiresAt"
     }
 
     static let defaultBaseURLString = "http://localhost:8000"
@@ -63,6 +65,11 @@ final class AppConfig {
         }
     }
 
+    /// Non-secret half of the current login (the token itself lives in the Keychain).
+    private(set) var session: AuthSession?
+    /// Shown once on the sign-in screen, for example after a 401.
+    var sessionNotice: String?
+
     private(set) var hasStoredAPIToken: Bool = false
     private(set) var apiTokenSourceLabel: String = "Not set"
 
@@ -84,6 +91,22 @@ final class AppConfig {
             return url
         }
         return URL(string: Self.defaultBaseURLString)!
+    }
+
+    /// A usable credential exists: an unexpired login session, or a manual developer token.
+    func hasValidCredential(now: Date = Date()) -> Bool {
+        // hasStoredAPIToken mirrors the Keychain (and the debug env token) and is observable.
+        guard hasStoredAPIToken else { return false }
+        if let session {
+            return !session.isExpired(now: now)
+        }
+        return true
+    }
+
+    /// The sign-in screen is shown for the live backend whenever there is no valid credential.
+    /// Offline demo (mock) mode talks to no server, so it needs no account.
+    var requiresSignIn: Bool {
+        !useMockBackend && !hasValidCredential()
     }
 
     init(
@@ -141,7 +164,56 @@ final class AppConfig {
         self.simulateOffline = userDefaults.bool(forKey: Keys.simulateOffline)
         self.isFollowUpSpeechMuted = userDefaults.bool(forKey: Keys.isFollowUpSpeechMuted)
         self.activeVisitId = userDefaults.string(forKey: Keys.activeVisitId)
+        self.session = Self.loadSession(from: userDefaults)
+        if self.session != nil, tokenStore.readToken() == nil {
+            // Keychain was wiped (new device restore, manual clear): the stored login is meaningless.
+            Self.removeSessionRecord(from: userDefaults)
+            self.session = nil
+        }
         refreshAPITokenStatus(environment: environment)
+    }
+
+    /// Stores a fresh login: token in the Keychain, user and expiry in UserDefaults.
+    func storeSession(token: String, session: AuthSession) throws {
+        try tokenStore.saveToken(token)
+        let encodedUser = try JSONEncoder().encode(session.user)
+        defaults.set(encodedUser, forKey: Keys.authUser)
+        defaults.set(session.expiresAt.timeIntervalSince1970, forKey: Keys.authExpiresAt)
+        self.session = session
+        sessionNotice = nil
+        refreshAPITokenStatus()
+    }
+
+    /// Signs out locally: drops the Keychain token and the stored login.
+    func endSession(notice: String? = nil) {
+        try? tokenStore.deleteToken()
+        Self.removeSessionRecord(from: defaults)
+        session = nil
+        sessionNotice = notice
+        refreshAPITokenStatus()
+    }
+
+    /// Ends the session if its expiry has passed. Returns true when it did.
+    @discardableResult
+    func expireSessionIfNeeded(now: Date = Date()) -> Bool {
+        guard let session, session.isExpired(now: now) else { return false }
+        endSession(notice: AuthMessages.sessionEnded)
+        return true
+    }
+
+    private static func loadSession(from defaults: UserDefaults) -> AuthSession? {
+        guard let data = defaults.data(forKey: Keys.authUser),
+              let user = try? JSONDecoder().decode(AuthUser.self, from: data),
+              defaults.object(forKey: Keys.authExpiresAt) != nil else {
+            return nil
+        }
+        let expires = Date(timeIntervalSince1970: defaults.double(forKey: Keys.authExpiresAt))
+        return AuthSession(user: user, expiresAt: expires)
+    }
+
+    private static func removeSessionRecord(from defaults: UserDefaults) {
+        defaults.removeObject(forKey: Keys.authUser)
+        defaults.removeObject(forKey: Keys.authExpiresAt)
     }
 
     func currentAPIToken(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
@@ -155,11 +227,16 @@ final class AppConfig {
         } else {
             try tokenStore.saveToken(trimmed)
         }
+        // A manually entered developer token replaces any login session.
+        Self.removeSessionRecord(from: defaults)
+        session = nil
         refreshAPITokenStatus()
     }
 
     func clearAPIToken() throws {
         try tokenStore.deleteToken()
+        Self.removeSessionRecord(from: defaults)
+        session = nil
         refreshAPITokenStatus()
     }
 
@@ -177,7 +254,7 @@ final class AppConfig {
     func refreshAPITokenStatus(environment: [String: String] = ProcessInfo.processInfo.environment) {
         if let saved = tokenStore.readToken()?.trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty {
             hasStoredAPIToken = true
-            apiTokenSourceLabel = "Saved in Keychain"
+            apiTokenSourceLabel = session == nil ? "Saved in Keychain" : "Sign-in session"
         } else if Self.debugEnvironmentValue("SITEVISIT_API_TOKEN", in: environment) != nil {
             hasStoredAPIToken = true
             apiTokenSourceLabel = "Debug launch env"

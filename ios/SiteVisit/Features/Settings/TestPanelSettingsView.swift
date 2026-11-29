@@ -8,6 +8,8 @@ struct TestPanelSettingsView: View {
     @State private var isCheckingVoiceHealth = false
     @State private var voiceHealthMessage: String?
     @State private var voiceHealthSucceeded = false
+    @State private var showsAdvanced = false
+    @State private var showsSignOutWarning = false
 
     var body: some View {
         @Bindable var config = container.config
@@ -15,18 +17,149 @@ struct TestPanelSettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    accountCard
                     runtimeCard
                     gemmaModelCard
                     backendCard(config: $config)
                     voiceTranscriptionCard(config: $config)
                     visionEngineCard(config: $config)
                     offlineAndResetCard(config: $config)
+                    advancedCard
                 }
                 .padding(16)
             }
             .background(ReonicTheme.Colors.canvas)
             .navigationTitle("Test Panel")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var advancedCard: some View {
+        ReonicAccentCard {
+            DisclosureGroup(isExpanded: $showsAdvanced) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("For developers only. A manual API token replaces the sign-in session.")
+                        .font(.caption)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("API TOKEN (KEYCHAIN)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                            Spacer()
+                            StatusBadge(
+                                title: container.config.apiTokenSourceLabel,
+                                systemImage: container.config.hasStoredAPIToken ? "key.fill" : "key.slash",
+                                foreground: container.config.hasStoredAPIToken ? ReonicTheme.Colors.success : ReonicTheme.Colors.warning,
+                                background: container.config.hasStoredAPIToken ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.warningTint
+                            )
+                        }
+
+                        SecureField("Enter backend API_TOKEN", text: $apiTokenInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(ReonicTheme.Colors.canvas)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+                            )
+
+                        HStack(spacing: 10) {
+                            ReonicPrimaryButton(
+                                title: "Save Token",
+                                systemImage: "checkmark.shield.fill",
+                                minHeight: ReonicTheme.Metrics.minButtonHeight,
+                                isDisabled: apiTokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ) {
+                                do {
+                                    try container.config.saveAPIToken(apiTokenInput)
+                                    apiTokenInput = ""
+                                    tokenStatusMessage = "API token saved to Keychain."
+                                    Task {
+                                    await container.offlineQueue.resumeAfterSignIn()
+                                    await container.refreshSyncSnapshot()
+                                }
+                                } catch {
+                                    tokenStatusMessage = error.localizedDescription
+                                }
+                            }
+
+                            ReonicSecondaryButton(
+                                title: "Clear",
+                                systemImage: "trash",
+                                foregroundColor: ReonicTheme.Colors.danger,
+                                borderColor: ReonicTheme.Colors.danger
+                            ) {
+                                do {
+                                    try container.config.clearAPIToken()
+                                    apiTokenInput = ""
+                                    tokenStatusMessage = "API token cleared from Keychain."
+                                } catch {
+                                    tokenStatusMessage = error.localizedDescription
+                                }
+                            }
+                        }
+
+                        if let tokenStatusMessage {
+                            Text(tokenStatusMessage)
+                                .font(.caption)
+                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                        }
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                Label("Advanced", systemImage: "wrench.adjustable")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+            }
+            .tint(ReonicTheme.Colors.textBody)
+        }
+    }
+
+    @ViewBuilder
+    private var accountCard: some View {
+        if let session = container.config.session {
+            ReonicAccentCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Account", systemImage: "person.crop.circle")
+                        .font(.headline)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                    Text("Signed in as \(session.user.shownName)")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                    ReonicSecondaryButton(
+                        title: "Sign out",
+                        systemImage: "rectangle.portrait.and.arrow.right",
+                        foregroundColor: ReonicTheme.Colors.danger
+                    ) {
+                        requestSignOut()
+                    }
+                }
+            }
+            .alert("Uploads not finished", isPresented: $showsSignOutWarning) {
+                Button("Sign out anyway", role: .destructive) {
+                    Task { await container.signOut() }
+                }
+                Button("Stay signed in", role: .cancel) {}
+            } message: {
+                Text(PendingUploads.signOutWarning(count: container.pendingUploadCount))
+            }
+        }
+    }
+
+    private func requestSignOut() {
+        Task {
+            await container.refreshSyncSnapshot()
+            if container.pendingUploadCount > 0 {
+                showsSignOutWarning = true
+            } else {
+                await container.signOut()
+            }
         }
     }
 
@@ -158,8 +291,14 @@ struct TestPanelSettingsView: View {
                     }
                 }
                 .tint(ReonicTheme.Colors.primaryBlue)
-                .onChange(of: container.config.useMockBackend) { _, _ in
-                    Task { await container.visitListViewModel.refresh() }
+                .onChange(of: container.config.useMockBackend) { _, isMock in
+                    Task {
+                        if isMock {
+                            // The demo backend needs no account, so uploads must not stay paused for sign-in.
+                            await container.offlineQueue.resumeAfterSignIn()
+                        }
+                        await container.visitListViewModel.refresh()
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -226,71 +365,6 @@ struct TestPanelSettingsView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .stroke(ReonicTheme.Colors.border, lineWidth: 1)
                         )
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("API TOKEN (KEYCHAIN)")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        Spacer()
-                        StatusBadge(
-                            title: container.config.apiTokenSourceLabel,
-                            systemImage: container.config.hasStoredAPIToken ? "key.fill" : "key.slash",
-                            foreground: container.config.hasStoredAPIToken ? ReonicTheme.Colors.success : ReonicTheme.Colors.warning,
-                            background: container.config.hasStoredAPIToken ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.warningTint
-                        )
-                    }
-
-                    SecureField("Enter backend API_TOKEN", text: $apiTokenInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(12)
-                        .background(ReonicTheme.Colors.canvas)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
-                        )
-
-                    HStack(spacing: 10) {
-                        ReonicPrimaryButton(
-                            title: "Save Token",
-                            systemImage: "checkmark.shield.fill",
-                            minHeight: ReonicTheme.Metrics.minButtonHeight,
-                            isDisabled: apiTokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ) {
-                            do {
-                                try container.config.saveAPIToken(apiTokenInput)
-                                apiTokenInput = ""
-                                tokenStatusMessage = "API token saved to Keychain."
-                                Task { await container.retryFailedUploads() }
-                            } catch {
-                                tokenStatusMessage = error.localizedDescription
-                            }
-                        }
-
-                        ReonicSecondaryButton(
-                            title: "Clear",
-                            systemImage: "trash",
-                            foregroundColor: ReonicTheme.Colors.danger,
-                            borderColor: ReonicTheme.Colors.danger
-                        ) {
-                            do {
-                                try container.config.clearAPIToken()
-                                apiTokenInput = ""
-                                tokenStatusMessage = "API token cleared from Keychain."
-                            } catch {
-                                tokenStatusMessage = error.localizedDescription
-                            }
-                        }
-                    }
-
-                    if let tokenStatusMessage {
-                        Text(tokenStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {

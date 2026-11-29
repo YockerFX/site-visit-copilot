@@ -3,12 +3,15 @@ import Foundation
 final class GradiumTranscriptionClient: VoiceTranscriptionService, @unchecked Sendable {
     private let session: URLSession
     private let connectionProvider: @Sendable () async -> VoiceConnectionSnapshot
+    private let unauthorizedHandler: (@Sendable (String?) async -> Void)?
 
     init(
         session: URLSession = .shared,
+        unauthorizedHandler: (@Sendable (String?) async -> Void)? = nil,
         connectionProvider: @escaping @Sendable () async -> VoiceConnectionSnapshot
     ) {
         self.session = session
+        self.unauthorizedHandler = unauthorizedHandler
         self.connectionProvider = connectionProvider
     }
 
@@ -76,6 +79,9 @@ final class GradiumTranscriptionClient: VoiceTranscriptionService, @unchecked Se
         request.httpBody = body
 
         let (data, response) = try await performRequest(request)
+        if response.statusCode == 401, let unauthorizedHandler {
+            await unauthorizedHandler(token)
+        }
         if let httpError = GradiumTranscriptionAdapter.mapHTTPStatus(response.statusCode, body: data) {
             throw httpError
         }

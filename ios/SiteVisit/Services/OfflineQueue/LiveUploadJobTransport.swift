@@ -143,7 +143,10 @@ enum LiveUploadJobTransport {
         switch code {
         case 200...299:
             return .acknowledged
-        case 401, 403:
+        case 401:
+            // The session ended. The job is kept and retried after the next sign-in.
+            return .awaitingSignIn
+        case 403:
             return .permanentFailure(reason: authFailureMessage)
         case 408:
             return .retryableFailure(reason: "Request timed out (HTTP 408)")
@@ -163,7 +166,7 @@ enum LiveUploadJobTransport {
     static func classifyVoiceError(_ error: VoiceServiceError) -> UploadJobOutcome {
         switch error {
         case .missingAPIToken, .unauthorized:
-            return .permanentFailure(reason: authFailureMessage)
+            return .awaitingSignIn
         case .badRequest(let message):
             return .permanentFailure(reason: message)
         case .payloadTooLarge:

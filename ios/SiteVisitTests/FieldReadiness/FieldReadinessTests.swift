@@ -230,12 +230,28 @@ final class FieldReadinessTests: XCTestCase {
         XCTAssertTrue(bodyString.contains("Content-Type: image/jpeg"))
     }
 
-    func testPhotoUploadTransport401FailsPermanentlyWithSettingsMessageAndNoRetryLoop() async throws {
+    func testPhotoUploadTransport401KeepsJobPendingAndResumesAfterSignIn() async throws {
         FakeURLProtocol.reset()
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("sitevisit-u401-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
+        final class ServerState: @unchecked Sendable {
+            var acceptsToken = false
+        }
+        final class RejectedTokens: @unchecked Sendable {
+            private let lock = NSLock()
+            private var values: [String?] = []
+            func append(_ value: String?) { lock.withLock { values.append(value) } }
+            var all: [String?] { lock.withLock { values } }
+        }
+        let server = ServerState()
+        let rejected = RejectedTokens()
+
         FakeURLProtocol.handler = { request in
+            if server.acceptsToken {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 202, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"status":"accepted"}"#.utf8))
+            }
             let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (response, Data(#"{"detail":"Unauthorized"}"#.utf8))
         }
@@ -244,7 +260,8 @@ final class FieldReadinessTests: XCTestCase {
         let client = APIClient(
             session: makeFakeSession(),
             baseURLProvider: { URL(string: "http://127.0.0.1:8000")! },
-            tokenProvider: { "bad-token" }
+            tokenProvider: { "expired-token" },
+            unauthorizedHandler: { rejected.append($0) }
         )
         let transport = LiveUploadJobTransport.makeLiveTransport(
             apiClient: client,
@@ -265,20 +282,28 @@ final class FieldReadinessTests: XCTestCase {
         )
 
         await queue.flushPendingJobs()
-        let countAfterFirstFlush = FakeURLProtocol.recordedRequests.count
-        XCTAssertEqual(countAfterFirstFlush, 1)
+        XCTAssertEqual(FakeURLProtocol.recordedRequests.count, 1)
+        XCTAssertEqual(rejected.all, ["expired-token"])
 
-        // Second flush must NOT silently retry a permanent 401 failure.
+        // Paused until sign-in: no retry loop against a server that keeps saying 401.
         await queue.flushPendingJobs()
         XCTAssertEqual(FakeURLProtocol.recordedRequests.count, 1)
 
-        let jobs = await queue.allJobs()
-        XCTAssertEqual(jobs[0].state, .failed)
-        XCTAssertTrue(jobs[0].isPermanentFailure)
-        XCTAssertEqual(jobs[0].lastError, "Check API token in Settings")
+        var jobs = await queue.allJobs()
+        XCTAssertEqual(jobs[0].state, .capturedOffline)
+        XCTAssertFalse(jobs[0].isPermanentFailure)
+        let waitingSnapshot = await queue.currentSnapshot()
+        XCTAssertEqual(waitingSnapshot.pendingCount, 1)
+        XCTAssertEqual(waitingSnapshot.failedCount, 0)
+        let isWaiting = await queue.isWaitingForSignIn
+        XCTAssertTrue(isWaiting)
 
-        let snap = await queue.currentSnapshot()
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: snap), "Failed: Check API token in Settings")
+        server.acceptsToken = true
+        await queue.resumeAfterSignIn()
+
+        jobs = await queue.allJobs()
+        XCTAssertEqual(jobs[0].state, .synced)
+        XCTAssertEqual(FakeURLProtocol.recordedRequests.count, 2)
     }
 
     func testPhotoUploadTransport500SchedulesBackoffRetry() async throws {

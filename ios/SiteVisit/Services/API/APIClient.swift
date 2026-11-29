@@ -9,8 +9,10 @@ enum APIClientError: Error, LocalizedError, Equatable {
         switch self {
         case .invalidResponse:
             return "Invalid response from backend server."
-        case .httpStatus(401, _), .httpStatus(403, _):
-            return "Check API token in Settings"
+        case .httpStatus(401, _):
+            return AuthMessages.sessionEnded
+        case .httpStatus(403, _):
+            return "Your account is not allowed to do this."
         case .httpStatus(let code, let body):
             let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? "Server returned HTTP \(code)." : "Server returned HTTP \(code): \(trimmed)"
@@ -27,15 +29,46 @@ final class APIClient: Sendable {
     private let session: URLSession
     private let baseURLProvider: @Sendable () async -> URL
     private let tokenProvider: @Sendable () async -> String?
+    /// Called with the bearer token that was rejected (nil if none was sent) after any 401.
+    private let unauthorizedHandler: (@Sendable (String?) async -> Void)?
 
     init(
         session: URLSession = .shared,
         baseURLProvider: @escaping @Sendable () async -> URL,
-        tokenProvider: @escaping @Sendable () async -> String? = { nil }
+        tokenProvider: @escaping @Sendable () async -> String? = { nil },
+        unauthorizedHandler: (@Sendable (String?) async -> Void)? = nil
     ) {
         self.session = session
         self.baseURLProvider = baseURLProvider
         self.tokenProvider = tokenProvider
+        self.unauthorizedHandler = unauthorizedHandler
+    }
+
+    /// POST /api/auth/login. Sends no bearer token and never triggers the 401 handler,
+    /// because a wrong password is an input error, not an ended session.
+    func login(username: String, password: String) async throws -> LoginResponseDTO {
+        struct Body: Encodable {
+            let username: String
+            let password: String
+        }
+        var request = URLRequest(url: APIEndpoints.login(baseURL: await baseURL()))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("ios", forHTTPHeaderField: "X-Client-Surface")
+        request.setValue(UUID().uuidString, forHTTPHeaderField: "X-Request-Id")
+        request.httpBody = try JSONEncoder().encode(Body(username: username, password: password))
+        let (data, _) = try await perform(request, notifyOnUnauthorized: false)
+        return try JSONDecoder().decode(LoginResponseDTO.self, from: data)
+    }
+
+    /// POST /api/auth/logout (204). A 401 here only means the session was already gone.
+    func logout() async throws {
+        var request = URLRequest(url: APIEndpoints.logout(baseURL: await baseURL()))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        await applyCommonHeaders(&request, idempotencyKey: nil)
+        _ = try await perform(request, notifyOnUnauthorized: false)
     }
 
     func baseURL() async -> URL {
@@ -161,15 +194,46 @@ final class APIClient: Sendable {
         }
     }
 
-    private func perform(_ request: URLRequest) async throws -> (Data, Int) {
+    private func perform(_ request: URLRequest, notifyOnUnauthorized: Bool = true) async throws -> (Data, Int) {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIClientError.invalidResponse
         }
         guard (200...299).contains(http.statusCode) else {
+            if http.statusCode == 401, notifyOnUnauthorized, let unauthorizedHandler {
+                await unauthorizedHandler(Self.bearerToken(in: request))
+            }
             let body = String(data: data, encoding: .utf8) ?? ""
             throw APIClientError.httpStatus(http.statusCode, body)
         }
         return (data, http.statusCode)
+    }
+
+    static func bearerToken(in request: URLRequest) -> String? {
+        guard let header = request.value(forHTTPHeaderField: "Authorization"),
+              header.hasPrefix("Bearer ") else {
+            return nil
+        }
+        return String(header.dropFirst("Bearer ".count))
+    }
+}
+
+/// Lets the container install its 401 handler after `init`, because the API client
+/// has to exist before the container it reports to.
+final class UnauthorizedNotifier: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedHandler: (@Sendable (String?) async -> Void)?
+
+    func setHandler(_ handler: (@Sendable (String?) async -> Void)?) {
+        lock.lock()
+        defer { lock.unlock() }
+        storedHandler = handler
+    }
+
+    func notify(sentToken: String?) async {
+        lock.lock()
+        let handler = storedHandler
+        lock.unlock()
+        await handler?(sentToken)
     }
 }

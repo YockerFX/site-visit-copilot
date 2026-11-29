@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainTabView: View {
     @Bindable var container: AppContainer
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .home
     @State private var homePath: [AppRoute] = []
     @State private var schedulePath: [AppRoute] = []
@@ -53,6 +54,28 @@ struct MainTabView: View {
             }
         }
         .tint(ReonicTheme.Colors.primaryBlue)
+        .fullScreenCover(isPresented: signInPresented) {
+            SignInView(container: container)
+        }
+        .task {
+            // Sessions have a fixed lifetime; drop an expired one before the server has to refuse it.
+            while !Task.isCancelled {
+                container.validateSession()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                container.validateSession()
+            }
+        }
+    }
+
+    private var signInPresented: Binding<Bool> {
+        Binding(
+            get: { container.requiresSignIn },
+            set: { _ in }
+        )
     }
 
     @ViewBuilder

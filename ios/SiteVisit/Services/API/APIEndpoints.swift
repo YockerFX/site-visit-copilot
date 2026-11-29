@@ -1,6 +1,14 @@
 import Foundation
 
 enum APIEndpoints {
+    static func login(baseURL: URL) -> URL {
+        baseURL.appendingPathComponent("api/auth/login")
+    }
+
+    static func logout(baseURL: URL) -> URL {
+        baseURL.appendingPathComponent("api/auth/logout")
+    }
+
     static func visits(baseURL: URL) -> URL {
         baseURL.appendingPathComponent("api/visits")
     }

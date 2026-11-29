@@ -11,6 +11,7 @@ final class AppContainer {
     let mockVoiceTranscriptionService: MockVoiceTranscriptionService
     let liveVoiceTranscriptionService: GradiumTranscriptionClient
     let offlineQueue: DefaultOfflineQueueService
+    private let apiClient: APIClient
     let visitListViewModel: VisitListViewModel
     let gemmaEngine = GemmaLiteRTVisionEngine()
     let gemmaModelManager = GemmaModelManager()
@@ -46,18 +47,28 @@ final class AppContainer {
         self.storage = storage
         self.mockService = MockVisitService(store: storage)
 
+        let unauthorizedNotifier = UnauthorizedNotifier()
         let apiClient = APIClient(
             baseURLProvider: { [resolvedConfig] in
                 await MainActor.run { resolvedConfig.resolvedBaseURL }
             },
             tokenProvider: { [resolvedConfig] in
                 await MainActor.run { resolvedConfig.currentAPIToken() }
+            },
+            unauthorizedHandler: { sentToken in
+                await unauthorizedNotifier.notify(sentToken: sentToken)
             }
         )
+        self.apiClient = apiClient
         let mockVoice = MockVoiceTranscriptionService()
-        let liveVoice = GradiumTranscriptionClient { [resolvedConfig] in
-            await MainActor.run { resolvedConfig.voiceConnectionSnapshot() }
-        }
+        let liveVoice = GradiumTranscriptionClient(
+            unauthorizedHandler: { sentToken in
+                await unauthorizedNotifier.notify(sentToken: sentToken)
+            },
+            connectionProvider: { [resolvedConfig] in
+                await MainActor.run { resolvedConfig.voiceConnectionSnapshot() }
+            }
+        )
         self.mockVoiceTranscriptionService = mockVoice
         self.liveVoiceTranscriptionService = liveVoice
 
@@ -98,10 +109,80 @@ final class AppContainer {
             self?.visitRepository ?? MockVisitService()
         }
 
+        unauthorizedNotifier.setHandler { [weak self] sentToken in
+            await self?.handleUnauthorized(sentToken: sentToken)
+        }
+
         Task {
             await applyOfflineSimulation(resolvedConfig.simulateOffline)
             await refreshSyncSnapshot()
         }
+    }
+
+    // MARK: - Accounts
+
+    var requiresSignIn: Bool { config.requiresSignIn }
+
+    /// Uploads that would stay on the phone if the user signed out now.
+    var pendingUploadCount: Int { PendingUploads.count(in: syncSnapshot) }
+
+    /// Logs in, stores the session token in the Keychain and resumes queued uploads.
+    func signIn(username: String, password: String) async throws {
+        guard SignInForm.canSubmit(username: username, password: password) else {
+            throw SignInError.missingFields
+        }
+        let response: LoginResponseDTO
+        do {
+            response = try await apiClient.login(
+                username: SignInForm.normalizedUsername(username),
+                password: password
+            )
+        } catch {
+            throw SignInError.map(error)
+        }
+        guard let expiresAt = AuthDateParser.parse(response.expiresAt),
+              !response.token.isEmpty else {
+            throw SignInError.invalidResponse
+        }
+        do {
+            try config.storeSession(
+                token: response.token,
+                session: AuthSession(user: response.user, expiresAt: expiresAt)
+            )
+        } catch {
+            throw SignInError.storageFailure
+        }
+        await offlineQueue.resumeAfterSignIn()
+        await refreshSyncSnapshot()
+        await visitListViewModel.refresh()
+    }
+
+    /// Revokes the session on the server (best effort) and always clears the local token.
+    func signOut() async {
+        if !config.useMockBackend, config.hasStoredAPIToken {
+            try? await apiClient.logout()
+        }
+        config.endSession(notice: nil)
+        if !config.useMockBackend {
+            await offlineQueue.markAwaitingSignIn()
+        }
+        await refreshSyncSnapshot()
+    }
+
+    /// Any 401: the session is gone. Queued uploads stay pending.
+    func handleUnauthorized(sentToken: String?) async {
+        if let sentToken, let current = config.currentAPIToken(), sentToken != current {
+            return // answer to a request made before the latest sign-in
+        }
+        await offlineQueue.markAwaitingSignIn()
+        guard !config.useMockBackend, config.hasStoredAPIToken else { return }
+        config.endSession(notice: AuthMessages.sessionEnded)
+        await refreshSyncSnapshot()
+    }
+
+    /// Drops an expired session before the server has to refuse it.
+    func validateSession() {
+        config.expireSessionIfNeeded()
     }
 
     func makeVisionService() -> OnDeviceVisionService {

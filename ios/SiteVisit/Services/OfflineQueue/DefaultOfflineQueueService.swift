@@ -5,6 +5,8 @@ enum UploadJobOutcome: Equatable, Sendable {
     case acknowledged
     case retryableFailure(reason: String)
     case permanentFailure(reason: String)
+    /// HTTP 401: keep the job pending and stop uploading until the user signs in again.
+    case awaitingSignIn
 }
 
 typealias UploadJobTransport = @Sendable (PendingUploadJob) async throws -> UploadJobOutcome
@@ -21,6 +23,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
     private var simulatedOffline = false
     private var lastSyncedAt: Date?
     private var isFlushing = false
+    private var isAwaitingSignIn = false
 
     init(
         store: LocalStorageStore = LocalStorageStore(),
@@ -180,7 +183,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
 
     func flushPendingJobs(forVisitId visitId: String?) async {
         await ensureLoaded()
-        guard isPathOnline, !simulatedOffline, !isFlushing else { return }
+        guard isPathOnline, !simulatedOffline, !isFlushing, !isAwaitingSignIn else { return }
         isFlushing = true
         defer { isFlushing = false }
 
@@ -209,13 +212,32 @@ actor DefaultOfflineQueueService: OfflineQueueService {
                     markRetry(&jobs[index], reason: reason)
                 case .permanentFailure(let reason):
                     markPermanentFailure(&jobs[index], reason: reason)
+                case .awaitingSignIn:
+                    jobs[index].state = .capturedOffline
+                    jobs[index].nextRetryAt = nil
+                    jobs[index].lastError = nil
+                    isAwaitingSignIn = true
                 }
             } catch {
                 markRetry(&jobs[index], reason: error.localizedDescription)
             }
             try? await store.saveManifest(jobs)
+            if isAwaitingSignIn { break }
         }
     }
+
+    /// Pauses uploads after a 401 seen outside the queue (for example while loading visits).
+    func markAwaitingSignIn() {
+        isAwaitingSignIn = true
+    }
+
+    /// Call after a successful sign-in: uploads resume and every pending job is retried.
+    func resumeAfterSignIn() async {
+        isAwaitingSignIn = false
+        await flushPendingJobs()
+    }
+
+    var isWaitingForSignIn: Bool { isAwaitingSignIn }
 
     func retryFailedJobs() async {
         await ensureLoaded()
