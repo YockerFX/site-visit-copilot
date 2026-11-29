@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=-whqgMPX3xs"><img src="https://img.youtube.com/vi/-whqgMPX3xs/maxresdefault.jpg" alt="Watch the 2-minute demo video" width="70%"></a>
+  <a href="https://www.youtube.com/watch?v=DskG-PH8pS8"><img src="https://img.youtube.com/vi/DskG-PH8pS8/maxresdefault.jpg" alt="Watch the 2-minute demo video" width="70%"></a>
   <br>
   <b><a href="https://www.youtube.com/watch?v=DskG-PH8pS8&feature=youtu.be">Watch the 2-minute demo video</a></b>
 </p>
