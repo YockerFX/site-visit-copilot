@@ -1679,8 +1679,14 @@ class ClickHouseStore:
         except Exception:  # noqa: BLE001
             return False
 
-    def _trip_circuit_locked(self) -> None:
+    def _trip_circuit_locked(self, exc: BaseException | None = None) -> None:
         """Open the circuit breaker for circuit_cooldown_s (must hold or acquire _state_lock)."""
+        # Only the exception type is logged: driver messages can echo query parameters.
+        log.warning(
+            "ClickHouse unavailable, serving fallback for %.0fs: %s",
+            self._circuit_cooldown_s,
+            type(exc).__name__ if exc is not None else "connect failed",
+        )
         with self._state_lock:
             self._circuit_state = "open"
             self._degraded_until = self._clock() + self._circuit_cooldown_s
@@ -1877,7 +1883,7 @@ class ClickHouseStore:
                     "error": None,
                 }
             except Exception as exc:  # noqa: BLE001
-                self._trip_circuit_locked()
+                self._trip_circuit_locked(exc)
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
                 return {
                     "ok": False,
@@ -2026,8 +2032,8 @@ class ClickHouseStore:
                 "server_elapsed_ms": elapsed_ms,
                 "engine_mode": active_mode,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.query_d3_context(
                 plz=plz, gitter_id_1km=gitter_id_1km, era_bucket=era_bucket
             )
@@ -2215,8 +2221,8 @@ class ClickHouseStore:
                 "idempotent_replay": idempotent_replay,
                 "vote_flipped": vote_flipped,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.record_flag_confirmation(
                 visit_id=visit_id,
                 plz=plz,
@@ -2413,8 +2419,8 @@ class ClickHouseStore:
                 "confidence_bin": conf_bin,
                 "engine_mode": active_mode,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.log_decision_event(
                 call_id=call_id,
                 visit_id=visit_id,
@@ -2502,8 +2508,8 @@ class ClickHouseStore:
                 "engine_mode": active_mode,
                 "server_elapsed_ms": elapsed_ms,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.get_eval_summary(suite_id=suite_id)
 
     async def get_eval_summary_async(self, suite_id: str | None = None) -> dict[str, Any]:
@@ -2540,8 +2546,7 @@ class ClickHouseStore:
                 "run_id": run["run_id"],
             }
         except Exception as exc:  # noqa: BLE001 - any driver error degrades to the fallback file
-            log.warning("eval_runs insert failed, kept fallback only: %s", type(exc).__name__)
-            self._trip_circuit_locked()
+            self._trip_circuit_locked(exc)
             return fallback_result
 
     def latest_eval_run(self, suite_id: str = DEFAULT_EVAL_SUITE_ID) -> dict[str, Any]:
@@ -2557,8 +2562,7 @@ class ClickHouseStore:
                         if rows:
                             return {"run": eval_run_from_table_row(rows[0]), "source": "clickhouse"}
             except Exception as exc:  # noqa: BLE001 - any driver error degrades to the fallback file
-                log.warning("eval_runs read failed, serving fallback: %s", type(exc).__name__)
-                self._trip_circuit_locked()
+                self._trip_circuit_locked(exc)
         return {"run": self._fallback.latest_eval_run(suite_id), "source": "fallback_json"}
 
     async def latest_eval_run_async(
