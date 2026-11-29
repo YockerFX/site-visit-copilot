@@ -29,7 +29,7 @@ struct SignInView: View {
                         .reonicEyebrow()
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     Text("Sign in")
-                        .reonicDisplay()
+                        .reonicHeadline()
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     Text("Use the account from your office.")
                         .font(.system(size: 20))

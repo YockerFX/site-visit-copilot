@@ -16,27 +16,54 @@ struct TestPanelSettingsView: View {
 
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 24) {
                     accountCard
-                    runtimeCard
-                    gemmaModelCard
                     backendCard(config: $config)
-                    voiceTranscriptionCard(config: $config)
-                    visionEngineCard(config: $config)
-                    offlineAndResetCard(config: $config)
-                    advancedCard
+                    advancedSection(config: $config)
                 }
-                .padding(16)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                // Keeps the last card clear of the floating tab bar.
+                .padding(.bottom, 40)
             }
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Test Panel")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
 
-    private var advancedCard: some View {
-        ReonicAccentCard {
+    /// Everything developer-ish lives behind one collapsed disclosure.
+    private func advancedSection(config: Bindable<AppConfig>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             DisclosureGroup(isExpanded: $showsAdvanced) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("For developers and field testing.")
+                        .font(ReonicTheme.Typography.caption)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    runtimeCard
+                    gemmaModelCard
+                    voiceTranscriptionCard(config: config)
+                    visionEngineCard(config: config)
+                    offlineAndResetCard(config: config)
+                    apiTokenCard
+                }
+                .padding(.top, 16)
+            } label: {
+                Text("Advanced")
+                    .font(ReonicTheme.Typography.bodyStrong)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .tint(ReonicTheme.Colors.textBody)
+        }
+    }
+
+    private var apiTokenCard: some View {
+        ReonicAccentCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Manual API token", systemImage: "key")
+                    .font(.headline)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("For developers only. A manual API token replaces the sign-in session.")
                         .font(.caption)
@@ -109,46 +136,54 @@ struct TestPanelSettingsView: View {
                         }
                     }
                 }
-                .padding(.top, 8)
-            } label: {
-                Label("Advanced", systemImage: "wrench.adjustable")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
             }
-            .tint(ReonicTheme.Colors.textBody)
         }
     }
 
-    @ViewBuilder
     private var accountCard: some View {
-        if let session = container.config.session {
-            ReonicAccentCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Account", systemImage: "person.crop.circle")
-                        .font(.headline)
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+        ReonicCard(padding: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Account")
+                    .font(ReonicTheme.Typography.label)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
+                if let session = container.config.session {
                     Text("Signed in as \(session.user.shownName)")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     ReonicSecondaryButton(
                         title: "Sign out",
-                        systemImage: "rectangle.portrait.and.arrow.right",
                         foregroundColor: ReonicTheme.Colors.danger
                     ) {
                         requestSignOut()
                     }
+                } else {
+                    Text("Not signed in")
+                        .font(ReonicTheme.Typography.title)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                    if container.config.useMockBackend {
+                        Text("The offline demo needs no account. Sign in to use the office server.")
+                            .font(ReonicTheme.Typography.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ReonicSecondaryButton(title: "Sign in") {
+                            // Leaving demo mode makes the sign-in screen appear (requiresSignIn).
+                            container.config.useMockBackend = false
+                        }
+                    }
                 }
             }
-            .alert("Uploads not finished", isPresented: $showsSignOutWarning) {
-                Button("Sign out anyway", role: .destructive) {
-                    Task { await container.signOut() }
-                }
-                Button("Stay signed in", role: .cancel) {}
-            } message: {
-                Text(PendingUploads.signOutWarning(count: container.pendingUploadCount))
+        }
+        .alert("Uploads not finished", isPresented: $showsSignOutWarning) {
+            Button("Sign out anyway", role: .destructive) {
+                Task { await container.signOut() }
             }
+            Button("Stay signed in", role: .cancel) {}
+        } message: {
+            Text(PendingUploads.signOutWarning(count: container.pendingUploadCount))
         }
     }
 
@@ -272,39 +307,16 @@ struct TestPanelSettingsView: View {
     }
 
     private func backendCard(config: Bindable<AppConfig>) -> some View {
-        ReonicAccentCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Backend Connection", systemImage: "server.rack")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+        ReonicCard(padding: 18) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Connection")
+                    .font(ReonicTheme.Typography.label)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
-                Toggle(isOn: config.useMockBackend) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Mock Offline Demo")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        Text(container.config.useMockBackend
-                             ? "Using local demo visits and simulated verification."
-                             : "Connecting to live FastAPI teammate server.")
-                            .font(.caption)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
-                }
-                .tint(ReonicTheme.Colors.primaryBlue)
-                .onChange(of: container.config.useMockBackend) { _, isMock in
-                    Task {
-                        if isMock {
-                            // The demo backend needs no account, so uploads must not stay paused for sign-in.
-                            await container.offlineQueue.resumeAfterSignIn()
-                        }
-                        await container.visitListViewModel.refresh()
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("BACKEND BASE URL")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Backend URL")
+                        .font(ReonicTheme.Typography.bodyStrong)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
 
                     TextField("http://localhost:8000", text: config.backendBaseURLString)
                         .keyboardType(.URL)
@@ -317,6 +329,29 @@ struct TestPanelSettingsView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .stroke(ReonicTheme.Colors.border, lineWidth: 1)
                         )
+                }
+
+                Toggle(isOn: config.useMockBackend) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Offline demo")
+                            .font(ReonicTheme.Typography.bodyStrong)
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        Text(container.config.useMockBackend
+                             ? "Using local demo visits."
+                             : "Connected to the office server.")
+                            .font(ReonicTheme.Typography.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+                }
+                .tint(ReonicTheme.Colors.ink)
+                .onChange(of: container.config.useMockBackend) { _, isMock in
+                    Task {
+                        if isMock {
+                            // The demo backend needs no account, so uploads must not stay paused for sign-in.
+                            await container.offlineQueue.resumeAfterSignIn()
+                        }
+                        await container.visitListViewModel.refresh()
+                    }
                 }
             }
         }

@@ -5,7 +5,7 @@ set -euo pipefail
 
 BUNDLE="${BUNDLE_ID:-com.reonic.sitevisit.dev}"
 OUT="${OUT:-$HOME/Downloads/ios-shots}"
-SCREENS=(signin home schedule object step auto manual review forcepass submitted settings)
+SCREENS=(signin home schedule object step review forcepass submitted settings)
 
 mkdir -p "$OUT"
 
