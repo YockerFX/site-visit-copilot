@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -379,3 +380,50 @@ def test_defer_recompute_skips_blocking_ai_photo_call(tmp_path, monkeypatch):
         v.visit_id, sharp_jpeg(), "burst.jpg", defer_recompute=True
     )
     assert payload.photo_id and not deduped
+
+
+def test_facts_from_transcript_passes_visit_date():
+    seen_prompts: list[str] = []
+
+    def call(model, prompt, images, schema):
+        assert schema is TranscriptObservation
+        seen_prompts.append(prompt)
+        return {"speaker_roles": [], "facts": []}
+
+    bridge.facts_from_transcript(
+        {"segments": SEGMENTS}, call=call, source_id="evt-date", visit_date=date(2026, 5, 10)
+    )
+    assert len(seen_prompts) == 1
+    assert "Visit date: 2026-05-10." in seen_prompts[0]
+
+
+def test_orchestrator_passes_visit_created_date_to_transcript_extraction(tmp_path, monkeypatch):
+    pipeline = make_pipeline(tmp_path, monkeypatch)
+    monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+    seen_prompts: list[str] = []
+
+    def call(model, prompt, images, schema):
+        assert schema is TranscriptObservation
+        seen_prompts.append(prompt)
+        return {"speaker_roles": [], "facts": []}
+
+    pipeline.ai_call = call
+    v = new_visit(pipeline)
+    pipeline._visits[v.visit_id].created_at = datetime(2026, 3, 15, 10, 0, tzinfo=UTC)
+    env = D2EventEnvelope.model_validate(
+        {
+            "event_id": "evt-t-date",
+            "visit_id": v.visit_id,
+            "idempotency_key": "idem-t-date",
+            "event_kind": "transcript_chunk",
+            "payload": {
+                "source": "manual",
+                "segments": [
+                    {"segment_index": 0, "time_seconds": 1.0, "speaker": "B", "text": "Am liebsten vor dem Sommer."}
+                ],
+            },
+        }
+    )
+    pipeline.sync_events(v.visit_id, SyncBatchRequest(events=[env]))
+    assert len(seen_prompts) == 1
+    assert "Visit date: 2026-03-15." in seen_prompts[0]

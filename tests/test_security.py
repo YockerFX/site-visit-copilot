@@ -185,6 +185,54 @@ def test_redact_pii_dict_scrubs_nested_fields():
     assert original["customer_name"] == "Max Mustermann"
 
 
+def test_redact_pii_dict_matches_key_patterns():
+    payload = {
+        "visit_id": "v-202",
+        "postal_code": "86150",
+        "owner_name": "Erika Example",
+        "mobile_phone": "+49 170 5550101",
+        "billing_mail": "billing@example.invalid",
+        "mailing_addr": "Testweg 9",
+        "home_street": "Musterstr. 4",
+        "applicant_dob": "1980-05-05",
+        "birth_date": "1980-05-05",
+        "emergency_contact": "Alex Example",
+        "customer_iban": "DE00123456789012345678",
+    }
+    redacted = redact_pii_dict(payload)
+
+    assert redacted["visit_id"] == "v-202"
+    assert redacted["postal_code"] == "86150"
+    for key in (
+        "owner_name",
+        "mobile_phone",
+        "billing_mail",
+        "mailing_addr",
+        "home_street",
+        "applicant_dob",
+        "birth_date",
+        "emergency_contact",
+        "customer_iban",
+    ):
+        assert redacted[key] == "[REDACTED]"
+
+
+def test_redact_pii_dict_scrubs_free_text_email_and_phone():
+    payload = {
+        "notes": "Reach out via test.user@example.invalid or +49 821 5550199 before 2026-11-28.",
+        "items": ["Callback on 0170-5550123 in postal 86150"],
+    }
+    redacted = redact_pii_dict(payload)
+
+    assert "test.user@example.invalid" not in redacted["notes"]
+    assert "5550199" not in redacted["notes"]
+    assert "2026-11-28" in redacted["notes"]
+    assert redacted["notes"].count("[REDACTED]") == 2
+    assert "5550123" not in redacted["items"][0]
+    assert "86150" in redacted["items"][0]
+    assert "[REDACTED]" in redacted["items"][0]
+
+
 def test_maybe_enable_aikido_zen_noop_without_token(monkeypatch):
     monkeypatch.delenv("AIKIDO_TOKEN", raising=False)
     assert maybe_enable_aikido_zen() is False
@@ -269,3 +317,24 @@ def test_gemini_decide_mock_mode_deterministic(monkeypatch, tmp_path: Path):
     res_async = asyncio.run(_run_async())
     assert res_async["answers"] == res1["answers"]
     assert res_async["usage"]["output_tokens"] == 0
+
+
+def test_redact_pii_dict_keeps_schema_keys_and_nested_structures():
+    snapshot = {
+        "name": "PV block",
+        "filename": "roof.jpg",
+        "vnb_name": "Netze BW",
+        "meeting_name": "Lindenweg 7",
+        "street_twin": {"gitter_id": "1kmN123E456", "share": 0.4},
+        "customer_name": "Erika Example",
+        "homeowner_phone": "+49 170 5550101",
+        "contact": {"email": "erika@example.invalid"},
+    }
+    out = redact_pii_dict(snapshot)
+    for key in ("name", "filename", "vnb_name", "meeting_name"):
+        assert out[key] == snapshot[key]
+    assert out["street_twin"] == snapshot["street_twin"]
+    assert out["customer_name"] == "[REDACTED]"
+    assert out["homeowner_phone"] == "[REDACTED]"
+    # containers under a PII key are recursed into, never replaced by a string
+    assert out["contact"] == {"email": "[REDACTED]"}
