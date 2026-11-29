@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import {
   Check,
   ChevronDown,
@@ -264,6 +265,7 @@ export function RightSidebar({
         <ul className="space-y-1.5">
           {visit.documents.map((doc) => (
             <li key={doc.code} className="flex items-center justify-between gap-2">
+              <PlannerOnly>
               <button
                 type="button"
                 onClick={() => {
@@ -275,6 +277,7 @@ export function RightSidebar({
               >
                 {doc.code}
               </button>
+              </PlannerOnly>
               <span className="text-[12px] text-[#8A8A8A]">{doc.date}</span>
             </li>
           ))}

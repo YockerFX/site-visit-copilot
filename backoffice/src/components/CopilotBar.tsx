@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import {
   AudioLines,
   Mic,
@@ -121,6 +122,7 @@ export function CopilotBar({
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E6E3DC]">
+                  <PlannerOnly>
                   <button
                     type="button"
                     onClick={() => {
@@ -131,6 +133,7 @@ export function CopilotBar({
                   >
                     → Konflikt Warmwasser mit Foto lösen
                   </button>
+                  </PlannerOnly>
                   <button
                     type="button"
                     onClick={() => {

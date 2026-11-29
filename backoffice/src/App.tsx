@@ -35,6 +35,7 @@ import {
   yearToEraBucket,
 } from '@/lib/d3Engine'
 import { cn } from '@/lib/utils'
+import { FORBIDDEN_MESSAGE, onForbidden } from '@/lib/session'
 import { TopBar } from '@/components/TopBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
 import { StatusAndFlagsCard } from '@/components/StatusAndFlagsCard'
@@ -257,6 +258,8 @@ function App() {
       setToast((current) => (current === message ? null : current))
     }, 3600)
   }, [])
+
+  useEffect(() => onForbidden(() => notify(FORBIDDEN_MESSAGE)), [notify])
 
   const flashD3Card = useCallback((d3FactId: string) => {
     setAnimatedD3Cards((prev) => ({ ...prev, [d3FactId]: true }))
