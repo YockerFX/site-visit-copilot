@@ -127,7 +127,7 @@ def test_eval_suite_synthetic_fixtures_and_gold_calibration(
     assert case_02["d3_tiers_actual"] == []
     assert case_02["false_critical_flags"] == 0
     assert case_02["critical_flags_count"] == 0
-    # ponytail: 0.85 not 0.90; MOCK_GEMINI decide() answers are hash-seeded on the input, so
+    # NOTE: 0.85 not 0.90; MOCK_GEMINI decide() answers are hash-seeded on the input, so
     # mapping fixes reroll case 02 (tile + meter-change items). Deterministic mock: issue #64.
     assert case_02["field_accuracy"] >= 0.90
 

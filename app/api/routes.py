@@ -1,4 +1,4 @@
-"""Thin FastAPI router (11 MVP Core + 4 Bonus routes) and SSE streaming for Reonic Site Visit Copilot."""
+"""FastAPI `/api` router for the visit pipeline (backoffice + iOS audit flow) and SSE streaming."""
 
 from __future__ import annotations
 
@@ -79,12 +79,8 @@ _MAX_CHECKLIST_ITEMS = 1000
 _MAX_CHECKLIST_PARTS = 5000
 _SAFE_CHECKLIST_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _UPLOAD_CHUNK_BYTES = 64 * 1024
-_DEFAULT_MAX_UPLOAD_MB = 15.0
 _DEFAULT_MAX_PHOTOS_PER_VISIT = 60
 
-
-def _max_upload_bytes() -> int:
-    return security.max_upload_bytes()
 
 def _max_photos_per_visit() -> int:
     raw = os.environ.get("MAX_PHOTOS_PER_VISIT", "").strip()
@@ -166,7 +162,7 @@ class BackofficeItemPatchCompat(BaseModel):
 
 
 class BatchCreateVisitsRequest(BaseModel):
-    """Wave 3 batch visit intake payload (up to 50 visits per batch)."""
+    """Batch visit intake payload (up to 50 visits per batch)."""
 
     visits: list[D1Intake] = Field(min_length=1, max_length=50)
 
@@ -408,7 +404,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Wave 1-2 MVP Core Routes (11 Routes — zero STT/TTS routes)
+# Visit lifecycle: create, photos, sync, review, export
 # ---------------------------------------------------------------------------
 
 
@@ -472,7 +468,7 @@ async def upload_photo(
                 "message": "Maximum number of photos per visit reached.",
             },
         )
-    raw_bytes = await _read_upload_bounded(file, _max_upload_bytes())
+    raw_bytes = await _read_upload_bounded(file, security.max_upload_bytes())
     filename = file.filename or ""
     async with _per_visit_lock(pipeline, visit_id):
         if not is_retry and pipeline.photo_count(visit_id) >= max_photos:
@@ -878,7 +874,7 @@ def export_reonic(visit_id: str, pipeline: PipelineDep) -> ReonicStrictExport:
 
 
 # ---------------------------------------------------------------------------
-# Wave 3 Thin Bonus Routes (4 Routes)
+# Pre-visit preview, sync pack, audit log, checklists, eval, voice note
 # ---------------------------------------------------------------------------
 
 

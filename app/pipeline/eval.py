@@ -909,7 +909,7 @@ def run_reonic_drop_smoke(
 
     When ``images_dir`` is provided and ``MOCK_GEMINI`` is disabled, scores up to
     ``limit_photos`` JPEGs directly with ``gemini-decision-1`` ``decide()`` using a
-    ``CompiledDecisionBatch`` (0 output tokens) without duplicating Sami's runtime OCR stack.
+    ``CompiledDecisionBatch`` (0 output tokens) without running the full photo pipeline.
     """
     drop_path = Path(reonic_dir)
     if not drop_path.is_dir():

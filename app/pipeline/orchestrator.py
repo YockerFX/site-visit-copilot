@@ -26,8 +26,8 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
+from app.adapters.event_bus import InMemoryEventBus
 from app.adapters.protocols import ClickHouseStoreProtocol
-from app.adapters.stub_ui_sse import InMemoryEventBus
 from app.adapters.visit_store import (
     SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE,
 )
@@ -484,7 +484,7 @@ class VisitPipeline:
         self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
-        # ponytail: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
+        # NOTE: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
         self._analysis_failed: set[str] = set()
         self._checklists: dict[str, CompiledChecklist] = {}
         self._visits: dict[str, VisitState] = {}

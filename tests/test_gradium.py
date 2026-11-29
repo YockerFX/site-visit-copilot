@@ -515,7 +515,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert created.status_code == 201
     visit_id = created.json()["visit_id"]
 
-    # Vladi's iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
+    # The iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
     sync = client.post(
         f"/api/visits/{visit_id}/sync",
         headers=headers,

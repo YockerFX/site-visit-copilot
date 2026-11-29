@@ -85,7 +85,6 @@ MODEL_DECISION: str = os.environ.get("MODEL_DECISION", "gemini-decision-1")
 MODEL_OCR: str = os.environ.get("MODEL_OCR", "gemini-4-neon")
 MODEL_VISION: str = os.environ.get("MODEL_VISION", MODEL_OCR)
 MODEL_FAST: str = os.environ.get("MODEL_FAST", "gemini-3.8-flash")
-MODEL_LIVE: str = os.environ.get("MODEL_LIVE", "gemini-3.8-live")
 
 MOCK_GEMINI: bool = os.environ.get("MOCK_GEMINI") == "1"
 
