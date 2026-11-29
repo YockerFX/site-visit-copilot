@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 TIMEOUT_S = 180
 
@@ -33,7 +34,9 @@ def _request(
     *,
     auth: bool = True,
 ) -> Any:
-    if not url.startswith(("http://127.0.0.1", "http://localhost")):
+    # Parse instead of startswith: "http://localhost.evil.com" or "http://127.0.0.1@evil.com" must fail.
+    parts = urlsplit(url)
+    if parts.scheme != "http" or parts.username or parts.hostname not in ("127.0.0.1", "localhost"):
         raise ValueError("e2e_check only talks to a local backend")
     req = urllib.request.Request(url, data=body, method=method)  # noqa: S310 - scheme/host checked above
     if ctype:

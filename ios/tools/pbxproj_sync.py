@@ -11,7 +11,6 @@ import json
 import re
 import shutil
 import subprocess
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -1305,19 +1304,11 @@ def verify_project(ios_dir: Path) -> list[str]:
                     f"pbxproj={sorted(target_swift_files.get(tname, set()))} vs disk={sorted(disk_swifts)}"
                 )
 
-        # Validate xcscheme XML and BlueprintIdentifiers
-        try:
-            tree = ET.parse(scheme_path)  # noqa: S314 - parses only local repo-generated xcscheme file
-            scheme_ids = {
-                el.attrib["BlueprintIdentifier"]
-                for el in tree.findall(".//BuildableReference")
-                if "BlueprintIdentifier" in el.attrib
-            }
-            unknown_ids = scheme_ids - target_ids
-            if unknown_ids:
-                errors.append(f"Scheme references unknown target UUIDs: {sorted(unknown_ids)}")
-        except ET.ParseError as exc:
-            errors.append(f"Invalid XML in {scheme_path.name}: {exc}")
+        # Regex instead of an XML parser: only attribute values are needed (no XXE/entity surface).
+        scheme_ids = set(re.findall(r'BlueprintIdentifier\s*=\s*"([^"]+)"', scheme_path.read_text()))
+        unknown_ids = scheme_ids - target_ids
+        if unknown_ids:
+            errors.append(f"Scheme references unknown target UUIDs: {sorted(unknown_ids)}")
 
     # Validate optional Info.plist if present
     app_info_plist = ios_dir / app_target / "Info.plist"
