@@ -276,13 +276,13 @@ struct AuditReviewView: View {
                 VStack(spacing: 10) {
                     if result.outcome == .backendUnavailable {
                         ReonicPrimaryButton(
-                            title: "Retry Backend Check",
+                            title: "Try sending again",
                             systemImage: "arrow.clockwise"
                         ) {
                             Task { await triggerSubmission() }
                         }
                         ReonicSecondaryButton(
-                            title: "Force Pass & Queue Offline",
+                            title: "Finish anyway",
                             systemImage: "checkmark.shield"
                         ) {
                             viewModel.isShowingForcePassSheet = true
@@ -301,13 +301,13 @@ struct AuditReviewView: View {
                         }
                     } else {
                         ReonicPrimaryButton(
-                            title: "Re-Check Visit",
+                            title: "Check again",
                             systemImage: "arrow.clockwise"
                         ) {
                             Task { await triggerSubmission() }
                         }
                         ReonicSecondaryButton(
-                            title: "Everything Is in Place — Force Pass",
+                            title: "Finish anyway",
                             systemImage: "checkmark.shield"
                         ) {
                             viewModel.isShowingForcePassSheet = true
