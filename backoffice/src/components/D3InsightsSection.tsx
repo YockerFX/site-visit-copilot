@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import {
   Activity,
   ArrowUpRight,
@@ -248,6 +249,7 @@ export function D3InsightsSection({
                           <ArrowUpRight className="h-3 w-3" />
                         </button>
                       )}
+                      <PlannerOnly>
                       {card.status === 'active' && onConfirmInsight && (
                         <button
                           type="button"
@@ -269,6 +271,7 @@ export function D3InsightsSection({
                           <X className="h-3 w-3" />
                         </button>
                       )}
+                      </PlannerOnly>
                     </div>
                   </div>
                 </article>

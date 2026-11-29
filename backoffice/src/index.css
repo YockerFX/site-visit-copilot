@@ -101,3 +101,22 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* PlannerOnly: layout-neutral wrapper; controls inside are disabled for consultants */
+fieldset.planner-only {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.planner-only:disabled button,
+fieldset.planner-only:disabled select,
+fieldset.planner-only:disabled input,
+fieldset.planner-only:disabled textarea {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+fieldset.planner-only.planner-only-block {
+  display: block;
+}

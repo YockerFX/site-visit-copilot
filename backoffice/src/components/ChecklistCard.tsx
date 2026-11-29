@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import {
   AlertTriangle,
   Ban,
@@ -351,6 +352,7 @@ export function ChecklistCard({
                                       Beim Berater angefragt
                                     </span>
                                   ) : (
+                                    <PlannerOnly>
                                     <button
                                       type="button"
                                       onClick={() => onRequestPhoto(item)}
@@ -360,6 +362,7 @@ export function ChecklistCard({
                                       <Camera className="h-3 w-3" />
                                       <span>Beim Berater anfordern</span>
                                     </button>
+                                    </PlannerOnly>
                                   ))}
 
                                 {/* Quiet 1-click evidence button */}
@@ -492,6 +495,7 @@ export function ChecklistCard({
                                   </div>
                                 )}
 
+                                <PlannerOnly block className="space-y-2.5">
                                 {/* Image item: show attachment slots & max_attachments */}
                                 {item.type === 'Image' && (
                                   <div className="space-y-1.5">
@@ -823,6 +827,7 @@ export function ChecklistCard({
                                     )}
                                   </div>
                                 )}
+                                </PlannerOnly>
                               </div>
                             )}
                           </li>
