@@ -2,6 +2,12 @@
   <img src="docs/pitch-assets/readme-hero.jpg" alt="Site Visit Copilot - your copilot for every site visit" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=-whqgMPX3xs"><img src="https://img.youtube.com/vi/-whqgMPX3xs/maxresdefault.jpg" alt="Watch the 2-minute demo video" width="70%"></a>
+  <br>
+  <b><a href="https://www.youtube.com/watch?v=-whqgMPX3xs">Watch the 2-minute demo video</a></b>
+</p>
+
 # Reonic Site Visit Copilot — Field-to-Offer Data & Decision Pipeline
 
 An AI-native site-visit copilot and backoffice data pipeline built for **Big Berlin Hack 2026 (Reonic Track)**. Turns unstructured German residential PV & heat-pump site visits (photos, visual observations, and transcripts) into a verified, evidence-backed **Checklist Y** and a **zero-leakage Reonic Strict Export** using real Reonic UUIDs.
