@@ -8,12 +8,14 @@
   <b><a href="https://www.youtube.com/watch?v=DskG-PH8pS8&feature=youtu.be">Watch the 2-minute demo video</a></b>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Aikido-1st%20place-EA580C?style=for-the-badge" alt="1st place, Aikido side challenge">
-  <img src="https://img.shields.io/badge/Google%20DeepMind-3rd%20place-1B1D20?style=for-the-badge&logo=google&logoColor=white" alt="3rd place, Google DeepMind side challenge">
-  <img src="https://img.shields.io/badge/Reonic%20track-top%20ranked-1B1D20?style=for-the-badge" alt="Top ranked in the Reonic track, per Reonic">
-</p>
-<p align="center"><sub>Big Berlin Hack 2026 · Reonic track · rankings as reported by the organizers</sub></p>
+<table align="center">
+  <tr>
+    <td align="center" width="260"><img src="docs/pitch-assets/logos/aikido.png" alt="Aikido" height="48"><br><b>1st place</b><br><sub>Aikido side challenge</sub></td>
+    <td align="center" width="260"><img src="docs/pitch-assets/logos/google-deepmind.png" alt="Google DeepMind" height="48"><br><b>3rd place</b><br><sub>Google DeepMind side challenge</sub></td>
+    <td align="center" width="260"><img src="docs/pitch-assets/logos/reonic.png" alt="Reonic" height="48"><br><b>Top ranked</b><br><sub>Reonic track, per Reonic</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Big Berlin Hack 2026 · rankings as reported by the organizers</sub></p>
 
 # Reonic Site Visit Copilot — Field-to-Offer Data & Decision Pipeline
 
