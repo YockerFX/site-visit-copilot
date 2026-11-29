@@ -939,10 +939,13 @@ function App() {
   function handleD3CardDisposition(card: D3InsightCard, outcome: 'confirmed' | 'dismissed') {
     // Backend flags carry no d3_fact_id but embed its slug (d3:VDE4100-APZ-RFZ -> ..._vde4100_apz_rfz_...).
     // The item-id fallback only looks at open flags, else every meter-cabinet card hits the first flag.
-    const factSlug = card.d3_fact_id.replace(/^d3:/, '').toLowerCase().replace(/-/g, '_')
+    const factSlug = card.d3_fact_id
+      .replace(/^d3:/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
     const linkedFlag =
       visit.flags.find((f) => f.d3FactId === card.d3_fact_id) ??
-      visit.flags.find((f) => f.id.includes(factSlug)) ??
+      (factSlug ? visit.flags.find((f) => f.id.includes(factSlug)) : undefined) ??
       visit.flags.find((f) => !f.resolved && card.linked_item_ids.includes(f.itemId))
     if (linkedFlag) {
       void handlePatchFlagStatus(
