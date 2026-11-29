@@ -95,6 +95,7 @@ struct VoiceCopilotView: View {
                         .font(.caption.weight(.semibold))
                     }
                     .tint(handsFreeMode ? .indigo : .secondary)
+                    .accessibilityIdentifier("copilot.handsFree")
                 }
             }
             .sheet(item: $editingFreetextItem) { item in
@@ -235,6 +236,7 @@ struct VoiceCopilotView: View {
                                 .foregroundStyle(.blue)
                         }
                         .accessibilityLabel("Replay voice reply")
+                        .accessibilityIdentifier("copilot.replay")
                     }
                     .padding(12)
                     .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
@@ -263,6 +265,7 @@ struct VoiceCopilotView: View {
             Text(itemDef.title)
                 .font(.title3.bold())
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("copilot.nextTitle")
 
             if !itemDef.description.isEmpty {
                 Text(itemDef.description)
@@ -284,6 +287,7 @@ struct VoiceCopilotView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
+                .accessibilityIdentifier("copilot.skip")
             }
             .padding(.top, 2)
         }
@@ -339,6 +343,7 @@ struct VoiceCopilotView: View {
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("copilot.fullChecklist")
 
             if showFullChecklist {
                 VStack(alignment: .leading, spacing: 14) {
@@ -587,6 +592,7 @@ struct VoiceCopilotView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
+            .accessibilityIdentifier("copilot.talk")
             .tint(isVoiceActive ? .red : (handsFreeMode ? .indigo : .blue))
             .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
             .disabled(workspace.isUploadingVoice)
@@ -652,6 +658,7 @@ struct VoiceCopilotView: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("copilot.openSettings")
             .tint(.orange)
         }
         .padding(18)
@@ -664,6 +671,7 @@ struct VoiceCopilotView: View {
                 .foregroundStyle(.red)
             Text(message)
                 .font(.subheadline)
+                .accessibilityIdentifier("copilot.error")
             Spacer()
             Button {
                 workspace.errorMessage = nil
@@ -671,6 +679,8 @@ struct VoiceCopilotView: View {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
             }
+            .accessibilityLabel("Dismiss error")
+            .accessibilityIdentifier("copilot.dismissError")
         }
         .padding(14)
         .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
@@ -737,6 +747,7 @@ struct VoiceCopilotView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .accessibilityIdentifier("copilot.loadVisit")
         }
         .padding(.vertical, 40)
     }

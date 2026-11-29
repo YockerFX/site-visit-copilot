@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct SiteVisitApp: App {
-    @State private var container = AppContainer()
+    @State private var container = UITestLaunch.makeContainer()
 
     var body: some Scene {
         WindowGroup {

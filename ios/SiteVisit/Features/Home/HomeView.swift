@@ -21,7 +21,10 @@ struct HomeView: View {
 
     private var remainingTodayVisits: [VisitSummary] {
         guard let featuredId = featuredVisit?.id else { return [] }
-        return todayVisits.filter { $0.id != featuredId }
+        // "HH:MM – HH:MM" windows sort chronologically as strings (same rule as ScheduleView).
+        return todayVisits
+            .filter { $0.id != featuredId }
+            .sorted { ($0.scheduledWindow ?? "99:99") < ($1.scheduledWindow ?? "99:99") }
     }
 
     private var todayDateLabel: String {
@@ -51,6 +54,7 @@ struct HomeView: View {
                         }
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.bordered)
+                        .accessibilityIdentifier("home.retry")
                     }
                     .padding(.vertical, 4)
                 }
@@ -100,6 +104,7 @@ struct HomeView: View {
                                 CompactVisitRow(visit: visit)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("home.later.\(visit.id)")
                         }
                     }
                 }
@@ -195,6 +200,7 @@ private struct FeaturedVisitTile: View {
                 systemImage: "arrow.right",
                 action: onOpen
             )
+            .accessibilityIdentifier("home.now.open")
             .padding(.top, 2)
         }
     }

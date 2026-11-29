@@ -101,6 +101,7 @@ struct ScheduleView: View {
                                 ScheduleAgendaRow(visit: visit)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("schedule.visit.\(visit.id)")
                         }
                     }
                 }
