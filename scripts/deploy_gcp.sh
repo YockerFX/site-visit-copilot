@@ -149,7 +149,7 @@ backend() {
     if [ -z "$(env_value CLICKHOUSE_MODE)" ]; then vars+="@CLICKHOUSE_MODE=fallback"; fi
   fi
   # ^@^ = custom separator; --update-* merges, so settings made elsewhere survive a CI deploy
-  local envs="^@^FACT_SOURCE=ai_layer@MOCK_GEMINI=0@MOCK_GRADIUM=${MOCK_GRADIUM:-0}@SEED_DEMO_VISIT=${SEED_DEMO_VISIT:-1}"
+  local envs="^@^FACT_SOURCE=ai_layer@MOCK_GEMINI=0@MOCK_GRADIUM=${MOCK_GRADIUM:-0}@SEED_DEMO_VISIT=${SEED_DEMO_VISIT:-1}@TRUST_FORWARDED_FOR=1"
   envs+="@VISITS_STORAGE_DIR=/app/data/visits/checklist_visits@CHECKLIST_TEMPLATES_DIR=/app/data/visits/checklist_templates"
   envs+="@ALLOWED_ORIGINS=${origins}${vars}"
 
