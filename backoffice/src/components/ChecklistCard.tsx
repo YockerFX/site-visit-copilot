@@ -59,15 +59,15 @@ interface ChecklistCardProps {
 type FilterTab = 'all' | 'issues' | 'filled'
 
 const REVIEW_REASON_LABELS: Record<ReviewReason, { label: string; tone: 'danger' | 'warn' | 'info' }> = {
-  conflict: { label: 'Widerspruch', tone: 'danger' },
-  post_edit_evidence_conflict: { label: 'Neuer Beleg vs. Sperre', tone: 'danger' },
-  hazard: { label: 'Gefahr / Norm', tone: 'danger' },
-  low_confidence: { label: 'Niedrige Konfidenz', tone: 'warn' },
-  signature_required: { label: 'Unterschrift nötig', tone: 'info' },
-  door_closed: { label: 'Raum verschlossen', tone: 'warn' },
-  d3_supposition: { label: 'D3 Prior (prüfen)', tone: 'info' },
-  retake_recommended: { label: 'Foto wiederholen', tone: 'warn' },
-  missing_photo: { label: 'Foto fehlt', tone: 'warn' },
+  conflict: { label: 'Conflict', tone: 'danger' },
+  post_edit_evidence_conflict: { label: 'New evidence vs. lock', tone: 'danger' },
+  hazard: { label: 'Hazard / norm', tone: 'danger' },
+  low_confidence: { label: 'Low confidence', tone: 'warn' },
+  signature_required: { label: 'Signature required', tone: 'info' },
+  door_closed: { label: 'Room locked', tone: 'warn' },
+  d3_supposition: { label: 'D3 prior (check)', tone: 'info' },
+  retake_recommended: { label: 'Retake photo', tone: 'warn' },
+  missing_photo: { label: 'Photo missing', tone: 'warn' },
 }
 
 function StatusDot({ status }: { status: ItemStatus }) {
@@ -75,14 +75,14 @@ function StatusDot({ status }: { status: ItemStatus }) {
     <span
       title={
         status === 'filled'
-          ? 'Ausgefüllt'
+          ? 'Filled'
           : status === 'conflict'
-            ? 'Konflikt'
+            ? 'Conflict'
             : status === 'missing'
-              ? 'Fehlt'
+              ? 'Missing'
               : status === 'not_applicable'
-                ? 'Nicht zutreffend'
-                : 'Prüfung nötig'
+                ? 'Not applicable'
+                : 'Needs review'
       }
       className={cn(
         'h-2 w-2 shrink-0 rounded-full',
@@ -146,15 +146,15 @@ export function ChecklistCard({
   const activeBlocks = blocks.filter((b) => b.active)
 
   function formatDisplayValue(item: ChecklistItem): string {
-    if (item.status === 'not_applicable') return 'Nicht zutreffend'
+    if (item.status === 'not_applicable') return 'Not applicable'
     if (item.type === 'Signature') {
       return item.signerName || (typeof item.value === 'string' && item.value)
-        ? `Signiert: ${item.signerName ?? item.value}`
-        : 'Unterschrift offen'
+        ? `Signed: ${item.signerName ?? item.value}`
+        : 'Signature pending'
     }
-    if (item.value === null) return 'Offen'
+    if (item.value === null) return 'Open'
     if (Array.isArray(item.value)) {
-      return item.value.length > 0 ? item.value.join(', ') : 'Foto fehlt'
+      return item.value.length > 0 ? item.value.join(', ') : 'Photo missing'
     }
     return item.value
   }
@@ -165,10 +165,10 @@ export function ChecklistCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
-            Checkliste Y
+            Checklist Y
           </h2>
           <span className="text-[13px] text-[#71717A] tabular-nums">
-            {filledCount} von {visibleItems.length} belegt
+            {filledCount} of {visibleItems.length} backed
           </span>
         </div>
 
@@ -176,9 +176,9 @@ export function ChecklistCard({
           <div className="hidden sm:flex items-center gap-1 rounded-full bg-[#EFECE5] p-0.5 text-[12px]">
             {(
               [
-                { id: 'all', label: 'Alle' },
-                { id: 'issues', label: `Offen (${issueCount})` },
-                { id: 'filled', label: 'Belegt' },
+                { id: 'all', label: 'All' },
+                { id: 'issues', label: `Open (${issueCount})` },
+                { id: 'filled', label: 'Backed' },
               ] as Array<{ id: FilterTab; label: string }>
             ).map((tab) => (
               <button
@@ -203,7 +203,7 @@ export function ChecklistCard({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Suchen"
+              placeholder="Search"
               className="h-7 w-32 rounded-full border border-[#E6E3DC] bg-white pl-7 pr-2.5 text-[12px] text-[#1B1D20] placeholder:text-[#A1A1AA] focus:w-44 focus:border-[#1C71EF] focus:outline-none transition-all"
             />
           </div>
@@ -295,11 +295,11 @@ export function ChecklistCard({
 
                                 {item.lockedByUser && (
                                   <span
-                                    title="Vom Nutzer gesperrt — KI überschreibt diesen Wert nicht"
+                                    title="Locked by user — AI will not overwrite this value"
                                     className="inline-flex items-center gap-0.5 rounded-full bg-[#EEF5FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#1C71EF]"
                                   >
                                     <Lock className="h-2.5 w-2.5" />
-                                    Gesperrt
+                                    Locked
                                   </span>
                                 )}
 
@@ -351,10 +351,10 @@ export function ChecklistCard({
                                   (requestedPhotoItemIds.includes(item.id) ? (
                                     <span
                                       className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-semibold text-[#1C71EF]"
-                                      title="Der Berater sieht die Anfrage in seiner App"
+                                      title="The consultant sees the request in his app"
                                     >
                                       <Send className="h-3 w-3" />
-                                      Beim Berater angefragt
+                                      Requested from consultant
                                     </span>
                                   ) : (
                                     <PlannerOnly>
@@ -362,10 +362,10 @@ export function ChecklistCard({
                                       type="button"
                                       onClick={() => onRequestPhoto(item)}
                                       className="shopify-pill-btn px-2.5 py-1 text-[11.5px] text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60"
-                                      title="Fehlendes Foto beim Berater anfordern, ohne anzurufen"
+                                      title="Request the missing photo from the consultant without calling"
                                     >
                                       <Camera className="h-3 w-3" />
-                                      <span>Beim Berater anfordern</span>
+                                      <span>Request from consultant</span>
                                     </button>
                                     </PlannerOnly>
                                   ))}
@@ -385,10 +385,10 @@ export function ChecklistCard({
                                     className="flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-[#EEF5FF] hover:text-[#1C71EF] cursor-pointer"
                                     title={
                                       primaryEv.type === 'photo'
-                                        ? `Foto-Beleg öffnen (${primaryEv.file ?? 'Foto'})`
+                                        ? `Open photo evidence (${primaryEv.file ?? 'photo'})`
                                         : isSpokenEvidence(primaryEv)
-                                          ? `Gesprächszitat öffnen (${primaryEv.timestamp ?? 'Transkript'})`
-                                          : `Beleg öffnen (${evidenceSourceLabel(primaryEv)})`
+                                          ? `Open conversation quote (${primaryEv.timestamp ?? 'transcript'})`
+                                          : `Open evidence (${evidenceSourceLabel(primaryEv)})`
                                     }
                                   >
                                     {primaryEv.type === 'photo' ? (
@@ -407,7 +407,7 @@ export function ChecklistCard({
                                     setSignerDraft(item.signerName ?? '')
                                   }}
                                   className="text-[#A1A1AA] hover:text-[#1B1D20] cursor-pointer"
-                                  aria-label="Details umschalten"
+                                  aria-label="Toggle details"
                                 >
                                   <ChevronDown
                                     className={cn(
@@ -449,7 +449,7 @@ export function ChecklistCard({
                                     })}
                                     {typeof item.confidence === 'number' && (
                                       <span className="rounded-full bg-[#F4F2EC] px-2 py-0.5 text-[10.5px] text-[#52525B] tabular-nums">
-                                        Konfidenz {Math.round(item.confidence * 100)} %
+                                        Confidence {Math.round(item.confidence * 100)} %
                                       </span>
                                     )}
                                     <span className="text-[10.5px] text-[#A1A1AA] tabular-nums">
@@ -485,7 +485,7 @@ export function ChecklistCard({
                                           <>
                                             <Camera className="h-3 w-3 text-[#1C71EF]" />
                                             <span className="max-w-[190px] truncate">
-                                              {ev.file ?? ev.text ?? 'Belegfoto'}
+                                              {ev.file ?? ev.text ?? 'Evidence photo'}
                                             </span>
                                           </>
                                         ) : (
@@ -493,7 +493,7 @@ export function ChecklistCard({
                                             <Mic className="h-3 w-3 text-[#1C71EF]" />
                                             <span className="max-w-[230px] truncate">
                                               {ev.timestamp ? `${ev.timestamp} ` : ''}
-                                              {ev.quote ? `„${ev.quote}“` : ev.text}
+                                              {ev.quote ? `"${ev.quote}"` : ev.text}
                                             </span>
                                           </>
                                         )}
@@ -518,7 +518,7 @@ export function ChecklistCard({
                                           <span className="text-[#71717A] tabular-nums">
                                             {part.attachment_ids.length}
                                             {part.max_attachments ? ` / ${part.max_attachments}` : ''}{' '}
-                                            Anhänge
+                                            attachments
                                           </span>
                                         </div>
                                       ))
@@ -530,7 +530,7 @@ export function ChecklistCard({
                                           className="shopify-pill-btn text-[12px] text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60"
                                         >
                                           <Camera className="h-3.5 w-3.5" />
-                                          <span>Demo: HAK-Foto zuordnen</span>
+                                          <span>Demo: assign HAK photo</span>
                                         </button>
                                       )}
                                   </div>
@@ -664,7 +664,7 @@ export function ChecklistCard({
                                       type="text"
                                       value={draftText}
                                       onChange={(e) => setDraftText(e.target.value)}
-                                      placeholder="Antwort ergänzen…"
+                                      placeholder="Add answer…"
                                       className="h-8 flex-1 rounded-full border border-[#E6E3DC] bg-white px-3 text-[12.5px] focus:border-[#1C71EF] focus:outline-none"
                                     />
                                     <button
@@ -686,13 +686,13 @@ export function ChecklistCard({
                                       className="shopify-primary-pill px-3 py-1 text-[12px]"
                                     >
                                       <Check className="h-3.5 w-3.5" />
-                                      Speichern
+                                      Save
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setExpandedId(null)}
                                       className="p-1 text-[#A1A1AA] hover:text-[#1B1D20] cursor-pointer"
-                                      aria-label="Schließen"
+                                      aria-label="Close"
                                     >
                                       <X className="h-3.5 w-3.5" />
                                     </button>
@@ -705,16 +705,16 @@ export function ChecklistCard({
                                     <div className="flex items-center justify-between text-[11.5px] text-[#52525B]">
                                       <span className="inline-flex items-center gap-1.5 font-medium text-[#1B1D20]">
                                         <PenTool className="h-3.5 w-3.5 text-[#1C71EF]" />
-                                        Manuelle Signatur ({item.signingPersonType ?? 'Customer'})
+                                        Manual signature ({item.signingPersonType ?? 'Customer'})
                                       </span>
-                                      <span className="text-[#8A8A8A]">Kein KI Auto-Fill</span>
+                                      <span className="text-[#8A8A8A]">No AI auto-fill</span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                       <input
                                         type="text"
                                         value={signerDraft}
                                         onChange={(e) => setSignerDraft(e.target.value)}
-                                        placeholder="Vor- und Nachname Unterzeichner…"
+                                        placeholder="Signer first and last name…"
                                         className="h-8 flex-1 rounded-full border border-[#E6E3DC] bg-white px-3 text-[12.5px] focus:border-[#1C71EF] focus:outline-none"
                                       />
                                       <button
@@ -740,7 +740,7 @@ export function ChecklistCard({
                                         className="shopify-primary-pill px-3 py-1 text-[12px] disabled:opacity-45"
                                       >
                                         <Check className="h-3.5 w-3.5" />
-                                        Signieren
+                                        Sign
                                       </button>
                                     </div>
                                   </div>
@@ -814,7 +814,7 @@ export function ChecklistCard({
                                         className="inline-flex items-center gap-1 text-[#52525B] hover:text-[#1C71EF] cursor-pointer"
                                       >
                                         <Unlock className="h-3 w-3" />
-                                        <span>Entsperren (KI erlauben)</span>
+                                        <span>Unlock (allow AI)</span>
                                       </button>
                                     )}
                                     {item.status !== 'not_applicable' && (
@@ -834,7 +834,7 @@ export function ChecklistCard({
                                         className="inline-flex items-center gap-1 text-[#71717A] hover:text-[#1B1D20] cursor-pointer"
                                       >
                                         <Ban className="h-3 w-3" />
-                                        <span>Nicht zutreffend</span>
+                                        <span>Not applicable</span>
                                       </button>
                                     )}
                                   </div>
@@ -855,11 +855,11 @@ export function ChecklistCard({
 
         {/* Calm Shopify ledger footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECE9E1] bg-[#FBFAF7] px-5 py-3 text-[12.5px] text-[#52525B]">
-          <span>100 % Belegquote (Zero False Prefills · D3 setzt kein „filled“)</span>
+          <span>100 % evidence rate (zero false prefills · D3 never sets "filled")</span>
           <span className="font-semibold text-[#1B1D20] tabular-nums">
             {issueCount === 0
-              ? 'Angebotsbereit'
-              : `${issueCount} Feld${issueCount === 1 ? '' : 'er'} noch offen`}
+              ? 'Ready for offer'
+              : `${issueCount} field${issueCount === 1 ? '' : 's'} still open`}
           </span>
         </div>
       </div>

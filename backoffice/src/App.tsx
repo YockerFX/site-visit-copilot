@@ -77,15 +77,15 @@ import type {
 
 // Timeline group label for events created during this session.
 function todayGroupLabel(): string {
-  return `Heute · ${new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })}`
+  return `Today · ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
 }
 
 function inferProjectScope(visit: VisitRecord): ProjectScope[] {
   const s = visit.scopeSummary.toLowerCase()
   const scopes: ProjectScope[] = []
   if (s.includes('pv')) scopes.push('pv')
-  if (s.includes('wärmepumpe') || s.includes('wp')) scopes.push('heat_pump')
-  if (s.includes('speicher')) scopes.push('battery')
+  if (s.includes('wärmepumpe') || s.includes('heat pump') || s.includes('wp')) scopes.push('heat_pump')
+  if (s.includes('speicher') || s.includes('battery')) scopes.push('battery')
   if (s.includes('wallbox')) scopes.push('wallbox')
   return scopes.length > 0 ? scopes : ['pv']
 }
@@ -316,8 +316,8 @@ function App() {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          const msg = err instanceof Error ? err.message : 'unbekannter Fehler'
-          setApiBannerError(`Foto-Anfragen konnten nicht geladen werden (${msg}).`)
+          const msg = err instanceof Error ? err.message : 'unknown error'
+          setApiBannerError(`Could not load photo requests (${msg}).`)
         }
       })
     return () => {
@@ -361,8 +361,8 @@ function App() {
       })
       .catch((err) => {
         if (!cancelled) {
-          const msg = err instanceof Error ? err.message : 'Backend nicht erreichbar'
-          setApiBannerError(`Live-Backend (${msg}) — Demo-Daten aktiv.`)
+          const msg = err instanceof Error ? err.message : 'Backend unreachable'
+          setApiBannerError(`Live backend (${msg}) — demo data active.`)
         }
       })
     return () => {
@@ -489,11 +489,11 @@ function App() {
         setRoleView('overview')
         setEditMode(false)
         setApiBannerError(null)
-        notify(`Live-Besuch erstellt (${mapped.d3Insights?.length ?? 0} Risiko-Hinweise)`)
+        notify(`Live visit created (${mapped.d3Insights?.length ?? 0} risk hints)`)
         return
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Backend-Fehler'
-        setApiBannerError(`POST /api/visits fehlgeschlagen (${msg}) — lokal angelegt.`)
+        const msg = err instanceof Error ? err.message : 'Backend error'
+        setApiBannerError(`POST /api/visits failed (${msg}) — created locally.`)
       }
     }
 
@@ -504,8 +504,8 @@ function App() {
     setEditMode(false)
     notify(
       created.d3Insights && created.d3Insights.length > 0
-        ? `Besuch angelegt · ${created.d3Insights.length} ClickHouse D3 Priors (${preview.elapsed_ms.toFixed(1)} ms)`
-        : `Neubau angelegt · Silent-by-Default (0 Risikokarten)`,
+        ? `Visit created · ${created.d3Insights.length} ClickHouse D3 priors (${preview.elapsed_ms.toFixed(1)} ms)`
+        : `New build created · silent by default (0 risk cards)`,
     )
   }
 
@@ -564,12 +564,12 @@ function App() {
           keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
         )
         setApiBannerError(null)
-        notify('Änderung gespeichert (Live Backend)')
+        notify('Change saved (live backend)')
         return
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 409) {
           setApiBannerError(
-            `Revisionskonflikt (409) bei „${item.label}“ — lade aktuellen Stand neu.`,
+            `Revision conflict (409) on "${item.label}" — reloading latest state.`,
           )
           const fresh = await fetchChecklistY(visit.id).catch(() => null)
           if (fresh) updateVisitById(visit.id, (curr) =>
@@ -579,8 +579,8 @@ function App() {
         }
         setApiBannerError(
           err instanceof Error
-            ? `Speichern fehlgeschlagen (${err.message}) — lokal vorgemerkt.`
-            : 'Netzwerkfehler — lokal vorgemerkt.',
+            ? `Save failed (${err.message}) — queued locally.`
+            : 'Network error — queued locally.',
         )
       }
     }
@@ -679,11 +679,11 @@ function App() {
 
       const valLabel =
         patch.action === 'unlock'
-          ? 'entsperrt'
+          ? 'unlocked'
           : patch.action === 'mark_not_applicable'
-            ? 'nicht zutreffend'
+            ? 'not applicable'
             : patch.action === 'sign'
-              ? `signiert (${patch.signer_name})`
+              ? `signed (${patch.signer_name})`
               : Array.isArray(displayValue)
                 ? displayValue.join(', ')
                 : String(displayValue ?? patch.text_value ?? '')
@@ -699,8 +699,8 @@ function App() {
             time: now,
             kind: 'action',
             role: 'planner',
-            author: 'M. Weber (Planung)',
-            text: `„${item.label}“ → ${valLabel} (rev ${(item.itemRevision ?? 1) + 1}).`,
+            author: 'M. Weber (Planning)',
+            text: `"${item.label}" → ${valLabel} (rev ${(item.itemRevision ?? 1) + 1}).`,
           },
           ...curr.timeline,
         ],
@@ -710,10 +710,10 @@ function App() {
     triggerIncrementalPipeline(['crosscheck'], () =>
       notify(
         patch.action === 'sign'
-          ? `Signiert von ${patch.signer_name}`
+          ? `Signed by ${patch.signer_name}`
           : patch.action === 'unlock'
-            ? 'Feld entsperrt'
-            : 'Gespeichert & gesperrt',
+            ? 'Field unlocked'
+            : 'Saved & locked',
       ),
     )
   }
@@ -736,7 +736,7 @@ function App() {
       // Same path as manual edits: await, refetch checklist-y, surface errors in the banner.
       void handlePatchItem(
         targetItem,
-        { actor: 'planner', action: 'set_value', note: `Geklärt: ${choiceLabel}`, ...shape },
+        { actor: 'planner', action: 'set_value', note: `Resolved: ${choiceLabel}`, ...shape },
         value,
       )
       return
@@ -759,7 +759,7 @@ function App() {
               reviewReasons: (item.reviewReasons ?? []).filter(
                 (r) => r !== 'conflict' && r !== 'post_edit_evidence_conflict',
               ),
-              note: `Geklärt: ${choiceLabel}.`,
+              note: `Resolved: ${choiceLabel}.`,
             }
           : item,
       ),
@@ -773,13 +773,13 @@ function App() {
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'M. Weber (Planung)',
-          text: `Warmwasser-Konflikt geklärt (${choiceLabel}).`,
+          author: 'M. Weber (Planning)',
+          text: `Hot water conflict resolved (${choiceLabel}).`,
         },
         ...curr.timeline,
       ],
     }))
-    triggerIncrementalPipeline(['crosscheck'], () => notify('Konflikt geklärt & gesperrt'))
+    triggerIncrementalPipeline(['crosscheck'], () => notify('Conflict resolved & locked'))
   }
 
   async function handleRequestPhoto(item: ChecklistItem) {
@@ -801,8 +801,8 @@ function App() {
             time: nowTimeString(),
             kind: 'action',
             role: 'planner',
-            author: 'Planung',
-            text: `Foto „${item.label}“ beim Berater angefordert${suffix}.`,
+            author: 'Planning',
+            text: `Photo "${item.label}" requested from consultant${suffix}.`,
           },
           ...curr.timeline,
         ],
@@ -814,12 +814,12 @@ function App() {
         markRequested()
         logTimeline('')
         setApiBannerError(null)
-        notify(`Foto „${item.label}“ beim Berater angefordert`)
+        notify(`Photo "${item.label}" requested from consultant`)
       } catch (err) {
         setApiBannerError(
           err instanceof Error
-            ? `Foto-Anfrage fehlgeschlagen (${err.message}).`
-            : 'Foto-Anfrage fehlgeschlagen.',
+            ? `Photo request failed (${err.message}).`
+            : 'Photo request failed.',
         )
       }
       return
@@ -828,7 +828,7 @@ function App() {
     // Standalone demo mode (no backend): local only, like the other demo handlers.
     markRequested()
     logTimeline(' (Demo, lokal)')
-    notify(`Foto „${item.label}“ beim Berater angefordert (Demo)`)
+    notify(`Photo "${item.label}" requested from consultant (demo)`)
   }
 
   function handleResolveHotWaterWithPhoto() {
@@ -844,11 +844,11 @@ function App() {
       (hotWaterItem?.id === HOT_WATER_REONIC_ITEM_ID
         ? HOT_WATER_STORAGE_TANK_PART_ID
         : '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01')
-    const partLabel = storagePart?.label ?? 'Warmwasserspeicher'
+    const partLabel = storagePart?.label ?? 'Hot water storage tank'
     handleResolveConflict(
       itemId,
       [partLabel],
-      `Foto übernehmen: ${partLabel}`,
+      `Accept photo: ${partLabel}`,
       partId,
     )
   }
@@ -901,12 +901,12 @@ function App() {
             `ClickHouse Flywheel: ${(fw.posterior_before * 100).toFixed(1)} % → ${(fw.posterior_after * 100).toFixed(1)} %`,
           )
         } else {
-          notify(`Hinweis ${status} — Wahrscheinlichkeit aktualisiert`)
+          notify(`Flag ${status} — probability updated`)
         }
         return
       } catch (err) {
         setApiBannerError(
-          err instanceof Error ? `Flag-Update fehlgeschlagen: ${err.message}` : 'Flag-Fehler',
+          err instanceof Error ? `Flag update failed: ${err.message}` : 'Flag error',
         )
       }
     }
@@ -924,7 +924,7 @@ function App() {
           if (!matches) return card
           const { updatedCard, flywheel } = applyBayesianFlywheelUpdate(card, status)
           flashD3Card(card.d3_fact_id)
-          flywheelToast = `Lernt aus Bestätigungen: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (PLZ ${curr.customer.postalCode})`
+          flywheelToast = `Updated from confirmations: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (postcode ${curr.customer.postalCode})`
           return updatedCard
         })
       }
@@ -945,17 +945,17 @@ function App() {
             time: now,
             kind: 'flag',
             role: 'planner',
-            author: 'M. Weber (Planung)',
+            author: 'M. Weber (Planning)',
             text:
               flywheelToast ??
-              `Hinweis „${targetFlag?.title ?? flagId}“ als ${status} markiert.`,
+              `Flag "${targetFlag?.title ?? flagId}" marked as ${status}.`,
           },
           ...curr.timeline,
         ],
       }
     })
 
-    notify(flywheelToast ?? `Hinweis auf „${status}“ gesetzt`)
+    notify(flywheelToast ?? `Flag set to "${status}"`)
   }
 
   function handleD3CardDisposition(card: D3InsightCard, outcome: 'confirmed' | 'dismissed') {
@@ -974,8 +974,8 @@ function App() {
         linkedFlag.id,
         outcome,
         outcome === 'confirmed'
-          ? `D3 Prior bestätigt (${card.title}).`
-          : `D3 Prior verworfen (${card.title}).`,
+          ? `D3 prior confirmed (${card.title}).`
+          : `D3 prior dismissed (${card.title}).`,
       )
       return
     }
@@ -996,14 +996,14 @@ function App() {
           time: now,
           kind: 'flag',
           role: 'planner',
-          author: 'M. Weber (Planung)',
-          text: `Lernt aus Bestätigungen (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
+          author: 'M. Weber (Planning)',
+          text: `Updated from confirmations (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
         },
         ...curr.timeline,
       ],
     }))
     notify(
-      `Lernt aus Bestätigungen: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
+      `Updated from confirmations: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
     )
   }
 
@@ -1017,10 +1017,10 @@ function App() {
           keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
         )
       setApiBannerError(null)
-      notify('HAK-Foto hochgeladen, Checkliste neu berechnet (Live Backend)')
+      notify('HAK photo uploaded, checklist recalculated (live backend)')
     } catch (err) {
       setApiBannerError(
-        `HAK-Foto Upload fehlgeschlagen (${err instanceof Error ? err.message : 'Netzwerkfehler'}).`,
+        `HAK photo upload failed (${err instanceof Error ? err.message : 'network error'}).`,
       )
     }
   }
@@ -1041,7 +1041,7 @@ function App() {
         workflowStage: 'planner_review',
         currentOwnerId: 'planner-christoph',
         nextActionSummary:
-          'HAK-Foto (3×63 A) eingetroffen — jetzt vollständig bei der technischen Planung.',
+          'HAK photo (3×63 A) received — now complete and with technical planning.',
         photos: [DEFERRED_HAK_PHOTO, ...curr.photos],
         items: curr.items.map((item) => {
           if (item.id === 'photo_house_connection_box') {
@@ -1050,7 +1050,7 @@ function App() {
               value: [DEFERRED_HAK_PHOTO.file],
               status: 'filled',
               confidence: 0.96,
-              note: 'Nachgereichtes HAK-Foto zugeordnet.',
+              note: 'Late HAK photo assigned.',
               evidence: [
                 {
                   type: 'photo',
@@ -1069,14 +1069,14 @@ function App() {
               value: '3×63 A',
               status: 'filled',
               confidence: 0.92,
-              note: 'Aus HAK-Foto erkannt (NH00 3×63 A).',
+              note: 'Detected from HAK photo (NH00 3×63 A).',
               evidence: [
                 {
                   type: 'photo',
                   fact_id: 'p8-2',
                   file: DEFERRED_HAK_PHOTO.file,
                   url: DEFERRED_HAK_PHOTO.url,
-                  text: 'NH00 3×63 A ablesbar.',
+                  text: 'NH00 3×63 A legible.',
                 },
               ],
             }
@@ -1093,12 +1093,12 @@ function App() {
             time: now,
             kind: 'photo',
             role: 'support',
-            text: 'HAK-Foto eingetroffen (3×63 A erkannt). Praxis-Ausnahme geschlossen & an Planung übergeben.',
+            text: 'HAK photo received (3×63 A detected). Field exception closed & handed to planning.',
           },
           ...curr.timeline,
         ],
       }))
-      notify('HAK-Foto empfangen — Checkliste aktualisiert')
+      notify('HAK photo received — checklist updated')
     })
   }
 
@@ -1110,11 +1110,11 @@ function App() {
         updateVisitById(visit.id, (curr) =>
           keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
         )
-        notify(`Foto „${file.name}“ hochgeladen (EXIF bereinigt)`)
+        notify(`Photo "${file.name}" uploaded (EXIF stripped)`)
         return
       } catch (err) {
         setApiBannerError(
-          err instanceof Error ? `Foto-Upload fehlgeschlagen: ${err.message}` : 'Upload-Fehler',
+          err instanceof Error ? `Photo upload failed: ${err.message}` : 'Upload error',
         )
         return
       }
@@ -1133,7 +1133,7 @@ function App() {
           category: 'manual_upload',
           capturedAt: now,
           quality: { ok: true, issues: [] },
-          aiSummary: 'Manuell im Backoffice hochgeladen (validiert ≤ 15 MiB).',
+          aiSummary: 'Uploaded manually in the backoffice (validated ≤ 15 MiB).',
           linkedItemIds: [],
         },
         ...curr.photos,
@@ -1145,12 +1145,12 @@ function App() {
           time: now,
           kind: 'photo',
           role: 'planner',
-          text: `Foto „${file.name}“ hochgeladen.`,
+          text: `Photo "${file.name}" uploaded.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Foto „${file.name}“ hinzugefügt`)
+    notify(`Photo "${file.name}" added`)
   }
 
 
@@ -1171,12 +1171,12 @@ function App() {
           kind: 'action',
           role: 'support',
           author: 'Lisa (CS)',
-          text: `Neuaufnahme zu „${flag.title}“ angefordert.`,
+          text: `Retake requested for "${flag.title}".`,
         },
         ...curr.timeline,
       ],
     }))
-    notify('Neuaufnahme angefordert')
+    notify('Retake requested')
   }
 
 
@@ -1190,7 +1190,7 @@ function App() {
       } catch (err) {
         console.warn('reonic export fallback to local build', err instanceof Error ? err.message : err)
         payload = buildStrictReonicExport(visit)
-        notify('Backend nicht erreichbar – lokaler Export angezeigt')
+        notify('Backend unreachable – showing local export')
       }
     } else {
       payload = buildStrictReonicExport(visit)
@@ -1222,14 +1222,14 @@ function App() {
         pack.byte_size ??
         new TextEncoder().encode(JSON.stringify(pack)).length
       const kb = (bytes / 1024).toFixed(1)
-      notify(`Offline Sync-Pack geladen (${kb} KB < 150 KB)`)
+      notify(`Offline sync pack downloaded (${kb} KB < 150 KB)`)
     } catch (err) {
       console.warn('sync pack fallback to local build', err instanceof Error ? err.message : err)
       const fallback = buildLocalSyncPack(visit)
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, fallback)
       const fallbackBytes = fallback.estimated_bytes ?? fallback.byte_size ?? 0
       notify(
-        `Backend nicht erreichbar – lokales Sync-Pack geladen (${(fallbackBytes / 1024).toFixed(1)} KB)`,
+        `Backend unreachable – local sync pack downloaded (${(fallbackBytes / 1024).toFixed(1)} KB)`,
       )
     }
   }
@@ -1262,23 +1262,23 @@ function App() {
             time: now,
             kind: 'action',
             role: nextOwner.role,
-            author: 'Übergabe',
-            text: `Fall an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben.`,
+            author: 'Handover',
+            text: `Case handed over to ${nextOwner.name} (${nextOwner.roleLabel}).`,
           },
           ...curr.timeline,
         ],
       }
     })
-    notify(`Übergeben an ${nextOwner.name}`)
+    notify(`Handed over to ${nextOwner.name}`)
   }
 
   function handleChangeWorkflowStage(stage: WorkflowStageId) {
     const stageNames: Record<WorkflowStageId, string> = {
-      onsite_capture: 'Vor-Ort',
-      ai_check: 'KI-Check',
-      cs_clarification: 'Klärung',
-      planner_review: 'Planung',
-      offer_ready: 'Angebot',
+      onsite_capture: 'On site',
+      ai_check: 'AI check',
+      cs_clarification: 'Clarification',
+      planner_review: 'Planning',
+      offer_ready: 'Offer',
     }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
@@ -1294,19 +1294,19 @@ function App() {
           time: now,
           kind: 'action',
           role: stage === 'cs_clarification' ? 'support' : 'planner',
-          text: `Status auf „${stageNames[stage]}“ gesetzt.`,
+          text: `Status set to "${stageNames[stage]}".`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Phase: ${stageNames[stage]}`)
+    notify(`Stage: ${stageNames[stage]}`)
   }
 
   function handleChangeReviewStatus(status: VisitReviewStatus) {
     const labelMap: Record<VisitReviewStatus, string> = {
-      approved: 'Für Angebot freigegeben',
-      in_clarification: 'An Customer Support übergeben',
-      needs_review: 'Wieder auf offen gesetzt',
+      approved: 'Approved for offer',
+      in_clarification: 'Handed over to customer support',
+      needs_review: 'Reopened',
     }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
@@ -1327,10 +1327,10 @@ function App() {
             : 'planner-christoph',
       nextActionSummary:
         status === 'approved'
-          ? 'Technisch freigegeben — bereit für das Angebot in Reonic.'
+          ? 'Technically approved — ready for the offer in Reonic.'
           : status === 'in_clarification'
-            ? 'Customer Support klärt offene Punkte mit dem Kunden.'
-            : 'Planung prüft offene Hinweise und gibt den Besuch frei.',
+            ? 'Customer support is clarifying open points with the customer.'
+            : 'Planning reviews open flags and approves the visit.',
       lastActivityLabel: `M. Weber · ${now}`,
       timeline: [
         {
@@ -1339,7 +1339,7 @@ function App() {
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'M. Weber (Planung)',
+          author: 'M. Weber (Planning)',
           text: `${labelMap[status]}.`,
         },
         ...curr.timeline,
@@ -1351,14 +1351,14 @@ function App() {
   function handleLogCustomerOutreach(channel: 'sms' | 'email' | 'phone', message: string) {
     const now = nowTimeString()
     const channelLabel =
-      channel === 'sms' ? 'SMS-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
+      channel === 'sms' ? 'SMS link' : channel === 'email' ? 'Email' : 'Phone call'
     updateCurrentVisit((curr) => ({
       ...curr,
       workspaceTouched: true,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
       customer: {
         ...curr.customer,
-        lastContactedLabel: `${channelLabel} heute ${now}`,
+        lastContactedLabel: `${channelLabel} today ${now}`,
       },
       timeline: [
         {
@@ -1368,14 +1368,14 @@ function App() {
           kind: 'action',
           role: 'support',
           author: 'Lisa (CS)',
-          text: `${channelLabel} an ${curr.customer.name} dokumentiert.`,
-          detailLabel: 'Nachricht anzeigen',
+          text: `${channelLabel} to ${curr.customer.name} logged.`,
+          detailLabel: 'Show message',
           detailContent: message,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`${channelLabel} protokolliert`)
+    notify(`${channelLabel} logged`)
   }
 
   function handleAddExtraBlock(blockId: string) {
@@ -1390,7 +1390,7 @@ function App() {
               id: 'wallbox_power',
               blockId: 'wallbox',
               segment: 'Wallbox',
-              label: 'Gewünschte Ladeleistung',
+              label: 'Desired charging power',
               type: 'Radio',
               options: ['11 kW', '22 kW'],
               value: null,
@@ -1407,10 +1407,10 @@ function App() {
             {
               id: 'scaffold_street_permit',
               blockId: 'scaffold_special',
-              segment: 'Gerüstbau',
-              label: 'Gehwegsperrung nötig?',
+              segment: 'Scaffolding',
+              label: 'Sidewalk closure needed?',
               type: 'Radio',
-              options: ['Nein', 'Ja'],
+              options: ['No', 'Yes'],
               value: null,
               status: 'missing',
               confidence: null,
@@ -1436,12 +1436,12 @@ function App() {
           time: now,
           kind: 'action',
           role: 'planner',
-          text: `Block „${targetBlock.name}“ hinzugefügt.`,
+          text: `Block "${targetBlock.name}" added.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Block „${targetBlock.name}“ hinzugefügt`)
+    notify(`Block "${targetBlock.name}" added`)
   }
 
   function handleAddComment(text: string, role: 'planner' | 'support') {
@@ -1480,14 +1480,14 @@ function App() {
           kind: 'action',
           role: 'support',
           author: 'Lisa (CS)',
-          text: `Nachforderung an ${targetLabel} gesendet.`,
-          detailLabel: 'Nachricht anzeigen',
+          text: `Follow-up request sent to ${targetLabel}.`,
+          detailLabel: 'Show message',
           detailContent: message,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Nachforderung an ${targetLabel} gesendet`)
+    notify(`Follow-up request sent to ${targetLabel}`)
   }
 
   function handleCreateOfferDraft() {
@@ -1501,12 +1501,12 @@ function App() {
           time: now,
           kind: 'action',
           role: 'sales',
-          text: `Angebots-Entwurf (${curr.customer.projectCode}) in Reonic vorbereitet.`,
+          text: `Offer draft (${curr.customer.projectCode}) prepared in Reonic.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify('Angebots-Entwurf vorbereitet')
+    notify('Offer draft prepared')
   }
 
   function handleJumpToItem(itemId: string) {
@@ -1549,7 +1549,7 @@ function App() {
         onDownloadSyncPack={() => void handleDownloadSyncPack()}
         onRerunPipeline={() =>
           triggerIncrementalPipeline(['triage', 'facts', 'fill', 'crosscheck'], () =>
-            notify('Pipeline aktualisiert'),
+            notify('Pipeline updated'),
           )
         }
         onOpenEvalModal={() => setEvalModalOpen(true)}
@@ -1565,7 +1565,7 @@ function App() {
           setEditMode(false)
           setRoleView('overview')
           setApiBannerError(null)
-          notify('Demo zurückgesetzt')
+          notify('Demo reset')
         }}
       />
 
@@ -1581,7 +1581,7 @@ function App() {
               onClick={() => setApiBannerError(null)}
               className="text-[11.5px] font-medium underline cursor-pointer"
             >
-              Schließen
+              Close
             </button>
           </div>
         )}
@@ -1598,30 +1598,30 @@ function App() {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECE9E1] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] tabular-nums">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#52525B]" />
                 {visit.submissionCompleteness === 'complete'
-                  ? `Vollständig (${filledCount}/${visibleItems.length})`
-                  : `Ausnahme (${filledCount}/${visibleItems.length})`}
+                  ? `Complete (${filledCount}/${visibleItems.length})`
+                  : `Exception (${filledCount}/${visibleItems.length})`}
               </span>
 
               {visit.reviewStatus === 'approved' ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7EE] px-2.5 py-0.5 text-[12px] font-medium text-[#15803D]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-                  Freigegeben
+                  Approved
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2B2] px-2.5 py-0.5 text-[12px] font-medium text-[#5C4500]">
                   <Circle className="h-2.5 w-2.5 stroke-[2.5]" />
-                  {visit.reviewStatus === 'in_clarification' ? 'In Klärung' : 'Prüfung offen'}
+                  {visit.reviewStatus === 'in_clarification' ? 'In clarification' : 'Review pending'}
                 </span>
               )}
             </div>
 
             <p className="text-[13px] text-[#71717A]">
-              {visit.createdAtLabel} · {visit.consultant.name} · {visit.scopeSummary} · PLZ{' '}
+              {visit.createdAtLabel} · {visit.consultant.name} · {visit.scopeSummary} · Postcode{' '}
               {visit.customer.postalCode}
             </p>
           </div>
 
-          {/* Minimal 2-tab switch: Planung vs Customer Support */}
+          {/* Minimal 2-tab switch: Planning vs Customer Support */}
           <div className="inline-flex rounded-full bg-[#ECE9E1] p-0.5 text-[12.5px]">
             <button
               type="button"
@@ -1633,7 +1633,7 @@ function App() {
                   : 'text-[#71717A] hover:text-[#1B1D20]',
               )}
             >
-              Planung
+              Planning
             </button>
             <button
               type="button"
@@ -1736,7 +1736,7 @@ function App() {
             visit={visit}
             onUpdateNotes={(notes) => {
               updateCurrentVisit((curr) => ({ ...curr, notes, workspaceTouched: true }))
-              notify('Notiz gespeichert')
+              notify('Note saved')
             }}
             onAddTag={(tag) => {
               updateCurrentVisit((curr) =>
@@ -1830,7 +1830,7 @@ function App() {
             `${visit.orderNumber.toLowerCase()}-${visit.id}-reonic-strict.json`,
             exportModalPayload,
           )
-          notify('Strict Reonic UUID Export heruntergeladen')
+          notify('Strict Reonic UUID export downloaded')
         }}
         onClose={() => setExportModalPayload(null)}
       />

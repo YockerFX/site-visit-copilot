@@ -80,8 +80,8 @@ export function TopBar({
             type="button"
             onClick={onOpenVisitList}
             className="flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] transition-colors hover:bg-[#ECE9E1] cursor-pointer"
-            title="Zur Besuchsübersicht"
-            aria-label="Zur Besuchsübersicht"
+            title="Back to visit overview"
+            aria-label="Back to visit overview"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -96,7 +96,7 @@ export function TopBar({
               alt="Reonic Copilot"
               className="h-6 w-6 rounded-md"
             />
-            <span>Vor-Ort-Besuche</span>
+            <span>Site visits</span>
           </button>
 
           <span className="text-[#C8C4BC] select-none">/</span>
@@ -120,7 +120,7 @@ export function TopBar({
             {...gate}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Neuer Besuch (D1)</span>
+            <span>New visit (D1)</span>
           </button>
 
           <button
@@ -130,7 +130,7 @@ export function TopBar({
             {...gate}
           >
             <Send className="h-3.5 w-3.5 text-[#555555]" />
-            <span>Nachforderung</span>
+            <span>Follow-up request</span>
           </button>
 
           <button
@@ -142,12 +142,12 @@ export function TopBar({
             {editMode ? (
               <>
                 <Check className="h-3.5 w-3.5" />
-                <span>Fertig</span>
+                <span>Done</span>
               </>
             ) : (
               <>
                 <Pencil className="h-3.5 w-3.5 text-[#555555]" />
-                <span>Bearbeiten</span>
+                <span>Edit</span>
               </>
             )}
           </button>
@@ -160,7 +160,7 @@ export function TopBar({
               aria-expanded={menuOpen}
               aria-haspopup="menu"
             >
-              <span className="hidden sm:inline">Weitere Aktionen</span>
+              <span className="hidden sm:inline">More actions</span>
               <MoreHorizontal className="h-4 w-4 sm:hidden" />
               <ChevronDown className="h-3.5 w-3.5 text-[#616161]" />
             </button>
@@ -184,7 +184,7 @@ export function TopBar({
                   {...gate}
                 >
                   <Plus className="h-4 w-4" />
-                  <span>Neuer Besuch (D1 Intake)</span>
+                  <span>New visit (D1 intake)</span>
                 </button>
                 <button
                   type="button"
@@ -197,7 +197,7 @@ export function TopBar({
                   {...gate}
                 >
                   <FileText className="h-4 w-4 text-[#555555]" />
-                  <span>Angebots-Entwurf in Reonic</span>
+                  <span>Offer draft in Reonic</span>
                 </button>
                 <button
                   type="button"
@@ -210,7 +210,7 @@ export function TopBar({
                   {...gate}
                 >
                   <Download className="h-4 w-4 text-[#555555]" />
-                  <span>Strict Reonic UUID Export (JSON)</span>
+                  <span>Strict Reonic UUID export (JSON)</span>
                 </button>
                 <button
                   type="button"
@@ -222,7 +222,7 @@ export function TopBar({
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
                 >
                   <HardDriveDownload className="h-4 w-4 text-[#555555]" />
-                  <span>Offline Sync-Pack (&lt; 150 KB)</span>
+                  <span>Offline sync pack (&lt; 150 KB)</span>
                 </button>
                 <button
                   type="button"
@@ -235,11 +235,11 @@ export function TopBar({
                   {...gate}
                 >
                   <RefreshCw className="h-4 w-4 text-[#555555]" />
-                  <span>KI-Pipeline neu ausführen</span>
+                  <span>Rerun AI pipeline</span>
                 </button>
                 <div className="my-1 border-t border-[#EFEFEF]" />
                 <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
-                  Qualität & Demo
+                  Quality & demo
                 </div>
                 <button
                   type="button"
@@ -252,7 +252,7 @@ export function TopBar({
                   {...gate}
                 >
                   <BarChart3 className="h-4 w-4 text-[#555555]" />
-                  <span>Eval-Scorecard & 10-Bin ECE</span>
+                  <span>Eval scorecard & 10-bin ECE</span>
                 </button>
                 <button
                   type="button"
@@ -264,7 +264,7 @@ export function TopBar({
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#616161] hover:bg-[#F5F5F5] cursor-pointer"
                 >
                   <RotateCcw className="h-4 w-4 text-[#616161]" />
-                  <span>Demo-Stand zurücksetzen</span>
+                  <span>Reset demo state</span>
                 </button>
               </div>
             )}
@@ -284,7 +284,7 @@ export function TopBar({
                 disabled={loggingOut}
                 className="shopify-pill-btn disabled:opacity-45"
               >
-                Abmelden
+                Sign out
               </button>
             </div>
           )}
@@ -296,8 +296,8 @@ export function TopBar({
               onClick={() => onNavigateVisit('prev')}
               disabled={totalVisits <= 1}
               className="flex h-8 w-8 items-center justify-center rounded-l-full text-[#4A4A4A] transition-colors hover:bg-[#F5F5F5] disabled:opacity-40 cursor-pointer"
-              title={`Vorheriger Besuch (${visitIndex + 1}/${totalVisits})`}
-              aria-label="Vorheriger Besuch"
+              title={`Previous visit (${visitIndex + 1}/${totalVisits})`}
+              aria-label="Previous visit"
             >
               <ChevronUp className="h-3.5 w-3.5" />
             </button>
@@ -307,8 +307,8 @@ export function TopBar({
               onClick={() => onNavigateVisit('next')}
               disabled={totalVisits <= 1}
               className="flex h-8 w-8 items-center justify-center rounded-r-full text-[#4A4A4A] transition-colors hover:bg-[#F5F5F5] disabled:opacity-40 cursor-pointer"
-              title={`Nächster Besuch (${visitIndex + 1}/${totalVisits})`}
-              aria-label="Nächster Besuch"
+              title={`Next visit (${visitIndex + 1}/${totalVisits})`}
+              aria-label="Next visit"
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>

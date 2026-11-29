@@ -31,10 +31,10 @@ interface D3InsightsSectionProps {
 }
 
 const TIER_LABEL: Record<D3InsightCard['tier'], string> = {
-  VNB_TAB_PROFILE: 'VNB / TAB Profil',
-  RISK_PRIOR: 'Risiko-Prior',
-  SUPPOSITION_CHECK: 'Prüf-Annahme',
-  ACOUSTIC_CHECK: 'TA Lärm Check',
+  VNB_TAB_PROFILE: 'DSO / TAB profile',
+  RISK_PRIOR: 'Risk prior',
+  SUPPOSITION_CHECK: 'Assumption to verify',
+  ACOUSTIC_CHECK: 'TA Lärm check',
 }
 
 export function D3InsightsSection({
@@ -69,18 +69,18 @@ export function D3InsightsSection({
               </span>
               <h2
                 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]"
-                title="ClickHouse D3 Risiko-Priors mit Bayes-Update aus Bestätigungen"
+                title="ClickHouse D3 risk priors with Bayesian update from confirmations"
               >
-                Risiko-Hinweise aus Vergleichsdaten
+                Risk hints from comparable data
               </h2>
               <span className="rounded-full bg-[#ECE9E1] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
-                Vorab-Prior · kein Auto-Fill
+                Prior only · no auto-fill
               </span>
             </div>
 
             <div className="flex items-center gap-2 text-[11.5px]">
               <span
-                title="Live-Verbindung zum Backend (Server-Sent Events)"
+                title="Live connection to the backend (Server-Sent Events)"
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium',
                   sseStatus === 'live'
@@ -96,12 +96,12 @@ export function D3InsightsSection({
                 {sseStatus === 'live'
                   ? 'Live'
                   : sseStatus === 'reconnecting'
-                    ? 'Verbinde neu…'
-                    : 'Demo-Modus'}
+                    ? 'Reconnecting…'
+                    : 'Demo mode'}
               </span>
               {syncState !== 'synced' && (
                 <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 font-medium text-[#92400E]">
-                  {syncState === 'captured_offline' ? 'Offline erfasst' : 'Synchronisiere…'}
+                  {syncState === 'captured_offline' ? 'Captured offline' : 'Syncing…'}
                 </span>
               )}
             </div>
@@ -140,12 +140,12 @@ export function D3InsightsSection({
                         {card.status === 'confirmed' && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F7EE] px-2 py-0.5 text-[10.5px] font-semibold text-[#15803D]">
                             <Check className="h-3 w-3" />
-                            Bestätigt
+                            Confirmed
                           </span>
                         )}
                         {card.status === 'dismissed' && (
                           <span className="rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[10.5px] font-medium text-[#71717A]">
-                            Verworfen
+                            Dismissed
                           </span>
                         )}
                       </div>
@@ -159,13 +159,13 @@ export function D3InsightsSection({
                           )}
                         >
                           {didShift && <TrendingUp className="h-3.5 w-3.5 text-[#1C71EF]" />}
-                          <span>{posteriorPct} %</span>
+                          <span>{posteriorPct}%</span>
                         </div>
                         <p
                           className="text-[10.5px] text-[#71717A] tabular-nums"
-                          title="Untere Grenze des 95-%-Vertrauensbereichs (CI₉₅)"
+                          title="Lower bound of the 95% confidence interval (CI₉₅)"
                         >
-                          Vertrauensbereich ab {(card.ci_lower_95 * 100).toFixed(0)} % · {card.sample_n} Fälle
+                          Confidence from {(card.ci_lower_95 * 100).toFixed(0)}% · {card.sample_n} cases
                         </p>
                       </div>
                     </div>
@@ -190,13 +190,13 @@ export function D3InsightsSection({
                       <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] text-[#155FD0]">
                         <span className="inline-flex items-center gap-1.5 font-semibold">
                           <Sparkles className="h-3.5 w-3.5" />
-                          Lernt aus Bestätigungen: {beforePct} % → {afterPct} %
+                          Updated from confirmations: {beforePct}% → {afterPct}%
                         </span>
                         <span
                           className="tabular-nums text-[11px] opacity-85"
-                          title={`Bayes-Update, Vorwissen α₀=${fw.alpha_prior.toFixed(0)}`}
+                          title={`Bayesian update, prior α₀=${fw.alpha_prior.toFixed(0)}`}
                         >
-                          +{fw.live_verified_count} bestätigt
+                          +{fw.live_verified_count} confirmed
                         </span>
                       </div>
                     )}
@@ -210,14 +210,14 @@ export function D3InsightsSection({
 
                     {/* Meta metrics row */}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#71717A] tabular-nums">
-                      {card.vnb_name && <span>VNB: {card.vnb_name}</span>}
+                      {card.vnb_name && <span>DSO: {card.vnb_name}</span>}
                       {card.cost_delta_eur_max > 0 && (
                         <span>
-                          Kosten: €{card.cost_delta_eur_min.toLocaleString('de-DE')}–€
-                          {card.cost_delta_eur_max.toLocaleString('de-DE')}
+                          Cost: €{card.cost_delta_eur_min.toLocaleString('en-US')}–€
+                          {card.cost_delta_eur_max.toLocaleString('en-US')}
                         </span>
                       )}
-                      {card.delay_weeks_max > 0 && <span>Verzug: bis {card.delay_weeks_max} Wo.</span>}
+                      {card.delay_weeks_max > 0 && <span>Delay: up to {card.delay_weeks_max} wk</span>}
                       {typeof card.acoustic_db_a_margin === 'number' && (
                         <span
                           className={cn(
@@ -226,7 +226,7 @@ export function D3InsightsSection({
                           )}
                         >
                           <Volume2 className="h-3 w-3" />
-                          Reserve {card.acoustic_db_a_margin > 0 ? '+' : ''}
+                          Margin {card.acoustic_db_a_margin > 0 ? '+' : ''}
                           {card.acoustic_db_a_margin} dB(A)
                         </span>
                       )}
@@ -245,7 +245,7 @@ export function D3InsightsSection({
                           onClick={() => onJumpToItem(card.linked_item_ids[0])}
                           className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-medium text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20] cursor-pointer"
                         >
-                          <span>Feld</span>
+                          <span>Field</span>
                           <ArrowUpRight className="h-3 w-3" />
                         </button>
                       )}
@@ -255,10 +255,10 @@ export function D3InsightsSection({
                           type="button"
                           onClick={() => onConfirmInsight(card)}
                           className="inline-flex items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EEF5FF] px-2.5 py-1 text-[11.5px] font-medium text-[#1C71EF] hover:bg-[#DCEBFF] cursor-pointer"
-                          title="Vor-Ort-Befund bestätigen, die Wahrscheinlichkeit lernt mit"
+                          title="Confirm on-site finding; the probability learns from it"
                         >
                           <Check className="h-3 w-3" />
-                          <span>Bestätigen</span>
+                          <span>Confirm</span>
                         </button>
                       )}
                       {card.status === 'active' && onDismissInsight && (
@@ -266,7 +266,7 @@ export function D3InsightsSection({
                           type="button"
                           onClick={() => onDismissInsight(card)}
                           className="inline-flex items-center gap-1 rounded-full border border-[#E6E3DC] bg-white px-2 py-1 text-[11.5px] text-[#71717A] hover:text-[#1B1D20] cursor-pointer"
-                          title="Nicht zutreffend / verwerfen"
+                          title="Not applicable / dismiss"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -292,7 +292,7 @@ export function D3InsightsSection({
             <span className="inline-flex items-center gap-2 font-medium">
               <Activity className="h-3.5 w-3.5 text-[#1C71EF]" />
               <span>
-                Pipeline-Trace ({pipelineTraces.length} Stufen · ClickHouse D3{' '}
+                Pipeline trace ({pipelineTraces.length} stages · ClickHouse D3{' '}
                 {pipelineTraces[0]?.elapsed_ms.toFixed(1)} ms)
               </span>
             </span>

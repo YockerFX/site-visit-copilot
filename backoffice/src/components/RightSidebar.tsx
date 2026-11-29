@@ -61,12 +61,12 @@ export function RightSidebar({
   function copyAddress() {
     const full = `${visit.customer.street}, ${visit.customer.postalCode} ${visit.customer.city}`
     if (!navigator.clipboard) {
-      onNotify('Kopieren fehlgeschlagen')
+      onNotify('Copy failed')
       return
     }
     navigator.clipboard.writeText(full).then(
-      () => onNotify(`Adresse kopiert: ${full}`),
-      () => onNotify('Kopieren fehlgeschlagen'),
+      () => onNotify(`Address copied: ${full}`),
+      () => onNotify('Copy failed'),
     )
   }
 
@@ -75,7 +75,7 @@ export function RightSidebar({
       {/* Notizen (exact Shopify right rail calm feel) */}
       <div className="space-y-2 border-b border-[#E6E3DC] pb-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Notizen</h3>
+          <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Notes</h3>
           <button
             type="button"
             onClick={() => {
@@ -83,7 +83,7 @@ export function RightSidebar({
               setEditingNotes((p) => !p)
             }}
             className="flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-[#ECE9E1] hover:text-[#1B1D20] cursor-pointer"
-            aria-label="Notiz bearbeiten"
+            aria-label="Edit note"
           >
             {visit.notes ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-4 w-4" />}
           </button>
@@ -103,7 +103,7 @@ export function RightSidebar({
                 onClick={() => setEditingNotes(false)}
                 className="shopify-pill-btn px-3 py-1 text-[12px]"
               >
-                Abbrechen
+                Cancel
               </button>
               <button
                 type="button"
@@ -111,23 +111,23 @@ export function RightSidebar({
                 className="shopify-primary-pill px-3 py-1 text-[12px]"
               >
                 <Check className="h-3.5 w-3.5" />
-                Speichern
+                Save
               </button>
             </div>
           </div>
         ) : (
           <p className="text-[13px] leading-relaxed text-[#52525B]">
-            {visit.notes || 'Keine Notizen'}
+            {visit.notes || 'No notes'}
           </p>
         )}
       </div>
 
-      {/* Kunde */}
+      {/* Customer */}
       <div className="space-y-1.5 border-b border-[#E6E3DC] pb-5 text-[13px]">
-        <h3 className="pb-1 text-[13.5px] font-semibold text-[#1B1D20]">Kunde</h3>
+        <h3 className="pb-1 text-[13.5px] font-semibold text-[#1B1D20]">Customer</h3>
         <button
           type="button"
-          onClick={() => onNotify(`Projekt ${visit.customer.projectCode}`)}
+          onClick={() => onNotify(`Project ${visit.customer.projectCode}`)}
           className="block font-medium text-[#1C71EF] hover:underline cursor-pointer"
         >
           {visit.customer.name}
@@ -147,12 +147,12 @@ export function RightSidebar({
       {/* Objektadresse */}
       <div className="space-y-1 border-b border-[#E6E3DC] pb-5 text-[13px] text-[#52525B]">
         <div className="flex items-center justify-between pb-1">
-          <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Objektadresse</h3>
+          <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Property address</h3>
           <button
             type="button"
             onClick={copyAddress}
             className="flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-[#ECE9E1] cursor-pointer"
-            aria-label="Adresse kopieren"
+            aria-label="Copy address"
           >
             <Copy className="h-3.5 w-3.5" />
           </button>
@@ -162,40 +162,40 @@ export function RightSidebar({
           {visit.customer.postalCode} {visit.customer.city}
         </p>
         <p className="pt-1 text-[12px] text-[#8A8A8A]">
-          {visit.customer.buildingType} · Bj. {visit.customer.buildingYear} ·{' '}
+          {visit.customer.buildingType} · Built {visit.customer.buildingYear} ·{' '}
           {visit.customer.livingAreaSqm} m²
         </p>
       </div>
 
-      {/* Übersicht (mirrors Shopify "Conversion") */}
+      {/* Overview (mirrors Shopify "Conversion") */}
       <div className="space-y-3 border-b border-[#E6E3DC] pb-5 text-[13px]">
-        <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Übersicht</h3>
+        <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Overview</h3>
 
         <dl className="space-y-2">
           <div className="flex items-center justify-between">
             <dt className="flex items-center gap-2 text-[#52525B]">
               <ShieldCheck className="h-4 w-4 text-[#71717A]" />
-              <span>Offene Punkte</span>
+              <span>Open points</span>
             </dt>
             <dd className={cn('font-medium', openFlags > 0 ? 'text-[#B45309]' : 'text-[#10B981]')}>
-              {openFlags > 0 ? `${openFlags} offen` : 'Keine'}
+              {openFlags > 0 ? `${openFlags} open` : 'None'}
             </dd>
           </div>
           <div className="flex items-center justify-between">
             <dt className="flex items-center gap-2 text-[#52525B]">
               <Sparkles className="h-4 w-4 text-[#71717A]" />
-              <span>Checkliste</span>
+              <span>Checklist</span>
             </dt>
             <dd className="font-medium text-[#1B1D20] tabular-nums">
-              {filledCount}/{visibleItems.length} belegt
+              {filledCount}/{visibleItems.length} backed
             </dd>
           </div>
           <div className="flex items-center justify-between">
             <dt className="flex items-center gap-2 text-[#52525B]">
               <Clock className="h-4 w-4 text-[#71717A]" />
-              <span>Zeitersparnis</span>
+              <span>Time saved</span>
             </dt>
-            <dd className="text-[#52525B] tabular-nums">~{visit.timeSavedMinutes} Min.</dd>
+            <dd className="text-[#52525B] tabular-nums">~{visit.timeSavedMinutes} min</dd>
           </div>
         </dl>
 
@@ -204,17 +204,17 @@ export function RightSidebar({
           onClick={() => setShowDetails((p) => !p)}
           className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#52525B] hover:text-[#1B1D20] cursor-pointer"
         >
-          <span>Alle Details anzeigen</span>
+          <span>Show all details</span>
           {showDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
 
         {showDetails && (
           <div className="space-y-2 pt-1 text-[12.5px] text-[#52525B]">
             <p>
-              <span className="text-[#8A8A8A]">Berater vor Ort:</span> {visit.consultant.name}
+              <span className="text-[#8A8A8A]">On-site consultant:</span> {visit.consultant.name}
             </p>
             <p>
-              <span className="text-[#8A8A8A]">Letzter Kontakt:</span>{' '}
+              <span className="text-[#8A8A8A]">Last contact:</span>{' '}
               {visit.customer.lastContactedLabel}
             </p>
             <button
@@ -222,7 +222,7 @@ export function RightSidebar({
               onClick={onOpenHouseBrief}
               className="font-medium text-[#1C71EF] hover:underline cursor-pointer"
             >
-              5-Minuten-Objektbrief öffnen →
+              Open 5-minute property brief →
             </button>
           </div>
         )}
@@ -236,7 +236,7 @@ export function RightSidebar({
           value={tagInput}
           onChange={(e) => setTagInput(e.target.value)}
           onKeyDown={handleTagKeyDown}
-          placeholder="Tag hinzufügen..."
+          placeholder="Add tag..."
           className="h-9 w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] text-[#1B1D20] placeholder:text-[#A1A1AA] focus:border-[#1C71EF] focus:outline-none"
         />
         <div className="flex flex-wrap gap-1.5">
@@ -250,7 +250,7 @@ export function RightSidebar({
                 type="button"
                 onClick={() => onRemoveTag(tag)}
                 className="text-[#8A8A8A] hover:text-[#1B1D20] cursor-pointer"
-                aria-label={`Tag ${tag} entfernen`}
+                aria-label={`Remove tag ${tag}`}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -259,9 +259,9 @@ export function RightSidebar({
         </div>
       </div>
 
-      {/* Dokumente */}
+      {/* Documents */}
       <div className="space-y-2 text-[13px]">
-        <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Dokumente</h3>
+        <h3 className="text-[13.5px] font-semibold text-[#1B1D20]">Documents</h3>
         <ul className="space-y-1.5">
           {visit.documents.map((doc) => (
             <li key={doc.code} className="flex items-center justify-between gap-2">
@@ -271,7 +271,7 @@ export function RightSidebar({
                 onClick={() => {
                   if (doc.format === 'JSON') onExportJson()
                   else if (doc.format === 'PDF') onOpenHouseBrief()
-                  else onNotify(`${doc.code}: Bereit zur Übergabe an Reonic.`)
+                  else onNotify(`${doc.code}: Ready for handover to Reonic.`)
                 }}
                 className="font-medium text-[#1C71EF] hover:underline cursor-pointer"
               >

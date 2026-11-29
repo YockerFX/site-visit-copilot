@@ -39,23 +39,23 @@ export function CopilotBar({
     const openFlags = visit.flags.filter((f) => !f.resolved)
     const missingItems = visit.items.filter((i) => i.status === 'missing')
 
-    if (q.includes('block') || q.includes('fehlt') || q.includes('offen')) {
+    if (q.includes('block') || q.includes('fehlt') || q.includes('offen') || q.includes('missing') || q.includes('open')) {
       if (openFlags.length === 0 && missingItems.length === 0) {
-        return `Für ${visit.title} gibt es aktuell keine offenen Blocker. Alle Pflichtfelder sind belegt — der Besuch kann direkt freigegeben werden.`
+        return `${visit.title} currently has no open blockers. All required fields are backed by evidence — the visit can be approved right away.`
       }
       const flagLines = openFlags.map((f) => `• ${f.title} (${f.recommendedAction})`).join('\n')
-      return `Aktuell blockieren ${openFlags.length} Punkte die Angebotsfreigabe für ${visit.title}:\n${flagLines}`
+      return `${openFlags.length} items are currently blocking quote approval for ${visit.title}:\n${flagLines}`
     }
 
-    if (q.includes('nachricht') || q.includes('kunde') || q.includes('sms') || q.includes('mail')) {
-      return `Entwurf für ${visit.customer.name}:\n„Guten Tag ${visit.customer.name}, vielen Dank für den angenehmen Vor-Ort-Termin am ${visit.customer.street}. Für die finale Auslegung von PV & Wärmepumpe benötigen wir noch ein kurzes Foto Ihres Hausanschlusskastens (HAK) im Keller sowie eine kurze Rückbestätigung zum Warmwasserspeicher. Vielen Dank!“`
+    if (q.includes('nachricht') || q.includes('kunde') || q.includes('sms') || q.includes('mail') || q.includes('message') || q.includes('customer') || q.includes('draft')) {
+      return `Draft for ${visit.customer.name}:\n"Hello ${visit.customer.name}, thank you for the pleasant site visit at ${visit.customer.street}. To finalize the PV & heat pump design, we still need a quick photo of your house connection box (HAK) in the basement and a short confirmation about the hot-water tank. Thank you!"`
     }
 
-    if (q.includes('kosten') || q.includes('asbest') || q.includes('zähler')) {
-      return `Kostentreiber laut belegten Fotos (${visit.orderNumber}):\n• Zählerschrank-Tausch nach VDE-AR-N 4100 (Foto 05): ca. 2.400–3.200 € inkl. Montage.\n• Garagendach Wellfaserzement (Fotos 03/04): ohne Asbest-Negativbefund nicht mit PV belegbar (Sanierung ca. 4.500–8.000 € oder Garage aus Belegung streichen).`
+    if (q.includes('kosten') || q.includes('asbest') || q.includes('zähler') || q.includes('cost') || q.includes('meter')) {
+      return `Cost drivers backed by photos (${visit.orderNumber}):\n• Meter cabinet replacement per VDE-AR-N 4100 (photo 05): approx. 2,400–3,200 € incl. installation.\n• Garage roof corrugated fiber cement (photos 03/04): no PV without a negative asbestos test (remediation approx. 4,500–8,000 €, or drop the garage from the layout).`
     }
 
-    return `Basierend auf ${visit.photos.length} Fotos und ${visit.items.length} Checklisten-Feldern für ${visit.title}: ${visit.houseBrief.headline}. Offene Hinweise: ${openFlags.length}. Frag mich gern nach Blockern, Kostentreibern oder einem Kunden-Entwurf.`
+    return `Based on ${visit.photos.length} photos and ${visit.items.length} checklist fields for ${visit.title}: ${visit.houseBrief.headline}. Open flags: ${openFlags.length}. Ask me about blockers, cost drivers or a customer draft.`
   }
 
   function handleAsk(question: string) {
@@ -74,7 +74,7 @@ export function CopilotBar({
 
   return (
     <>
-      {/* Popover Copilot Panel styled after Reonic KI chat (#f7f5ef + #2d1800 bubbles + #1C71EF accent) */}
+      {/* Popover Copilot Panel styled after Reonic AI chat (#f7f5ef + #2d1800 bubbles + #1C71EF accent) */}
       {open && (
         <div className="fixed bottom-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-[26px] border border-[#E6E3DC] bg-white shadow-2xl shadow-black/15">
           <div className="flex items-center justify-between border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-3">
@@ -83,9 +83,9 @@ export function CopilotBar({
                 <Sparkles className="h-4 w-4" />
               </span>
               <div>
-                <p className="text-[13px] font-semibold text-[#1B1D20]">Reonic KI · Site Visit Copilot</p>
+                <p className="text-[13px] font-semibold text-[#1B1D20]">Reonic AI · Site Visit Copilot</p>
                 <p className="text-[11px] text-[#71717A]">
-                  Beleggebundener Assistent · {visit.orderNumber} ({visit.title})
+                  Evidence-grounded assistant · {visit.orderNumber} ({visit.title})
                 </p>
               </div>
             </div>
@@ -93,7 +93,7 @@ export function CopilotBar({
               type="button"
               onClick={() => setOpen(false)}
               className="flex h-7 w-7 items-center justify-center rounded-full text-[#52525B] hover:bg-[#ECE9E1] cursor-pointer"
-              aria-label="Copilot schließen"
+              aria-label="Close copilot"
             >
               <X className="h-4 w-4" />
             </button>
@@ -103,13 +103,13 @@ export function CopilotBar({
             {messages.length === 0 ? (
               <div className="space-y-2.5">
                 <p className="text-[12.5px] text-[#3F3F46]">
-                  Wähle eine Schnellaktion oder stelle eine Frage zu Fotos, Transkript und Checkliste:
+                  Pick a quick action or ask about photos, transcript and checklist:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    'Was blockiert die Angebotsfreigabe?',
-                    'Kostentreiber Asbest & Zähler zusammenfassen',
-                    'Nachforderung an Kunden entwerfen',
+                    'What is blocking quote approval?',
+                    'Summarize cost drivers: asbestos & meter',
+                    'Draft a follow-up request to the customer',
                   ].map((prompt) => (
                     <button
                       key={prompt}
@@ -131,7 +131,7 @@ export function CopilotBar({
                     }}
                     className="text-[12px] font-medium text-[#1C71EF] hover:underline cursor-pointer"
                   >
-                    → Konflikt Warmwasser mit Foto lösen
+                    → Resolve hot-water conflict with photo
                   </button>
                   </PlannerOnly>
                   <button
@@ -142,7 +142,7 @@ export function CopilotBar({
                     }}
                     className="text-[12px] font-medium text-[#1C71EF] hover:underline cursor-pointer"
                   >
-                    → Nachforderung senden
+                    → Send follow-up request
                   </button>
                   <button
                     type="button"
@@ -152,7 +152,7 @@ export function CopilotBar({
                     }}
                     className="text-[12px] font-medium text-[#1C71EF] hover:underline cursor-pointer"
                   >
-                    → Eval-Scorecard öffnen
+                    → Open eval scorecard
                   </button>
                 </div>
               </div>
@@ -183,14 +183,14 @@ export function CopilotBar({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Frage zu diesem Vor-Ort-Termin stellen..."
+              placeholder="Ask about this site visit..."
               className="flex-1 bg-transparent px-1 text-[13px] text-[#1B1D20] placeholder:text-[#8A8A8A] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!input.trim()}
               className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C71EF] text-white hover:bg-[#155FD0] disabled:bg-[#E6E3DC] disabled:text-[#9A9A9A] cursor-pointer"
-              aria-label="Absenden"
+              aria-label="Send"
             >
               <Send className="h-3.5 w-3.5" />
             </button>
@@ -198,7 +198,7 @@ export function CopilotBar({
         </div>
       )}
 
-      {/* Floating bottom pill directly echoing Shopify's "Mit Sidekick arbeiten" bar in Reonic colors */}
+      {/* Floating bottom pill directly echoing Shopify's "Work with Sidekick" bar in Reonic colors */}
       <div className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2">
         <div className="flex items-center gap-2 rounded-full border border-[#E6E3DC] bg-white/96 py-2 pl-2.5 pr-3 shadow-lg shadow-[#1B1D20]/10 backdrop-blur-md">
           <button
@@ -210,7 +210,7 @@ export function CopilotBar({
               <Sparkles className="h-3.5 w-3.5" />
             </span>
             <span className="text-[13.5px] font-medium text-[#52525B] hover:text-[#1B1D20]">
-              Mit Reonic KI arbeiten
+              Work with Reonic AI
             </span>
           </button>
 
@@ -219,17 +219,17 @@ export function CopilotBar({
               type="button"
               onClick={() => setOpen(true)}
               className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#F1F1F1] cursor-pointer"
-              title="Schnellprompt wählen"
-              aria-label="Schnellprompt wählen"
+              title="Choose quick prompt"
+              aria-label="Choose quick prompt"
             >
               <Plus className="h-4 w-4" />
             </button>
             <button
               type="button"
-              onClick={() => handleAsk('Was blockiert die Angebotsfreigabe?')}
+              onClick={() => handleAsk('What is blocking quote approval?')}
               className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#F1F1F1] cursor-pointer"
-              title="Gradium Voice-Zusammenfassung"
-              aria-label="Voice-Zusammenfassung"
+              title="Gradium voice summary"
+              aria-label="Voice summary"
             >
               <Mic className="h-4 w-4" />
             </button>
@@ -238,7 +238,7 @@ export function CopilotBar({
               onClick={onOpenEvalModal}
               className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#F1F1F1] cursor-pointer"
               title="Eval-Scorecard (ClickHouse)"
-              aria-label="Eval-Scorecard öffnen"
+              aria-label="Open eval scorecard"
             >
               <AudioLines className="h-4 w-4" />
             </button>
@@ -247,8 +247,8 @@ export function CopilotBar({
               type="button"
               onClick={() => setOpen((prev) => !prev)}
               className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#F1F1F1] cursor-pointer"
-              title="Copilot-Panel umschalten"
-              aria-label="Copilot-Panel umschalten"
+              title="Toggle copilot panel"
+              aria-label="Toggle copilot panel"
             >
               <PanelRight className="h-4 w-4" />
             </button>

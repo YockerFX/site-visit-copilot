@@ -45,25 +45,25 @@ export function CustomerSupportPanel({
       if (flag.kind === 'missing') {
         points.push({
           id: flag.id,
-          title: 'Foto Hausanschlusskasten (HAK) nachreichen',
+          title: 'Send photo of the house connection box (HAK)',
           detail:
-            'Raum war beim Termin abgeschlossen. Ein Smartphone-Foto reicht — wir schicken einen sicheren Upload-Link.',
+            'The room was locked during the visit. A smartphone photo is enough — we will send a secure upload link.',
           kind: 'missing',
         })
       } else if (flag.kind === 'quality') {
         points.push({
           id: flag.id,
-          title: 'Helles Foto vom Kellerzugang / Treppe',
+          title: 'Bright photo of basement access / stairs',
           detail:
-            'Das Vor-Ort-Foto war zu dunkel. Bitte mit eingeschaltetem Licht kurz Kellertür und Treppe fotografieren.',
+            'The on-site photo was too dark. Please take a quick photo of the basement door and stairs with the light on.',
           kind: 'missing',
         })
       } else if (flag.kind === 'conflict') {
         points.push({
           id: flag.id,
-          title: 'Kurze Rückbestätigung: Warmwasserspeicher',
+          title: 'Quick confirmation: hot-water tank',
           detail:
-            'Neben dem Gaskessel steht ein ~150-L-Speicher. Kurz bestätigen, ob dieser aktiv genutzt wird.',
+            'There is a ~150 L tank next to the gas boiler. Please confirm whether it is actively used.',
           kind: 'conflict',
         })
       }
@@ -77,28 +77,28 @@ export function CustomerSupportPanel({
     const bulletText =
       openCustomerPoints.length > 0
         ? openCustomerPoints.map((p, idx) => `${idx + 1}. ${p.title}`).join('\n')
-        : 'Keine offenen Punkte — alle Unterlagen sind vollständig.'
+        : 'No open items — all documents are complete.'
 
     if (channel === 'sms') {
       // HACK: placeholder upload link, no real homeowner upload portal exists in this prototype
-      return `Hallo ${customerName}, vielen Dank für den Vor-Ort-Termin (${address})! Damit wir Ihr Angebot direkt fertigstellen können, fehlen uns noch kurz:\n${bulletText}\nHier sicher hochladen (kein Login nötig): https://upload.example.invalid/${visit.orderNumber.toLowerCase()}`
+      return `Hello ${customerName}, thank you for the site visit (${address})! To finish your quote right away, we still need:\n${bulletText}\nUpload securely here (no login needed): https://upload.example.invalid/${visit.orderNumber.toLowerCase()}`
     }
     if (channel === 'email') {
-      return `Guten Tag ${customerName},\n\nvielen Dank für den angenehmen Vor-Ort-Termin in der ${address} mit unserem Berater ${visit.consultant.name}.\n\nUm Ihr Angebot ohne zweiten Vor-Ort-Termin sauber auszuarbeiten, bitten wir kurz um folgende Ergänzung:\n${bulletText}\n\nSie können Fotos einfach direkt auf diese E-Mail antworten oder unseren Upload-Link nutzen.\n\nFreundliche Grüße\nLisa Meier · Customer Support`
+      return `Dear ${customerName},\n\nthank you for the pleasant site visit at ${address} with our consultant ${visit.consultant.name}.\n\nTo prepare your quote without a second site visit, we kindly ask for the following:\n${bulletText}\n\nYou can simply reply to this email with the photos or use our upload link.\n\nKind regards\nLisa Meier · Customer Support`
     }
-    return `Gesprächsleitfaden für ${customerName} (${visit.customer.phone}):\n• Begrüßung & Dank für Termin am ${address}\n• Kurz abfragen:\n${bulletText}\n• Hinweis: Garagendach (Baujahr ${visit.customer.buildingYear}) klären wir vor Belegung gemeinsam ab.\n• Ergebnis direkt im Backoffice dokumentieren & an Planung übergeben.`
+    return `Call script for ${customerName} (${visit.customer.phone}):\n• Greeting & thanks for the visit at ${address}\n• Quickly ask about:\n${bulletText}\n• Note: we will clarify the garage roof (built ${visit.customer.buildingYear}) together before planning panels on it.\n• Document the result in the backoffice & hand off to planning.`
   }, [channel, openCustomerPoints, visit])
 
   const activeText = customDraft ?? defaultTemplate
 
   function handleCopy() {
     if (!navigator.clipboard) {
-      onNotify('Kopieren fehlgeschlagen')
+      onNotify('Copy failed')
       return
     }
     navigator.clipboard.writeText(activeText).then(
-      () => onNotify('Vorlage in Zwischenablage kopiert'),
-      () => onNotify('Kopieren fehlgeschlagen'),
+      () => onNotify('Template copied to clipboard'),
+      () => onNotify('Copy failed'),
     )
   }
 
@@ -110,12 +110,12 @@ export function CustomerSupportPanel({
             <Headphones className="h-4 w-4" />
           </span>
           <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1A1A1A]">
-            Customer Support · Kundenklärung
+            Customer Support · Customer clarification
           </h2>
           <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#6B21A8]">
             {openCustomerPoints.length > 0
-              ? `${openCustomerPoints.length} Punkte für Kunden`
-              : 'Kein Rückfragebedarf'}
+              ? `${openCustomerPoints.length} items for customer`
+              : 'No follow-up needed'}
           </span>
         </div>
 
@@ -125,7 +125,7 @@ export function CustomerSupportPanel({
           className="shopify-pill-btn text-[12px]"
         >
           <ArrowRightLeft className="h-3.5 w-3.5 text-[#555555]" />
-          <span>An Techn. Planung übergeben</span>
+          <span>Hand off to technical planning</span>
         </button>
       </div>
 
@@ -135,10 +135,10 @@ export function CustomerSupportPanel({
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-semibold text-[#1A1A1A]">{visit.customer.name}</span>
             <span className="text-[#616161]">{visit.customer.phone}</span>
-            <span className="text-[#616161]">Bevorzugt: {visit.customer.preferredChannel}</span>
+            <span className="text-[#616161]">Preferred: {visit.customer.preferredChannel}</span>
           </div>
           <span className="text-[12px] font-medium text-[#4A4A4A]">
-            Letzter Kontakt: {visit.customer.lastContactedLabel}
+            Last contact: {visit.customer.lastContactedLabel}
           </span>
         </div>
 
@@ -146,16 +146,16 @@ export function CustomerSupportPanel({
           {/* Left: Plain-language items CS needs from the homeowner */}
           <div className="p-4 space-y-3">
             <h3 className="text-[12.5px] font-semibold uppercase tracking-wider text-[#737373]">
-              Was wir vom Kunden brauchen (ohne Fachjargon)
+              What we need from the customer (no jargon)
             </h3>
 
             {openCustomerPoints.length === 0 ? (
               <div className="rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] p-3.5 text-[13px] text-[#166534] flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <p className="font-semibold">Alle Kundenangaben vollständig!</p>
+                  <p className="font-semibold">All customer details complete!</p>
                   <p className="mt-0.5 text-[12px]">
-                    Kein Nachfassen nötig — der Fall kann direkt an die technische Planung übergeben werden.
+                    No follow-up needed — the case can go straight to technical planning.
                   </p>
                 </div>
               </div>
@@ -178,7 +178,7 @@ export function CustomerSupportPanel({
                             : 'bg-[#FEF3C7] text-[#92400E]',
                         )}
                       >
-                        {pt.kind === 'conflict' ? 'Rückbestätigung' : 'Foto'}
+                        {pt.kind === 'conflict' ? 'Confirmation' : 'Photo'}
                       </span>
                     </div>
                     <p className="text-[12px] leading-snug text-[#4A4A4A]">{pt.detail}</p>
@@ -195,7 +195,7 @@ export function CustomerSupportPanel({
                   className="w-full shopify-pill-btn justify-center py-2 text-[12.5px]"
                 >
                   <Camera className="h-3.5 w-3.5 text-[#1A1A1A]" />
-                  <span>Demo: Kunde lädt HAK-Foto über Link hoch</span>
+                  <span>Demo: customer uploads HAK photo via link</span>
                 </button>
               )}
           </div>
@@ -206,9 +206,9 @@ export function CustomerSupportPanel({
               <div className="inline-flex items-center gap-1 rounded-full bg-[#F3F3F3] p-0.5">
                 {(
                   [
-                    { id: 'sms', label: 'SMS-Link', icon: MessageSquare },
-                    { id: 'email', label: 'E-Mail', icon: Mail },
-                    { id: 'phone', label: 'Telefon-Skript', icon: Phone },
+                    { id: 'sms', label: 'SMS link', icon: MessageSquare },
+                    { id: 'email', label: 'Email', icon: Mail },
+                    { id: 'phone', label: 'Phone script', icon: Phone },
                   ] as Array<{ id: Channel; label: string; icon: typeof Mail }>
                 ).map((tab) => {
                   const Icon = tab.icon
@@ -240,7 +240,7 @@ export function CustomerSupportPanel({
                 className="inline-flex items-center gap-1 text-[12px] font-medium text-[#616161] hover:text-[#1A1A1A] cursor-pointer"
               >
                 <Copy className="h-3.5 w-3.5" />
-                <span>Kopieren</span>
+                <span>Copy</span>
               </button>
             </div>
 
@@ -253,7 +253,7 @@ export function CustomerSupportPanel({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11.5px] text-[#737373]">
-                Wird automatisch mit Zeitstempel in der Chronik protokolliert
+                Automatically logged with a timestamp in the history
               </span>
               <button
                 type="button"
@@ -263,12 +263,12 @@ export function CustomerSupportPanel({
                 {channel === 'phone' ? (
                   <>
                     <Check className="h-3.5 w-3.5" />
-                    <span>Anruf als erledigt loggen</span>
+                    <span>Log call as done</span>
                   </>
                 ) : (
                   <>
                     <Send className="h-3.5 w-3.5" />
-                    <span>In Chronik protokollieren</span>
+                    <span>Log to history</span>
                   </>
                 )}
               </button>
