@@ -1,4 +1,4 @@
-"""Thin FastAPI router (11 MVP Core + 4 Bonus routes) and SSE streaming for Reonic Site Visit Copilot."""
+"""FastAPI `/api` router for the visit pipeline (backoffice + iOS audit flow) and SSE streaming."""
 
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ class BackofficeItemPatchCompat(BaseModel):
 
 
 class BatchCreateVisitsRequest(BaseModel):
-    """Wave 3 batch visit intake payload (up to 50 visits per batch)."""
+    """Batch visit intake payload (up to 50 visits per batch)."""
 
     visits: list[D1Intake] = Field(min_length=1, max_length=50)
 
@@ -404,7 +404,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Wave 1-2 MVP Core Routes (11 Routes — zero STT/TTS routes)
+# Visit lifecycle: create, photos, sync, review, export
 # ---------------------------------------------------------------------------
 
 
@@ -874,7 +874,7 @@ def export_reonic(visit_id: str, pipeline: PipelineDep) -> ReonicStrictExport:
 
 
 # ---------------------------------------------------------------------------
-# Wave 3 Thin Bonus Routes (4 Routes)
+# Pre-visit preview, sync pack, audit log, checklists, eval, voice note
 # ---------------------------------------------------------------------------
 
 

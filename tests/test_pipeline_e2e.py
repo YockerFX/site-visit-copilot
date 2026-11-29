@@ -1,4 +1,4 @@
-"""End-to-end FastAPI ASGI test suite for Reonic Site Visit Copilot Wave 1-2 pipeline.
+"""End-to-end FastAPI ASGI test suite for Reonic Site Visit Copilot visit pipeline.
 
 Runs 100% offline, deterministic, and isolated (`CLICKHOUSE_MODE=fallback`,
 `MOCK_GEMINI=1`, per-test `tmp_path` storage dir) using `httpx.ASGITransport`
@@ -167,7 +167,7 @@ def _upload_media_pair(client: SyncASGIClient, visit_id: str) -> tuple[str, str]
 
 
 def _build_sync_batch_payload(visit_id: str, meter_photo_id: str, poa_photo_id: str) -> dict[str, Any]:
-    """Build Sami's VisionObservationPayload + TranscriptChunkPayload covering all Wave 2 checks."""
+    """Build a VisionObservationPayload + TranscriptChunkPayload covering the sync checks."""
     return {
         "client_id": "field-pwa-test",
         "defer_recompute": False,

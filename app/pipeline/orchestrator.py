@@ -484,7 +484,7 @@ class VisitPipeline:
         self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
-        # ponytail: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
+        # NOTE: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
         self._analysis_failed: set[str] = set()
         self._checklists: dict[str, CompiledChecklist] = {}
         self._visits: dict[str, VisitState] = {}

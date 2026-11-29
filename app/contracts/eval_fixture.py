@@ -1,4 +1,4 @@
-"""Frozen v1.0 validators for Chris's golden synthetic evaluation fixtures."""
+"""Frozen v1.0 validators for the golden synthetic evaluation fixtures (`fixtures/visits/`)."""
 
 from __future__ import annotations
 
