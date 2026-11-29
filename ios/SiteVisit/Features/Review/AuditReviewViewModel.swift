@@ -65,7 +65,7 @@ final class AuditReviewViewModel {
             // Non-blocking hints stay listed but must not hide the standard submit.
             phase = verification.hasBlockingIssues ? .actionRequired : .passed
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = Self.plainMessage(for: error)
             result = VerificationResult(
                 visitId: visitId,
                 checkedAt: Date(),
@@ -115,7 +115,7 @@ final class AuditReviewViewModel {
             phase = .submitted(wasForcePassed: false)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = Self.plainMessage(for: error)
             phase = .backendUnavailable
             return false
         }
@@ -145,5 +145,18 @@ final class AuditReviewViewModel {
         isShowingForcePassSheet = false
         phase = .submitted(wasForcePassed: true)
         return true
+    }
+
+    /// Uwe should read a sentence, not "NSURLErrorDomain error -1009".
+    static func plainMessage(for error: Error) -> String {
+        guard let urlError = error as? URLError else { return error.localizedDescription }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+            return "No internet connection. Everything is saved on this iPhone and syncs later."
+        case .timedOut, .cannotConnectToHost, .cannotFindHost:
+            return "The office server is not reachable right now. Everything is saved on this iPhone."
+        default:
+            return urlError.localizedDescription
+        }
     }
 }
