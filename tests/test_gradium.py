@@ -515,23 +515,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert created.status_code == 201
     visit_id = created.json()["visit_id"]
 
-    # Upload a photo first so draft_facts reference a valid server-issued photo_id (#46).
-    import io
-
-    from PIL import Image
-
-    buf = io.BytesIO()
-    Image.new("RGB", (64, 64), color=(120, 140, 160)).save(buf, format="JPEG")
-    photo_up = client.post(
-        f"/api/visits/{visit_id}/photos",
-        headers=headers,
-        files={"file": ("meter.jpg", buf.getvalue(), "image/jpeg")},
-        data={"defer_recompute": "true"},
-    )
-    assert photo_up.status_code in (200, 201, 202)
-    issued_photo_id = photo_up.json()["photo_id"]
-
-    # Vladi's iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
+    # The iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
     sync = client.post(
         f"/api/visits/{visit_id}/sync",
         headers=headers,
@@ -556,7 +540,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
                     "confidence": 0.91,
                     "source": "on_device",
                     "validated": False,
-                    "source_photo_id": issued_photo_id,
+                    "source_photo_id": "photo-1",
                 }
             ],
         },
@@ -567,7 +551,9 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert isinstance(body["followups"], list)
     assert len(body["followups"]) > 0
     assert "readiness" in body
-    assert len(body["accepted_event_ids"]) == 2
+    # The draft fact cites a client photo id the server never stored, so it is dropped (#46).
+    assert body["accepted_event_ids"] == ["ios-aud-aud-1"]
+    assert body["rejected_event_ids"] == ["ios-vis-photo-1"]
 
     # iOS submit route (normal + exception) must succeed (not 404).
     sub = client.post(

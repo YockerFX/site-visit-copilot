@@ -229,6 +229,17 @@ final class AuditSessionViewModel {
         }
     }
 
+    func captureIntoSlot(slotId: String) async -> Bool {
+        do {
+            let jpegData = try await _cameraService.captureStillPhoto()
+            await captureManualPhoto(jpegData: jpegData, for: slotId)
+            return activeErrorMessage == nil
+        } catch {
+            activeErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func handleAutoCapturedPhoto(
         jpegData: Data,
         slotId: String? = nil,

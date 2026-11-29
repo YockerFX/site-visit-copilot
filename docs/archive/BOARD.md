@@ -3,15 +3,15 @@
 Big Berlin Hack 2026 · Reonic Track · Deadline Sun 14:00 (2 min live demo: Lindenweg 7) · **includes PRD (PR #19) by @8dorik**
 
 **Team owners:** `@YockerFX`, `@Matteomio16`, `@r00tnomade`, `@8dorik`, `AI agent (agy)`
-**Interactive board:** [docs/research/decision-board.html](research/decision-board.html)
+**Interactive board:** [docs/research/decision-board.html](../research/decision-board.html)
 
 ## How to use
 
-1. **Edit directly on GitHub** (click the pencil icon on `docs/BOARD.md`) **or comment your picks on the coordination issue**.
+1. **Edit directly on GitHub** (click the pencil icon on `docs/archive/BOARD.md`) **or comment your picks on the coordination issue**.
 2. For **Decisions**, check `[x]` on the chosen option, set `Owner: @handle`, and fill `Decision: ...` once locked.
 3. For **Conflicts**, fill the `Pick` column (`PRD`, `Other docs`, `Team KB`, `Our docs`, or `Hybrid`).
 4. For **Scope**, fill `Owner` (`@handle` or `AI agent (agy)`) and adjust `Wave` or move rows between `Must` / `Should` / `Cut` / `Proposed`.
-5. **Claude syncs owners to GitHub issue assignees** and records locked choices in [docs/DECISIONS.md](DECISIONS.md).
+5. **Claude syncs owners to GitHub issue assignees** and records locked choices in [docs/DECISIONS.md](../DECISIONS.md).
 
 ---
 
@@ -20,7 +20,7 @@ Big Berlin Hack 2026 · Reonic Track · Deadline Sun 14:00 (2 min live demo: Lin
 ### D1 · #6 — Which mobile client powers Uwe's on-site Capture List, offline queue, and 'Before You Leave' check?
 
 - **Why it matters:** If Xcode signing or Expo stalls on Sunday, Uwe has no live phone capture for the demo.
-- **Sources:** `out/pr19-PRD.md` §1, §5; `docs/research/11-prd-delta.md` §2, §4; `docs/RESEARCH_HANDOFF.md` §7.3
+- **Sources:** `out/pr19-PRD.md` §1, §5; `docs/research/11-prd-delta.md` §2, §4; `docs/archive/RESEARCH_HANDOFF.md` §7.3
 
 - [ ] **AI Vision Duo zero-install PWA (instant iPhone Safari, zero Xcode/signing risk) (Recommended)**
 - [ ] Native SwiftUI iOS app (per PRD §1/§5 & CLAUDE.md — best camera/torch/offline UX if signing works)
@@ -92,7 +92,7 @@ Decision: _
 ### D7 · #7 — How should Gradium PTT voice notes/TTS (#7) and Gemini Live video mode (`live-copilot/`) coexist?
 
 - **Why it matters:** Dual active audio pipelines cause mic conflicts and echo, while decoupled Gradium PTT preserves the voice prize path.
-- **Sources:** `out/pr19-PRD.md` §4 Stage 3, Stage 5; `docs/research/11-prd-delta.md` §4 #7; `docs/RESEARCH_HANDOFF.md` §7.2
+- **Sources:** `out/pr19-PRD.md` §4 Stage 3, Stage 5; `docs/research/11-prd-delta.md` §4 #7; `docs/archive/RESEARCH_HANDOFF.md` §7.2
 
 - [ ] **Gradium EU PTT (#7) for field notes, "Cannot Capture" reasons & TTS + optional Gemini Live video mode (never both mic streams active) (Recommended)**
 - [ ] Gradium EU PTT + TTS only (skip Gemini Live video stream)
@@ -104,7 +104,7 @@ Decision: _
 ### D8 · Extras — Which `RESEARCH_HANDOFF.md` extras belong in MVP vs. post-core after the PRD's blind visual-first & DE rules?
 
 - **Why it matters:** Core pipeline accuracy, clickable evidence, and DE risk recall beat half-finished visual extras in 20 hours.
-- **Sources:** `out/pr19-PRD.md` §4 Stage 4, §5; `out/pr19-research-product-design.md` §3, §5; `docs/RESEARCH_HANDOFF.md` §4.3, §6.2
+- **Sources:** `out/pr19-PRD.md` §4 Stage 4, §5; `out/pr19-research-product-design.md` §3, §5; `docs/archive/RESEARCH_HANDOFF.md` §4.3, §6.2
 
 - [ ] **Ship #1–#12 + PRD blind visual-first, speaker-split, & DE rule pack first; defer Spatial Twin, Zensus/TABULA, EgoBlur (Recommended)**
 - [ ] Include Spatial Twin (`@xyflow/react` + `react-konva`) in #8 Backoffice
@@ -128,7 +128,7 @@ Decision: _
 ### D10 · Models — Which Gemini model IDs should `app/config.py` lock, and should #11 add `aikido_zen` runtime protection?
 
 - **Why it matters:** Unverified model strings cause 404/503 crashes mid-demo, and Aikido rewards both static scans and runtime hygiene.
-- **Sources:** `docs/research/11-prd-delta.md` §4 #10; `docs/RESEARCH_HANDOFF.md`; `docs/DEMO.md`
+- **Sources:** `docs/research/11-prd-delta.md` §4 #10; `docs/archive/RESEARCH_HANDOFF.md`; `docs/DEMO.md`
 
 - [ ] **Verify `gemini-4-neon` / `3.8-flash` & `gemini-3.1-flash-live-preview` via `scripts/gemini_check.py` and add `aikido_zen.protect()` (Recommended)**
 - [ ] Static Aikido scan + pre-commit hook only (skip `aikido_zen` runtime)
@@ -162,33 +162,33 @@ Decision: _
 
 | Issue | Title | PRD impact | Owner | Wave |
 |---|---|---|---|---|
-| [#1](../../issues/1) | P-00 Backend walking skeleton + API contract | Add `skip_reason` (`"Cannot Capture"`), `locked_by_user` on `PATCH`, capture-list endpoint, and `house_record` stub; keep `docs/API.md` 4-step progress. | _ | W1 Sat 15-18 |
-| [#11](../../issues/11) | P-10 Security hygiene + Aikido report | No breaking scope change (keep Aikido scan, pre-commit hook & hygiene). | _ | W1 Sat 15-18 |
-| [#2](../../issues/2) | P-01 Pipeline: photo triage (Gemini vision + quality) | Enforce blind visual-first extraction (no transcript input), auto-sort extra photos, emit actionable retake hints (`glare`, `closed_cover`). | _ | W2 Sat 18-23 |
-| [#3](../../issues/3) | P-02 Pipeline: facts from voice notes / transcript | Add technician/homeowner speaker split, off-topic filtering, and latest-correction-wins (`pr19-PRD.md` §4 Stage 4). | _ | W2 Sat 18-23 |
-| [#8](../../issues/8) | P-07 Backoffice: visit list + visit page (Shopify-order layout) | Add colored Reonic block groups, Photo Quality checkmarks, 1-click `"Trust Photo"`/`"Trust Transcript"`, lock badge, `Signature` badge, and `House Snapshot`. | _ | W2 Sat 18-23 |
-| [#6](../../issues/6) | P-05 iOS: project + guided capture for Uwe | Replace static slots with schema-driven 4-zone Capture List, `5-Min Brief`, `"Add Extra Photo"`, `"Cannot Capture"`, and `"Before You Leave"` screen. | _ | W2 Sat 18-23 |
-| [#4](../../issues/4) | P-03 Pipeline: schema-driven fill + grounding check | Evaluate `schema.json` `show/hide` conditions (`hidden != missing`), block AI on `Signature` items, respect `locked_by_user`. | _ | W3 night |
-| [#5](../../issues/5) | P-04 Pipeline: cross-check + flag rules | Structure `app/rules.py` as pluggable `DE` module; add `R290` lightwell/drain, `35 A` / closed cover, `<5 m` noise, and follow-up prompts. | _ | W3 night |
-| [#10](../../issues/10) | P-09 Eval: synthetic test visits + eval.py | Add PRD metrics (photo sorting accuracy, clean-home 0 false flags, known limitations). | _ | W3 night |
-| [#12](../../issues/12) | P-11 Release: README, model docs, public repo, demo video | Document async Layer 1/2 split + `DE` rules in README and model docs. | _ | Freeze |
+| [#1](../../../issues/1) | P-00 Backend walking skeleton + API contract | Add `skip_reason` (`"Cannot Capture"`), `locked_by_user` on `PATCH`, capture-list endpoint, and `house_record` stub; keep `docs/API.md` 4-step progress. | _ | W1 Sat 15-18 |
+| [#11](../../../issues/11) | P-10 Security hygiene + Aikido report | No breaking scope change (keep Aikido scan, pre-commit hook & hygiene). | _ | W1 Sat 15-18 |
+| [#2](../../../issues/2) | P-01 Pipeline: photo triage (Gemini vision + quality) | Enforce blind visual-first extraction (no transcript input), auto-sort extra photos, emit actionable retake hints (`glare`, `closed_cover`). | _ | W2 Sat 18-23 |
+| [#3](../../../issues/3) | P-02 Pipeline: facts from voice notes / transcript | Add technician/homeowner speaker split, off-topic filtering, and latest-correction-wins (`pr19-PRD.md` §4 Stage 4). | _ | W2 Sat 18-23 |
+| [#8](../../../issues/8) | P-07 Backoffice: visit list + visit page (Shopify-order layout) | Add colored Reonic block groups, Photo Quality checkmarks, 1-click `"Trust Photo"`/`"Trust Transcript"`, lock badge, `Signature` badge, and `House Snapshot`. | _ | W2 Sat 18-23 |
+| [#6](../../../issues/6) | P-05 iOS: project + guided capture for Uwe | Replace static slots with schema-driven 4-zone Capture List, `5-Min Brief`, `"Add Extra Photo"`, `"Cannot Capture"`, and `"Before You Leave"` screen. | _ | W2 Sat 18-23 |
+| [#4](../../../issues/4) | P-03 Pipeline: schema-driven fill + grounding check | Evaluate `schema.json` `show/hide` conditions (`hidden != missing`), block AI on `Signature` items, respect `locked_by_user`. | _ | W3 night |
+| [#5](../../../issues/5) | P-04 Pipeline: cross-check + flag rules | Structure `app/rules.py` as pluggable `DE` module; add `R290` lightwell/drain, `35 A` / closed cover, `<5 m` noise, and follow-up prompts. | _ | W3 night |
+| [#10](../../../issues/10) | P-09 Eval: synthetic test visits + eval.py | Add PRD metrics (photo sorting accuracy, clean-home 0 false flags, known limitations). | _ | W3 night |
+| [#12](../../../issues/12) | P-11 Release: README, model docs, public repo, demo video | Document async Layer 1/2 split + `DE` rules in README and model docs. | _ | Freeze |
 
 ### Should
 
 | Issue | Title | PRD impact | Owner | Wave |
 |---|---|---|---|---|
-| [#9](../../issues/9) | P-08 ClickHouse: visit_events + eval_runs + live feed | No breaking scope change (optional: log `house_record` events). | _ | W3 night |
-| [#7](../../issues/7) | P-06 Voice: push-to-talk notes + copilot answers (Gradium) | Add spoken `"Cannot Capture"` reasons, 5 s conflict confirmation notes, and spoken missing/follow-up summary. | _ | W3 night |
+| [#9](../../../issues/9) | P-08 ClickHouse: visit_events + eval_runs + live feed | No breaking scope change (optional: log `house_record` events). | _ | W3 night |
+| [#7](../../../issues/7) | P-06 Voice: push-to-talk notes + copilot answers (Gradium) | Add spoken `"Cannot Capture"` reasons, 5 s conflict confirmation notes, and spoken missing/follow-up summary. | _ | W3 night |
 
 ### Cut
 
 | Issue | Title | PRD impact | Owner | Wave |
 |---|---|---|---|---|
-| [#13](../../issues/13) | Tavily: sources on flags (asbestos, grid operator rules) | Maps to Tier 3 local utility & company rules (`pr19-research-product-design.md` §3) — remains Phase 2 / parked. | _ | W4 Sun 06-11 |
-| [#14](../../issues/14) | Vonage: 2FA login for backoffice | Unchanged — stays parked (not in PRD MVP). | _ | Freeze |
-| [#15](../../issues/15) | Ask homeowner for missing photo via SMS | Maps to PRD Stage 6 Safe Homeowner Photo Request async escalation — remains Phase 2 / parked. | _ | W4 Sun 06-11 |
-| [#16](../../issues/16) | Time-based photo/voice linking (EXIF, capture time) | Unchanged — stays parked. | _ | W4 Sun 06-11 |
-| [#17](../../issues/17) | Homeowner sends photos before the visit (pre-visit mode) | Unchanged — stays parked. | _ | W4 Sun 06-11 |
+| [#13](../../../issues/13) | Tavily: sources on flags (asbestos, grid operator rules) | Maps to Tier 3 local utility & company rules (`pr19-research-product-design.md` §3) — remains Phase 2 / parked. | _ | W4 Sun 06-11 |
+| [#14](../../../issues/14) | Vonage: 2FA login for backoffice | Unchanged — stays parked (not in PRD MVP). | _ | Freeze |
+| [#15](../../../issues/15) | Ask homeowner for missing photo via SMS | Maps to PRD Stage 6 Safe Homeowner Photo Request async escalation — remains Phase 2 / parked. | _ | W4 Sun 06-11 |
+| [#16](../../../issues/16) | Time-based photo/voice linking (EXIF, capture time) | Unchanged — stays parked. | _ | W4 Sun 06-11 |
+| [#17](../../../issues/17) | Homeowner sends photos before the visit (pre-visit mode) | Unchanged — stays parked. | _ | W4 Sun 06-11 |
 
 ### Proposed
 
@@ -206,11 +206,11 @@ Decision: _
 
 | Wave | Window & Focus | Issues |
 |---|---|---|
-| **W1 Sat 15-18** | Skeleton, contracts, security & hardware smoke tests | [#1](../../issues/1) (Must), [#11](../../issues/11) (Must) |
-| **W2 Sat 18-23** | Parallel agents: triage, voice facts, backoffice & mobile | [#2](../../issues/2) (Must), [#3](../../issues/3) (Must), [#6](../../issues/6) (Must), [#8](../../issues/8) (Must), P-12 (Proposed) |
-| **W3 night** | Schema fill, cross-check, evals + ClickHouse & Gradium | [#4](../../issues/4) (Must), [#5](../../issues/5) (Must), [#10](../../issues/10) (Must), [#7](../../issues/7) (Should), [#9](../../issues/9) (Should), P-13 (Proposed), P-14 (Proposed) |
-| **W4 Sun 06-11** | E2E integration, polish, model docs & rehearsal | [#13](../../issues/13) (Cut), [#15](../../issues/15) (Cut), [#16](../../issues/16) (Cut), [#17](../../issues/17) (Cut) |
-| **Freeze** | Sun 12:30+ code freeze, Aikido final scan, demo video & submit | [#12](../../issues/12) (Must), [#14](../../issues/14) (Cut) |
+| **W1 Sat 15-18** | Skeleton, contracts, security & hardware smoke tests | [#1](../../../issues/1) (Must), [#11](../../../issues/11) (Must) |
+| **W2 Sat 18-23** | Parallel agents: triage, voice facts, backoffice & mobile | [#2](../../../issues/2) (Must), [#3](../../../issues/3) (Must), [#6](../../../issues/6) (Must), [#8](../../../issues/8) (Must), P-12 (Proposed) |
+| **W3 night** | Schema fill, cross-check, evals + ClickHouse & Gradium | [#4](../../../issues/4) (Must), [#5](../../../issues/5) (Must), [#10](../../../issues/10) (Must), [#7](../../../issues/7) (Should), [#9](../../../issues/9) (Should), P-13 (Proposed), P-14 (Proposed) |
+| **W4 Sun 06-11** | E2E integration, polish, model docs & rehearsal | [#13](../../../issues/13) (Cut), [#15](../../../issues/15) (Cut), [#16](../../../issues/16) (Cut), [#17](../../../issues/17) (Cut) |
+| **Freeze** | Sun 12:30+ code freeze, Aikido final scan, demo video & submit | [#12](../../../issues/12) (Must), [#14](../../../issues/14) (Cut) |
 
 ### Demo Run of Show — "Lindenweg 7" (2 min live, no slides)
 

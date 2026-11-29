@@ -84,7 +84,7 @@ def test_reonic_example_template_loaded_and_filterable(isolated_client):
     assert summary["photo_slot_count"] == 18
     assert summary["signature_count"] == 7
 
-    # Default alias resolves to Reonic template and supports per-block filtering for Vlad.
+    # Default alias resolves to Reonic template and supports per-block filtering for the app.
     pv_only = client.get("/api/checklists/templates/default?blocks=PV", headers=AUTH_HEADERS)
     assert pv_only.status_code == 200
     body = pv_only.json()

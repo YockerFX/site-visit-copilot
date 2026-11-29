@@ -1,9 +1,11 @@
 """D2 structured ingestion, transcript normalization, speaker role inference, and fact extraction.
 
-Ownership boundary:
-- Sami owns raw-image OCR/vision extraction and speech-to-text (STT) / TTS.
-- This module ingests Sami's pre-extracted `VisionObservationPayload` (+ optional `photo_id` refs)
-  and pre-transcribed text (`TranscriptChunkPayload` / `VoiceNotePayload` / `ChatMessagePayload`)
+Scope:
+- No image or audio decoding happens here. Photo analysis runs in
+  `app/pipeline/ai_layer_bridge.py` (`analyze_photo`, server-side Gemini) or on the phone; speech-to-text
+  runs in the voice-note route via `app/clients/gradium.py`.
+- This module ingests the resulting `VisionObservationPayload` (+ optional `photo_id` refs)
+  and transcribed text (`TranscriptChunkPayload` / `VoiceNotePayload` / `ChatMessagePayload`)
   into the Canonical Fact Layer (`CanonicalFactStore`).
 """
 
@@ -908,7 +910,7 @@ def _extract_heating_from_clause(clause: str) -> list[tuple[str, Any]]:
 
 
 class D2Ingestor:
-    """Idempotent D2 ingestion coordinator mapping Sami's vision/text outputs into CanonicalFactStore."""
+    """Idempotent D2 ingestion coordinator mapping vision/text observations into CanonicalFactStore."""
 
     def __init__(self) -> None:
         self._seen_idempotency_keys: set[str] = set()
@@ -1046,7 +1048,7 @@ class D2Ingestor:
         obs: VisionObservationPayload,
         store: CanonicalFactStore,
     ) -> list[str]:
-        """Map Sami's pre-extracted VisionObservationPayload into grounded FactCandidates."""
+        """Map a pre-extracted VisionObservationPayload into grounded FactCandidates."""
         self._photo_observations[obs.photo_id] = obs
         touched: list[str] = []
         base_conf = obs.confidence if obs.confidence > 0.0 else 0.85
@@ -1117,7 +1119,7 @@ class D2Ingestor:
                 )
                 touched.append(mapped_image_key)
 
-        # 3. Pre-extracted structured facts from Sami's vision observation
+        # 3. Pre-extracted structured facts from the vision observation
         emitted_keys: set[str] = set()
         for raw_key, raw_val in obs.extracted_facts.items():
             for canonical_key, norm_val in _expand_vision_fact(raw_key, raw_val):

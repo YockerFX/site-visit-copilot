@@ -1,0 +1,120 @@
+{
+  "meetingName": "Beratung Am Markt 5",
+  "segments": [
+    {
+      "timeSeconds": 3.0,
+      "speaker": "Speaker 1",
+      "text": "Guten Tag, ich bin vom Solarbetrieb. Am Markt 5, richtig?"
+    },
+    {
+      "timeSeconds": 15.2,
+      "speaker": "Speaker 2",
+      "text": "Ja, willkommen. Passen Sie auf die Stufe auf, das Haus ist alt."
+    },
+    {
+      "timeSeconds": 28.0,
+      "speaker": "Speaker 1",
+      "text": "Wie alt ist es denn?"
+    },
+    {
+      "timeSeconds": 37.2,
+      "speaker": "Speaker 2",
+      "text": "Baujahr 1902. Und es steht unter Denkmalschutz, das muss ich gleich sagen."
+    },
+    {
+      "timeSeconds": 50.8,
+      "speaker": "Speaker 1",
+      "text": "Okay, das ist wichtig. Gilt der Denkmalschutz für das ganze Gebäude?"
+    },
+    {
+      "timeSeconds": 64.0,
+      "speaker": "Speaker 2",
+      "text": "Ja, die ganze Fassade und das Dach. Wir haben den Bescheid vom Amt."
+    },
+    {
+      "timeSeconds": 77.1,
+      "speaker": "Speaker 1",
+      "text": "Sie sind die Eigentümer und wohnen selbst hier?"
+    },
+    {
+      "timeSeconds": 88.5,
+      "speaker": "Speaker 2",
+      "text": "Ja, wir wohnen hier, das Haus gehört uns."
+    },
+    {
+      "timeSeconds": 99.4,
+      "speaker": "Speaker 1",
+      "text": "Was haben Sie vor?"
+    },
+    {
+      "timeSeconds": 108.4,
+      "speaker": "Speaker 2",
+      "text": "Wir wollen eine Wärmepumpe statt der alten Ölheizung."
+    },
+    {
+      "timeSeconds": 120.3,
+      "speaker": "Speaker 1",
+      "text": "Photovoltaik auch?"
+    },
+    {
+      "timeSeconds": 129.3,
+      "speaker": "Speaker 2",
+      "text": "Wenn das mit dem Denkmalschutz geht, gern, sonst erst mal nur die Wärmepumpe."
+    },
+    {
+      "timeSeconds": 143.2,
+      "speaker": "Speaker 1",
+      "text": "Wo könnte die Außeneinheit stehen?"
+    },
+    {
+      "timeSeconds": 153.6,
+      "speaker": "Speaker 2",
+      "text": "Nur hier im Hof an der Seitenwand. Das Nachbarhaus ist direkt gegenüber."
+    },
+    {
+      "timeSeconds": 167.1,
+      "speaker": "Speaker 1",
+      "text": "Wie weit ist das ungefähr bis zum Nachbarhaus?"
+    },
+    {
+      "timeSeconds": 178.4,
+      "speaker": "Speaker 2",
+      "text": "Vielleicht drei Meter, höchstens vier. Da ist das Schlafzimmerfenster vom Nachbarn."
+    },
+    {
+      "timeSeconds": 192.8,
+      "speaker": "Speaker 1",
+      "text": "Das ist eng, da müssen wir auf die Lautstärke achten, wegen TA Lärm."
+    },
+    {
+      "timeSeconds": 206.0,
+      "speaker": "Speaker 2",
+      "text": "Die Nachbarn sind da auch empfindlich."
+    },
+    {
+      "timeSeconds": 216.7,
+      "speaker": "Speaker 1",
+      "text": "Ich darf heute leider keine Fotos machen, sagten Sie?"
+    },
+    {
+      "timeSeconds": 228.6,
+      "speaker": "Speaker 2",
+      "text": "Richtig, meine Frau möchte das nicht. Wir schicken Ihnen später Bilder."
+    },
+    {
+      "timeSeconds": 242.0,
+      "speaker": "Speaker 1",
+      "text": "In Ordnung. Wann soll die Wärmepumpe laufen?"
+    },
+    {
+      "timeSeconds": 253.2,
+      "speaker": "Speaker 2",
+      "text": "Vor dem nächsten Winter, also in vier bis sechs Monaten."
+    },
+    {
+      "timeSeconds": 265.3,
+      "speaker": "Speaker 1",
+      "text": "Gut, ich melde mich mit dem Angebot. Auf Wiedersehen."
+    }
+  ]
+}

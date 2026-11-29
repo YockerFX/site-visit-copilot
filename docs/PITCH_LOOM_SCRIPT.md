@@ -15,7 +15,7 @@ Filling out a Reonic site-visit checklist by hand is slow — and the real probl
 
 If an old asbestos garage roof, an outdated meter cabinet, or a missing photo gets missed during the first visit, it doesn't disappear. It comes back weeks later as a costly second visit — or a three-to-thirty-thousand-euro surprise on installation day.
 
-We built Site Visit Copilot so those edge cases never slip through. Let's run it live on a messy 1968 house: Lindenweg 7.
+And the people who know what to look for are rare: an experienced consultant like Uwe knows exactly what to photograph and what to ask, a new one does not. We built Site Visit Copilot to put that experience in every consultant's ear, so those edge cases never slip through. Let's run it live on a messy 1968 house: Lindenweg 7.
 
 Watch the four pipeline steps run. Instead of one giant prompt, we built a four-stage multimodal pipeline on Gemini, Gradium, and ClickHouse.
 
@@ -37,7 +37,7 @@ Under the hood, grounding is enforced in code, and hazard triggers run as explic
 
 To prove it catches real risks without spamming simple visits, we run a five-visit synthetic benchmark in ClickHouse: full hazard recall on Lindenweg 7, zero false modular triggers on our clean new-build fixture, and honest failure tracking where a closed cover hides the main fuse.
 
-A lean static core when a house is simple — and automatic modular guardrails before anything expensive slips through. Full source code, setup, and evals are in our public GitHub repo. Thanks for watching.
+A lean static core when a house is simple, automatic guardrails before anything expensive slips through, and every consultant walks the house like Uwe. Full source code, setup, and evals are in our public GitHub repo. Thanks for watching.
 ```
 
 ---

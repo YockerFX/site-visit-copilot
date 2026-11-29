@@ -8,7 +8,7 @@ transcript_chunk event. decision-1 adjudicates in both modes.
 Expected values are translated to canonical keys/labels with the bridge's own mapping; items
 whose value has no canonical counterpart are reported as unscorable, not counted.
 
-Usage:  uv run python eval/ab_fact_source.py [--modes native,ai_layer] [--out ab_result.json]
+Usage:  uv run --env-file .env python -m eval.ab_fact_source [--modes native,ai_layer] [--out ab_result.json]
 """
 
 from __future__ import annotations
@@ -17,24 +17,22 @@ import argparse
 import json
 import os
 import re
-import tempfile
-import time
 from pathlib import Path
 from typing import Any
 
-from app.adapters.clickhouse_store import ClickHouseStore
-from app.contracts.d2_ingest import (
-    D2EventEnvelope,
-    SyncBatchRequest,
-    TranscriptChunkPayload,
-)
-from app.contracts.ui_views import D1Intake
 from app.pipeline import ai_layer_bridge as bridge
-from app.pipeline.orchestrator import VisitPipeline
+from eval.common import (
+    DEFAULT_POSTAL_CODE,
+    DEFAULT_SCOPE,
+    NOT_SCORED,
+    load_visit,
+    matches,
+    non_prior,
+    run_through_pipeline,
+)
 
 ROOT = Path(__file__).resolve().parent
 VISITS = ("demo-lindenweg", "new-build-clean")
-NOT_SCORED = {"building.year"}  # comes from the intake, not from extraction
 
 # our expected flag text -> pattern over the pipeline's rule_code + title + detail
 FLAG_PATTERNS = {
@@ -45,28 +43,6 @@ FLAG_PATTERNS = {
     "Missing required photo: hak_photo": r"HAK|house connection|hausanschluss",
     "Photo unusable": r"PHOTO-RETAKE|blur|unusable",
 }
-
-
-def _norm(v: Any) -> Any:
-    if isinstance(v, list):
-        return sorted(str(x).strip().lower() for x in v)
-    if isinstance(v, bool):
-        return v
-    if isinstance(v, (int, float)):
-        return float(v)
-    return str(v).strip().lower()
-
-
-def _matches(actual: Any, expected: Any) -> bool:
-    a, e = _norm(actual), _norm(expected)
-    if isinstance(a, list) and not isinstance(e, list):
-        return e in a
-    return a == e
-
-
-def _non_prior(fact: dict) -> bool:
-    prov = fact.get("provenance") or []
-    return bool(prov) and any(p.get("source_type") != "d3_prior" for p in prov)
 
 
 def _short_id(fact_id: str | None, limit: int = 16) -> str | None:
@@ -192,39 +168,17 @@ def format_report(results: dict[str, dict[str, Any]], modes: list[str], visits: 
 
 def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict:
     vdir = visits_dir / visit
-    expected = json.loads((vdir / "expected.json").read_text(encoding="utf-8"))
-    transcript = json.loads((vdir / "transcript.json").read_text(encoding="utf-8"))
+    expected, transcript = load_visit(vdir)
     os.environ["FACT_SOURCE"] = mode
-    with tempfile.TemporaryDirectory() as tmp:
-        pipeline = VisitPipeline(
-            ch_store=ClickHouseStore(force_mode="fallback_json"), storage_dir=Path(tmp) / "visits"
-        )
-        started = time.perf_counter()
-        view = pipeline.create_visit(
-            D1Intake(
-                postal_code="68159",
-                construction_year=expected["items"]["building.year"]["value"],
-                project_scope=["pv", "battery", "heat_pump"],
-            )
-        )
-        vid = view.visit_id
-        for name, slot in expected["photos"].items():
-            data = (vdir / "photos" / name).read_bytes()
-            # no defer: the pipeline skips photo analysis on deferred uploads (orchestrator._ai_photo_analysis)
-            pipeline.store_photo(vid, data, name, hint_part_id=slot)
-        transcript.setdefault("source", "external_stt")
-        env = D2EventEnvelope(
-            event_id=f"ab-{vid}-t1",
-            visit_id=vid,
-            idempotency_key=f"{vid}:transcript:1",
-            client_seq=1,
-            event_kind="transcript_chunk",
-            payload=TranscriptChunkPayload.model_validate(transcript),
-        )
-        pipeline.sync_events(vid, SyncBatchRequest(visit_id=vid, events=[env]))
-        out = pipeline.get_checklist_y(vid).model_dump(mode="json")
-        records = pipeline._get_state(vid).fact_store.all_records()
-        elapsed = time.perf_counter() - started
+    # fixed intake (not expected.json's), so both modes always see the same input
+    out, records, elapsed = run_through_pipeline(
+        vdir,
+        expected,
+        transcript,
+        postal_code=DEFAULT_POSTAL_CODE,
+        project_scope=list(DEFAULT_SCOPE),
+        event_prefix="ab",
+    )
     return score(expected, out, elapsed, records=records)
 
 
@@ -243,13 +197,13 @@ def score(expected: dict, view: dict, elapsed: float, records: dict[str, Any] | 
                 row["result"] = "unscorable"
             else:
                 got = {ck: facts.get(ck, {}).get("value") for ck, _ in pairs}
-                ok = all(ck in facts and _matches(facts[ck].get("value"), cv) for ck, cv in pairs)
+                ok = all(ck in facts and matches(facts[ck].get("value"), cv) for ck, cv in pairs)
                 row.update(result="ok" if ok else "wrong", want=dict(pairs), got=got)
         elif status == "filled":
             ok = any(facts.get(ck, {}).get("value") is not None for ck in targets)
             row["result"] = "ok" if ok else "wrong"
         elif status == "missing":
-            filled = [ck for ck in targets if ck in facts and facts[ck].get("value") is not None and _non_prior(facts[ck])]
+            filled = [ck for ck in targets if ck in facts and facts[ck].get("value") is not None and non_prior(facts[ck])]
             row.update(result="hallucinated" if filled else "ok", got={ck: facts[ck]["value"] for ck in filled})
         elif status == "conflict":
             ok = any(facts.get(ck, {}).get("conflict_fact_ids") for ck in targets)

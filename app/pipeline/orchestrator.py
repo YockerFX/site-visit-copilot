@@ -14,9 +14,9 @@ import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -27,9 +27,9 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
+from app.adapters.event_bus import InMemoryEventBus
 from app.adapters.protocols import ClickHouseStoreProtocol
 from app.adapters.sqlite_store import SQLiteVisitDB
-from app.adapters.stub_ui_sse import InMemoryEventBus
 from app.adapters.visit_store import (
     SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE,
 )
@@ -75,6 +75,8 @@ from app.contracts.ui_views import (
     FlywheelProvenance,
     ItemPatchRequest,
     ItemView,
+    PhotoRequestCreate,
+    PhotoRequestView,
     PipelineStageTrace,
     ProcessVisitResponse,
     ReonicStrictExport,
@@ -425,6 +427,19 @@ def _find_item_in_y(checklist_y: ChecklistYView, item_id: str) -> ItemView | Non
     return None
 
 
+def _photo_request_status(item: ItemView | None) -> Literal["open", "fulfilled"]:
+    """A request is fulfilled once any photo is attached to the item (or the item is gone)."""
+    if item is None or any(part.attachment_ids for part in item.parts):
+        return "fulfilled"
+    return "open"
+
+
+def _open_critical_flags(summary_y: ChecklistYView | None) -> int:
+    if summary_y is None:
+        return 0
+    return sum(1 for f in summary_y.flags if f.status == "open" and f.severity == "critical")
+
+
 def _find_flag_in_y(checklist_y: ChecklistYView, flag_id: str) -> FlagView | None:
     for flag in checklist_y.flags:
         if flag.flag_id == flag_id:
@@ -480,7 +495,7 @@ class VisitPipeline:
         self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
-        # ponytail: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
+        # NOTE: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
         self._analysis_failed: set[str] = set()
         self._checklists: dict[str, CompiledChecklist] = {}
         self._visits: dict[str, VisitState] = {}
@@ -627,6 +642,7 @@ class VisitPipeline:
                 }
                 for fid, d in state.flag_dispositions.items()
             },
+            "photo_requests": state.photo_requests,
             "pipeline_traces": [t.model_dump(mode="json") for t in state.pipeline_traces[-50:]],
         }
         serialized = json.dumps(payload, indent=2, ensure_ascii=False)
@@ -792,6 +808,11 @@ class VisitPipeline:
                 submitted_at=submitted_at,
                 exception_reason=raw.get("exception_reason"),
                 exception_note=raw.get("exception_note"),
+                photo_requests={
+                    str(k): dict(v)
+                    for k, v in (raw.get("photo_requests") or {}).items()
+                    if isinstance(v, dict)
+                },
                 pipeline_traces=traces,
             )
             # Rehydrate deterministic rules + projection cleanly without bumping visit_revision.
@@ -1004,6 +1025,63 @@ class VisitPipeline:
         except (VisitNotFoundError, ValidationDomainError):
             return False
 
+    def server_stored_photo_ids(self, visit_id: str) -> set[str]:
+        """Photo ids whose bytes this server stored under the visit's media dir (#46).
+
+        Records registered over /sync without an upload have no server-side file and are
+        excluded, so client observations cannot bind to them.
+        """
+        with self._lock:
+            state = self._get_state(visit_id)
+            media_root = self._media_dir(state.visit_id).resolve()
+            stored: set[str] = set()
+            for photo_id, photo in state.photos.items():
+                if not photo.storage_uri:
+                    continue
+                resolved = self._resolve_media_file(state.visit_id, photo.storage_uri)
+                if resolved is not None and resolved.is_relative_to(media_root) and resolved.is_file():
+                    stored.add(photo_id)
+            return stored
+
+    def delete_visit(self, visit_id: str) -> None:
+        """Erase a visit (GDPR #47): state, SQLite, snapshot, event log, SSE replay, media and RAM indexes.
+
+        Raises VisitNotFoundError for unknown ids. Paths are derived from the validated id only.
+        """
+        safe_id = _validate_visit_id(visit_id)
+        with self._lock:
+            existed = (
+                self.has_visit(safe_id)
+                or self.sqlite_db.load_state_payload(safe_id) is not None
+                or self._visit_dir(safe_id).exists()
+            )
+            if not existed:
+                raise VisitNotFoundError(visit_id)
+            state = self._visits.pop(safe_id, None)
+            photo_ids: set[str] = set()
+            if state is not None:
+                photo_ids = set(state.photos) | {o.photo_id for o in state.vision_observations}
+            for pid in photo_ids:
+                self.ingestor._photo_observations.pop(pid, None)
+                self._analysis_failed.discard(pid)
+            self.sqlite_db.delete_visit(safe_id)
+            if VISIT_STORE_SAFE_ID_RE.fullmatch(safe_id):
+                self.visit_store.delete_visit(safe_id)
+            self.event_bus.clear(safe_id)
+            visit_dir = self._visit_dir(safe_id)
+            if visit_dir.is_dir():
+                shutil.rmtree(visit_dir)
+        log.info("Visit %s erased.", safe_id)
+
+    def erase_visits_older_than(self, days: int) -> list[str]:
+        """Retention (#47): erase visits created more than ``days`` days ago; returns erased ids."""
+        cutoff = utc_now() - timedelta(days=days)
+        with self._lock:
+            expired = [vid for vid, st in self._visits.items() if st.created_at < cutoff]
+            for vid in expired:
+                self.delete_visit(vid)
+        return expired
+
     def photo_count(self, visit_id: str) -> int:
         """Return the number of stored photos for ``visit_id`` (0 if not found)."""
         try:
@@ -1206,15 +1284,86 @@ class VisitPipeline:
             )
 
     def list_visits(self) -> list[VisitSummaryView]:
-        """Return VisitSummaryView records ordered most-recently-updated first."""
+        """Return VisitSummaryView records: open critical (HIGH) flags first, then most recent."""
         with self._lock:
-            summaries: list[VisitSummaryView] = []
+            ranked: list[tuple[int, VisitSummaryView]] = []
             for state in self._visits.values():
                 y = state.last_checklist_y or self.projector.build_checklist_y(state)
                 state.last_checklist_y = y
-                summaries.append(y.summary)
-            summaries.sort(key=lambda s: s.updated_at, reverse=True)
-            return summaries
+                ranked.append((_open_critical_flags(y), y.summary))
+            ranked.sort(key=lambda r: r[1].updated_at, reverse=True)
+            ranked.sort(key=lambda r: r[0], reverse=True)
+            return [summary for _, summary in ranked]
+
+    def _photo_request_view(
+        self, state: VisitState, record: dict[str, Any], item: ItemView | None
+    ) -> PhotoRequestView:
+        return PhotoRequestView(
+            request_id=str(record["request_id"]),
+            visit_id=state.visit_id,
+            item_id=str(record["item_id"]),
+            item_title=item.title if item is not None else str(record.get("item_title") or ""),
+            status=_photo_request_status(item),
+            requested_by=str(record.get("requested_by") or "planner"),
+            requested_at=datetime.fromisoformat(str(record["requested_at"])),
+        )
+
+    def request_photo(
+        self, visit_id: str, payload: PhotoRequestCreate
+    ) -> tuple[PhotoRequestView, bool]:
+        """Ask the consultant for a missing photo; idempotent while the request is still open.
+
+        Returns ``(request, created)``.
+        """
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            item = _find_item_in_y(current_y, payload.item_id)
+            if item is None:
+                raise ItemNotFoundError(visit_id, payload.item_id)
+            if item.item_type != "Image":
+                raise ValidationDomainError(
+                    "Photo requests are only possible for photo items.",
+                    error_code="NOT_A_PHOTO_ITEM",
+                )
+
+            existing = state.photo_requests.get(item.item_id)
+            if existing is not None and _photo_request_status(item) == "open":
+                return self._photo_request_view(state, existing, item), False
+
+            record: dict[str, Any] = {
+                "request_id": f"preq_{uuid.uuid4().hex[:12]}",
+                "item_id": item.item_id,
+                "item_title": item.title,
+                "requested_by": payload.actor,
+                "requested_at": utc_now().isoformat(),
+            }
+            state.photo_requests[item.item_id] = record
+            self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                current_y,
+                event_type="photo_requested",
+                event_payload={
+                    "request_id": record["request_id"],
+                    "item_id": item.item_id,
+                    "actor": payload.actor,
+                },
+            )
+            return self._photo_request_view(state, record, item), True
+
+    def list_photo_requests(self, visit_id: str) -> list[PhotoRequestView]:
+        """Return the visit's still-open photo requests, oldest first."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            views = [
+                self._photo_request_view(state, record, _find_item_in_y(current_y, item_id))
+                for item_id, record in state.photo_requests.items()
+            ]
+            return sorted(
+                (v for v in views if v.status == "open"), key=lambda v: v.requested_at
+            )
 
     def _ai_kwargs(self) -> dict[str, Any]:
         return {"call": self.ai_call} if self.ai_call is not None else {}
@@ -1794,26 +1943,6 @@ class VisitPipeline:
                 "resolved_flags": resolved_flags,
                 "readiness": readiness.model_dump(mode="json"),
             }
-
-    def delete_visit(self, visit_id: str) -> bool:
-        """Erase all stored data for ``visit_id`` from memory, SQLite, VisitStore, and disk (#47)."""
-        safe_id = _validate_visit_id(visit_id)
-        with self._lock:
-            existed = (
-                safe_id in self._visits
-                or self.sqlite_db.load_state_payload(safe_id) is not None
-                or self._visit_dir(safe_id).exists()
-            )
-            if not existed:
-                raise VisitNotFoundError(visit_id)
-            self._visits.pop(safe_id, None)
-            self.sqlite_db.delete_visit(safe_id)
-            self.visit_store.delete_visit(safe_id)
-            self.event_bus.clear(safe_id)
-            visit_dir = self._visit_dir(safe_id)
-            if visit_dir.exists():
-                shutil.rmtree(visit_dir)
-            return True
 
     def apply_ios_answers(
         self,

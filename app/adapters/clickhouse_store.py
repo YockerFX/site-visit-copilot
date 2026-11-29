@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import threading
 import time
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,6 +37,8 @@ DEFAULT_REF_CACHE_TTL_S = 300.0
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FALLBACK_PATH = REPO_ROOT / "data_seed" / "fallback_demo_plzs.json"
 ENV_PATH = REPO_ROOT / ".env"
+
+log = logging.getLogger("clickhouse_store")
 
 EngineMode = Literal["cloud", "local", "fallback_json"]
 CircuitState = Literal["closed", "open", "half_open"]
@@ -534,6 +538,103 @@ GROUP BY confidence_bin
 ORDER BY confidence_bin ASC
 """
 
+# One eval run = one row in the existing eval_runs table (no DDL change on Cloud):
+# visit_id holds the comma-joined visit ids, prompt_version the run mode (fast/live),
+# hallucinated_fields the invented answers, run_ts the creation time.
+_SQL_LATEST_EVAL_RUN = """
+SELECT
+    run_id,
+    suite_id,
+    run_ts,
+    visit_id,
+    model_name,
+    prompt_version,
+    field_accuracy,
+    flag_recall,
+    false_positives,
+    hallucinated_fields,
+    latency_ms,
+    details_json
+FROM eval_runs
+WHERE suite_id = {suite_id:String}
+ORDER BY run_ts DESC
+LIMIT 1
+"""
+
+EVAL_RUN_COLUMNS: tuple[str, ...] = (
+    "run_id",
+    "suite_id",
+    "visit_id",
+    "model_name",
+    "prompt_version",
+    "run_ts",
+    "field_accuracy",
+    "flag_recall",
+    "false_positives",
+    "hallucinated_fields",
+    "latency_ms",
+    "cost_usd",
+    "details_json",
+)
+DEFAULT_EVAL_SUITE_ID = "eval-visits-v1"
+DEFAULT_EVAL_RUNS_PATH = REPO_ROOT / "cache" / "eval_runs.json"
+_EVAL_RUNS_KEEP = 50
+
+
+def _eval_runs_path_from_env() -> Path:
+    raw = os.environ.get("EVAL_RUNS_FALLBACK_PATH", "").strip()
+    return Path(raw) if raw else DEFAULT_EVAL_RUNS_PATH
+
+
+def eval_run_table_row(run: dict[str, Any]) -> list[Any]:
+    """Map an API-shaped eval run onto the eval_runs column order (EVAL_RUN_COLUMNS)."""
+    created = datetime.fromisoformat(str(run["created_at"]))
+    return [
+        str(run["run_id"]),
+        str(run["suite_id"]),
+        ",".join(str(v) for v in run["visits"]),
+        str(run.get("model_name", "")),
+        str(run["mode"]),
+        created,
+        float(run["field_accuracy"]),
+        float(run["flag_recall"]),
+        int(run["false_positives"]),
+        int(run["invented_answers"]),
+        int(run.get("latency_ms", 0)),
+        0.0,
+        json.dumps(run.get("details") or {}, ensure_ascii=False),
+    ]
+
+
+def eval_run_from_table_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Inverse of eval_run_table_row for a named-result row from _SQL_LATEST_EVAL_RUN."""
+    created = row.get("run_ts")
+    if isinstance(created, datetime):
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        created_iso = created.isoformat()
+    else:
+        created_iso = str(created)
+    try:
+        details = json.loads(row.get("details_json") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        details = {}
+    visits_raw = str(row.get("visit_id") or "")
+    return {
+        "run_id": str(row.get("run_id", "")),
+        "suite_id": str(row.get("suite_id", "")),
+        "created_at": created_iso,
+        "visits": [v for v in visits_raw.split(",") if v],
+        "mode": str(row.get("prompt_version", "")),
+        "model_name": str(row.get("model_name", "")),
+        "field_accuracy": round(float(row.get("field_accuracy", 0.0)), 4),
+        "flag_recall": round(float(row.get("flag_recall", 0.0)), 4),
+        "false_positives": int(row.get("false_positives", 0)),
+        "invented_answers": int(row.get("hallucinated_fields", 0)),
+        "latency_ms": int(row.get("latency_ms", 0)),
+        "details": details if isinstance(details, dict) else {},
+    }
+
 
 # ---------------------------------------------------------------------------
 # Pure Math & Domain Helpers
@@ -816,8 +917,14 @@ def _copy_archetypes(archetypes: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class InMemorySeedFallback:
     """Pure-Python offline mirror of ClickHouse D3 tables + live MVs over fallback JSON."""
 
-    def __init__(self, fallback_path: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        fallback_path: str | Path | None = None,
+        *,
+        eval_runs_path: str | Path | None = None,
+    ) -> None:
         self._path = Path(fallback_path) if fallback_path else DEFAULT_FALLBACK_PATH
+        self._eval_runs_path = Path(eval_runs_path) if eval_runs_path else _eval_runs_path_from_env()
         self._lock = threading.RLock()
         raw = json.loads(self._path.read_text(encoding="utf-8"))
 
@@ -1377,6 +1484,47 @@ class InMemorySeedFallback:
     async def get_eval_summary_async(self, suite_id: str | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(self.get_eval_summary, suite_id=suite_id)
 
+    def _read_eval_runs_file(self) -> list[dict[str, Any]]:
+        try:
+            raw = json.loads(self._eval_runs_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return []
+        except (OSError, json.JSONDecodeError) as exc:
+            log.warning("eval runs fallback file unreadable: %s", type(exc).__name__)
+            return []
+        return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+
+    def record_eval_run(self, run: dict[str, Any]) -> dict[str, Any]:
+        """Persist one eval run to the fallback JSON file (survives process restarts)."""
+        with self._lock:
+            self._eval_runs.append(
+                {
+                    "suite_id": str(run["suite_id"]),
+                    "model_name": str(run.get("model_name", "")),
+                    "field_accuracy": float(run["field_accuracy"]),
+                    "flag_recall": float(run["flag_recall"]),
+                    "false_positives": int(run["false_positives"]),
+                    "hallucinated_fields": int(run["invented_answers"]),
+                    "latency_ms": int(run.get("latency_ms", 0)),
+                    "cost_usd": 0.0,
+                }
+            )
+            runs = self._read_eval_runs_file()
+            runs.append(dict(run))
+            runs = runs[-_EVAL_RUNS_KEEP:]
+            self._eval_runs_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._eval_runs_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(runs, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(self._eval_runs_path)
+        return {"written": True, "source": "fallback_json", "run_id": run["run_id"]}
+
+    def latest_eval_run(self, suite_id: str = DEFAULT_EVAL_SUITE_ID) -> dict[str, Any] | None:
+        with self._lock:
+            runs = [r for r in self._read_eval_runs_file() if r.get("suite_id") == suite_id]
+        if not runs:
+            return None
+        return max(runs, key=lambda r: str(r.get("created_at", "")))
+
 
 # ---------------------------------------------------------------------------
 # Primary 3-Tier Store: ClickHouseStore (Cloud -> Local -> Fallback JSON)
@@ -1399,9 +1547,12 @@ class ClickHouseStore:
         circuit_cooldown_s: float = DEFAULT_CIRCUIT_COOLDOWN_S,
         ref_cache_ttl_s: float = DEFAULT_REF_CACHE_TTL_S,
         clock: Callable[[], float] | None = None,
+        eval_runs_path: str | Path | None = None,
     ) -> None:
         _load_dotenv_into_env()
-        self._fallback = InMemorySeedFallback(fallback_path=fallback_path)
+        self._fallback = InMemorySeedFallback(
+            fallback_path=fallback_path, eval_runs_path=eval_runs_path
+        )
         self._client: Any | None = None
         self._mode: EngineMode = "fallback_json"
         self._preferred_mode: EngineMode = "fallback_json"
@@ -1528,8 +1679,14 @@ class ClickHouseStore:
         except Exception:  # noqa: BLE001
             return False
 
-    def _trip_circuit_locked(self) -> None:
+    def _trip_circuit_locked(self, exc: BaseException | None = None) -> None:
         """Open the circuit breaker for circuit_cooldown_s (must hold or acquire _state_lock)."""
+        # Only the exception type is logged: driver messages can echo query parameters.
+        log.warning(
+            "ClickHouse unavailable, serving fallback for %.0fs: %s",
+            self._circuit_cooldown_s,
+            type(exc).__name__ if exc is not None else "connect failed",
+        )
         with self._state_lock:
             self._circuit_state = "open"
             self._degraded_until = self._clock() + self._circuit_cooldown_s
@@ -1726,7 +1883,7 @@ class ClickHouseStore:
                     "error": None,
                 }
             except Exception as exc:  # noqa: BLE001
-                self._trip_circuit_locked()
+                self._trip_circuit_locked(exc)
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
                 return {
                     "ok": False,
@@ -1875,8 +2032,8 @@ class ClickHouseStore:
                 "server_elapsed_ms": elapsed_ms,
                 "engine_mode": active_mode,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.query_d3_context(
                 plz=plz, gitter_id_1km=gitter_id_1km, era_bucket=era_bucket
             )
@@ -2064,8 +2221,8 @@ class ClickHouseStore:
                 "idempotent_replay": idempotent_replay,
                 "vote_flipped": vote_flipped,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.record_flag_confirmation(
                 visit_id=visit_id,
                 plz=plz,
@@ -2262,8 +2419,8 @@ class ClickHouseStore:
                 "confidence_bin": conf_bin,
                 "engine_mode": active_mode,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.log_decision_event(
                 call_id=call_id,
                 visit_id=visit_id,
@@ -2351,9 +2508,64 @@ class ClickHouseStore:
                 "engine_mode": active_mode,
                 "server_elapsed_ms": elapsed_ms,
             }
-        except Exception:  # noqa: BLE001
-            self._trip_circuit_locked()
+        except Exception as exc:  # noqa: BLE001
+            self._trip_circuit_locked(exc)
             return self._fallback.get_eval_summary(suite_id=suite_id)
 
     async def get_eval_summary_async(self, suite_id: str | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(self.get_eval_summary, suite_id=suite_id)
+
+    def record_eval_run(self, run: dict[str, Any]) -> dict[str, Any]:
+        """Write one eval run row to ClickHouse ``eval_runs``; always write-through to fallback JSON.
+
+        ``run`` uses the API shape (run_id, suite_id, created_at ISO, visits, mode, model_name,
+        field_accuracy, flag_recall, false_positives, invented_answers, latency_ms, details).
+        """
+        fallback_result = self._fallback.record_eval_run(run)
+        should_try, is_probe = self._begin_live_attempt()
+        if not should_try:
+            return fallback_result
+        try:
+            with self._query_lock:
+                if is_probe and not self._execute_half_open_probe_locked():
+                    return fallback_result
+                client = self._client
+                if client is None:
+                    return fallback_result
+                # clickhouse-connect insert sends typed values; no SQL text is built from data.
+                client.insert(
+                    table="eval_runs",
+                    data=[eval_run_table_row(run)],
+                    column_names=list(EVAL_RUN_COLUMNS),
+                )
+                active_mode = self.engine_mode
+            return {
+                "written": True,
+                "source": "clickhouse",
+                "engine_mode": active_mode,
+                "run_id": run["run_id"],
+            }
+        except Exception as exc:  # noqa: BLE001 - any driver error degrades to the fallback file
+            self._trip_circuit_locked(exc)
+            return fallback_result
+
+    def latest_eval_run(self, suite_id: str = DEFAULT_EVAL_SUITE_ID) -> dict[str, Any]:
+        """Return ``{"run": dict | None, "source": "clickhouse" | "fallback_json"}``."""
+        should_try, is_probe = self._begin_live_attempt()
+        if should_try:
+            try:
+                with self._query_lock:
+                    if not is_probe or self._execute_half_open_probe_locked():
+                        rows = self._query_named_locked(
+                            _SQL_LATEST_EVAL_RUN, {"suite_id": suite_id}
+                        )
+                        if rows:
+                            return {"run": eval_run_from_table_row(rows[0]), "source": "clickhouse"}
+            except Exception as exc:  # noqa: BLE001 - any driver error degrades to the fallback file
+                self._trip_circuit_locked(exc)
+        return {"run": self._fallback.latest_eval_run(suite_id), "source": "fallback_json"}
+
+    async def latest_eval_run_async(
+        self, suite_id: str = DEFAULT_EVAL_SUITE_ID
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(self.latest_eval_run, suite_id)

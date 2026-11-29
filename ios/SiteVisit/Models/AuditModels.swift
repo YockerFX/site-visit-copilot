@@ -1,3 +1,8 @@
+// Audit flow models for the backend's `/api/visits` pipeline contract: capture modes,
+// checklist zones and slots, captured photos, audio notes and on-device draft facts.
+// Used by the guided capture flow (`AuditSessionViewModel`). The voice copilot tab uses
+// the separate `/api/checklists` contract in `ChecklistModels.swift`.
+
 import Foundation
 
 enum CaptureMode: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
@@ -133,10 +138,10 @@ struct ChecklistSlot: Identifiable, Hashable, Codable, Sendable {
         unit: String?,
         status: SlotStatus,
         capturedPhotoIds: [String],
-        textAnswer: String?,
-        selectedChoice: String?,
-        numericAnswer: Double?,
-        skipReason: String?,
+        textAnswer: String? = nil,
+        selectedChoice: String? = nil,
+        numericAnswer: Double? = nil,
+        skipReason: String? = nil,
         itemId: String? = nil,
         partId: String? = nil,
         choicePartIds: [String: String] = [:],
@@ -382,7 +387,7 @@ struct OnDeviceDraftFact: Identifiable, Hashable, Codable, Sendable {
     let key: String
     let value: String
     let confidence: Double
-    let sourcePhotoId: String?
+    var sourcePhotoId: String?
     let readableText: [String]
     let capturedAt: Date
     let isValidated: Bool

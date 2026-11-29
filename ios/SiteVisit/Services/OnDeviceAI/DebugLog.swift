@@ -19,6 +19,9 @@ enum DebugLog {
         let ts = formatter.string(from: Date())
         let line = "[\(ts)] [\(tag)] \(message)"
         logger.notice("\(line, privacy: .public)")
+
+        // Console echo and the Documents log file are debug-build aids only.
+        #if DEBUG
         print(line)
         fflush(stdout)
 
@@ -40,6 +43,7 @@ enum DebugLog {
                 try? data.write(to: url, options: .atomic)
             }
         }
+        #endif
     }
 
     static func clear() {

@@ -122,7 +122,7 @@ function formatSeconds(sec?: number | null): string | undefined {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
 }
 
-export function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[]): EvidenceItem[] {
+function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[]): EvidenceItem[] {
   return badges.map((b) => {
     const isPhoto = b.source_type === 'photo' || Boolean(b.photo_id)
     return {
@@ -139,6 +139,7 @@ export function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[])
       confidence: b.confidence,
       capturedAt: b.captured_at,
       bbox: b.bbox ?? null,
+      candidateValue: b.candidate_value ?? null,
     }
   })
 }

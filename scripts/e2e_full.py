@@ -869,7 +869,7 @@ class E2ERunner:
         )
         del_ok = False
         del_detail = f"DELETE HTTP {del_resp.status_code}"
-        if del_resp.status_code == 200 and (del_resp.json() or {}).get("ok") is True:
+        if del_resp.status_code in (200, 204):
             self.visit_deleted = True
             get_after = self.client.get(
                 f"/api/visits/{vid}/checklist-y",
@@ -882,7 +882,7 @@ class E2ERunner:
             )
             del_ok = get_after.status_code == 404 and not still_listed
             del_detail = (
-                f"DELETE HTTP 200, subsequent GET HTTP {get_after.status_code}, "
+                f"DELETE HTTP {del_resp.status_code}, subsequent GET HTTP {get_after.status_code}, "
                 f"in_list={still_listed}"
             )
         self.record("7a", "DELETE /visits/{id} erases visit and GET returns 404", del_ok, del_detail, t0)

@@ -14,6 +14,7 @@ import {
 import { cn } from '@/lib/utils'
 import { isHakMissingFlag, isHotWaterConflictFlag } from '@/lib/checklistYAdapter'
 import { AuthedImg } from '@/components/AuthedImg'
+import { DEMO_IDS } from '@/data/demoIds'
 import { TEAM_OWNERS } from '@/data/demoVisits'
 import type {
   EvidenceItem,
@@ -271,8 +272,8 @@ export function StatusAndFlagsCard({
               const isFlywheelLinked = Boolean(
                 flag.d3FactId ||
                   flag.flywheelProvenance ||
-                  flag.id === 'flag_meter_cabinet' ||
-                  flag.id === 'flag_asbestos' ||
+                  flag.id === DEMO_IDS.flagMeterCabinet ||
+                  flag.id === DEMO_IDS.flagAsbestos ||
                   (flag.ruleCode && /^(VDE4100|TRGS519|TALAERM|ENWG14A)/i.test(flag.ruleCode)),
               )
 
@@ -317,9 +318,9 @@ export function StatusAndFlagsCard({
                           {flag.title}
                         </button>
                         {isFlywheelLinked && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
+                          <span title="ClickHouse Bayesian Flywheel" className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
                             <Sparkles className="h-2.5 w-2.5" />
-                            Flywheel
+                            Lernt mit
                           </span>
                         )}
                       </div>
@@ -331,7 +332,7 @@ export function StatusAndFlagsCard({
 
                   {/* Contract-compliant disposition actions */}
                   <div className="flex shrink-0 items-center gap-1.5 pl-15 sm:pl-0">
-                    {isHotWaterConflictFlag(flag) ? (
+                    {isHotWaterConflictFlag(flag) || flag.id === DEMO_IDS.flagHotWater ? (
                       <button
                         type="button"
                         onClick={onResolveHotWaterWithPhoto}
@@ -340,7 +341,7 @@ export function StatusAndFlagsCard({
                         <Check className="h-3.5 w-3.5" />
                         <span>Foto übernehmen</span>
                       </button>
-                    ) : isHakMissingFlag(flag) && !hasHakPhoto ? (
+                    ) : (isHakMissingFlag(flag) || flag.id === DEMO_IDS.flagHakMissing) && !hasHakPhoto ? (
                       <button
                         type="button"
                         onClick={onSimulateHakPhoto}

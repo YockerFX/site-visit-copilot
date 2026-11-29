@@ -1,4 +1,5 @@
-export const CONTRACT_VERSION = '1.0.0' as const
+// Wire contract between backend and backoffice (JSON shapes of /api/* responses).
+// checklistYAdapter.ts maps these into the UI view model in types/visit.ts.
 
 // --- Shared Enums ---
 
@@ -122,6 +123,7 @@ export interface ProvenanceBadge {
   photo_id?: string | null
   bbox?: number[] | null // [ymin, xmin, ymax, xmax] in 0..1000 normalized coords
   confidence?: number | null // 0..1
+  candidate_value?: string | null // value this source asserted (conflict cards)
   captured_at?: string | null // ISO-8601 UTC
 }
 
@@ -129,7 +131,7 @@ export interface FlywheelProvenance {
   alpha_prior: number // e.g. 10.0
   live_verified_count: number
   posterior_before: number // e.g. 0.750
-  posterior_after: number // e.g. 0.773 (animate this on flag confirm!)
+  posterior_after: number // e.g. 0.773 after a planner confirmation
 }
 
 export interface D3InsightCard {
@@ -299,7 +301,7 @@ export interface VisitSummaryView {
 }
 
 export interface ChecklistYView {
-  contract_version: typeof CONTRACT_VERSION
+  contract_version: '1.0.0'
   visit_id: string
   checklist_id: string
   checklist_type: ChecklistParentType
@@ -338,6 +340,21 @@ export interface FlagPatchRequest {
   override_item_id?: string | null
   override_part_id?: string | null
   override_value?: string | null
+}
+
+export interface PhotoRequestCreate {
+  item_id: string
+  actor?: 'planner' | 'consultant'
+}
+
+export interface PhotoRequestView {
+  request_id: string
+  visit_id: string
+  item_id: string
+  item_title: string
+  status: 'open' | 'fulfilled'
+  requested_by: string
+  requested_at: string
 }
 
 // --- Stream: SSE (GET /api/visits/{id}/events) & Errors ---
@@ -423,7 +440,7 @@ export interface EvalLeaderboardRow {
   visit_id: string
   label: string
   field_accuracy: number
-  flag_recall: number
+  flag_recall: number | null
   false_positives: number
   invented_answers: number
   status: 'pass' | 'warn'
@@ -493,15 +510,16 @@ export interface RawBackendEvalResponse {
 
 export interface EvalDashboardResponse {
   source: 'clickhouse_live' | 'backend_seed' | 'demo_fallback'
+  run_label?: string
   evaluated_visits: number
   avg_field_accuracy: number
   avg_flag_recall: number
   invented_answers_total: number
-  ece_10_bin: number
-  cost_saved_pct: number
-  cost_per_visit_eur: number
-  all_llm_cost_per_visit_eur: number
-  d3_p50_latency_ms: number
+  ece_10_bin: number | null
+  cost_saved_pct: number | null
+  cost_per_visit_eur: number | null
+  all_llm_cost_per_visit_eur: number | null
+  d3_p50_latency_ms: number | null
   calibration_bins: EvalCalibrationBin[]
   leaderboard: EvalLeaderboardRow[]
   updated_at: string

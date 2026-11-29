@@ -123,6 +123,8 @@ class VisitState:
     submitted_at: datetime | None = None
     exception_reason: str | None = None
     exception_note: str | None = None
+    # item_id -> planner request for the consultant to capture a missing photo.
+    photo_requests: dict[str, dict[str, Any]] = field(default_factory=dict)
     rules_result: Any = None  # RuleEvaluationResult | None
     adjudication_result: Any = None  # AdjudicationResult | None
     pipeline_traces: list[PipelineStageTrace] = field(default_factory=list)

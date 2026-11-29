@@ -1,3 +1,5 @@
+// UI view model rendered by the backoffice components. Wire shapes from the backend live in
+// reonic-contracts.ts and are mapped into this model by lib/checklistYAdapter.ts.
 import type {
   CanonicalFactView,
   ChecklistItemType,
@@ -75,6 +77,7 @@ export interface EvidenceItem {
   capturedAt?: string | null
   photoId?: string | null
   bbox?: number[] | null
+  candidateValue?: string | null
 }
 
 export interface ConflictOption {
@@ -279,15 +282,4 @@ export interface VisitRecord {
   pipelineTraces?: PipelineStageTrace[]
   postVisitAction?: PostVisitAction
   homeownerFollowupDraft?: string | null
-}
-
-export interface EvalVisitMetric {
-  id: string
-  name: string
-  fieldAccuracy: number
-  flagRecall: number
-  falsePositives: number
-  inventedAnswers: number
-  status: 'pass' | 'warn'
-  knownFailure?: string
 }

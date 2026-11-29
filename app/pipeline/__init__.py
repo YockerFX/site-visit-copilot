@@ -1,4 +1,4 @@
-"""Wave 1 data pipeline core: ChecklistCompiler and <5 ms ClickHouse D3Engine."""
+"""Visit pipeline package; re-exports the checklist compiler and the ClickHouse D3 engine."""
 
 from app.pipeline.checklist_compiler import (
     ChecklistCompiler,

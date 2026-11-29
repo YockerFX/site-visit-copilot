@@ -275,11 +275,8 @@ def test_security_46_unbound_client_vision_and_47_delete_visit(tmp_path, monkeyp
     }
     res = client.post(f"/api/visits/{vid}/sync", json={"events": [forged]})
     assert res.status_code == 200
-    obs = pipeline._get_state(vid).vision_observations[-1]
-    assert obs.hazards_detected == []
-    assert obs.door_closed_detected is False
-    assert obs.detected_slot_part_ids == []
-    assert obs.confidence <= 0.5
+    assert "e-forge" in res.json().get("rejected_event_ids", [])
+    assert pipeline._get_state(vid).vision_observations == []
 
     # #46: PATCH /items rejects fabricated attachment_ids
     y = pipeline.get_checklist_y(vid)
@@ -308,7 +305,7 @@ def test_security_46_unbound_client_vision_and_47_delete_visit(tmp_path, monkeyp
 
     # #47: DELETE /api/visits/{id} erases memory, SQLite, and disk files
     deleted = client.delete(f"/api/visits/{vid}")
-    assert deleted.status_code == 200
+    assert deleted.status_code == 204
     assert client.get(f"/api/visits/{vid}/checklist-y").status_code == 404
     assert not (tmp_path / "visits" / vid).exists()
 
@@ -575,7 +572,7 @@ def test_security_47_delete_visit_erases_visit_store_and_event_bus_ram(tmp_path,
     assert len(pipeline.event_bus.get_history(vid)) >= 1
 
     deleted = client.delete(f"/api/visits/{vid}")
-    assert deleted.status_code == 200
+    assert deleted.status_code == 204
     assert vid not in pipeline.visit_store._visits
     assert vid not in pipeline.visit_store._events
     assert vid not in pipeline.visit_store._idempotency_keys
