@@ -1,15 +1,12 @@
 import { useState, useMemo } from 'react'
 import {
-  ArrowRightLeft,
   Camera,
-  Check,
   CheckCircle2,
   Copy,
   Headphones,
   Mail,
   MessageSquare,
   Phone,
-  Send,
 } from 'lucide-react'
 import { DEMO_IDS } from '@/data/demoIds'
 import { cn } from '@/lib/utils'
@@ -19,8 +16,6 @@ import type { VisitRecord } from '@/types/visit'
 interface CustomerSupportPanelProps {
   visit: VisitRecord
   hasHakPhoto: boolean
-  onLogCustomerOutreach: (channel: 'sms' | 'email' | 'phone', message: string) => void
-  onHandoffToPlanner: () => void
   onSimulateHakPhoto: () => void
   onNotify: (msg: string) => void
 }
@@ -30,8 +25,6 @@ type Channel = 'sms' | 'email' | 'phone'
 export function CustomerSupportPanel({
   visit,
   hasHakPhoto,
-  onLogCustomerOutreach,
-  onHandoffToPlanner,
   onSimulateHakPhoto,
   onNotify,
 }: CustomerSupportPanelProps) {
@@ -119,14 +112,6 @@ export function CustomerSupportPanel({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onHandoffToPlanner}
-          className="shopify-pill-btn text-[12px]"
-        >
-          <ArrowRightLeft className="h-3.5 w-3.5 text-[#555555]" />
-          <span>An Techn. Planung übergeben</span>
-        </button>
       </div>
 
       <div className="shopify-card overflow-hidden">
@@ -251,28 +236,6 @@ export function CustomerSupportPanel({
               className="w-full rounded-xl border border-[#DCDCDC] bg-white p-3 text-[12.5px] leading-relaxed text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11.5px] text-[#737373]">
-                Wird automatisch mit Zeitstempel in der Chronik protokolliert
-              </span>
-              <button
-                type="button"
-                onClick={() => onLogCustomerOutreach(channel, activeText)}
-                className="shopify-primary-pill px-3.5 py-1.5 text-[12.5px]"
-              >
-                {channel === 'phone' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    <span>Anruf als erledigt loggen</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-3.5 w-3.5" />
-                    <span>In Chronik protokollieren</span>
-                  </>
-                )}
-              </button>
-            </div>
           </div>
         </div>
       </div>

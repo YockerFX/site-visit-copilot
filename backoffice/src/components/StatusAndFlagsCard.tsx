@@ -1,11 +1,9 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import {
   Camera,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
-  Circle,
   Loader2,
   Send,
   Sparkles,
@@ -15,22 +13,16 @@ import { cn } from '@/lib/utils'
 import { isHakMissingFlag, isHotWaterConflictFlag } from '@/lib/checklistYAdapter'
 import { AuthedImg } from '@/components/AuthedImg'
 import { DEMO_IDS } from '@/data/demoIds'
-import { TEAM_OWNERS } from '@/data/demoVisits'
 import type {
   EvidenceItem,
   VisitFlag,
   VisitRecord,
-  VisitReviewStatus,
-  WorkflowStageId,
 } from '@/types/visit'
 
 interface StatusAndFlagsCardProps {
   visit: VisitRecord
   hasHakPhoto: boolean
   isRerunning: boolean
-  onChangeReviewStatus: (status: VisitReviewStatus) => void
-  onChangeOwner: (ownerId: string) => void
-  onChangeWorkflowStage: (stage: WorkflowStageId) => void
   onResolveHotWaterWithPhoto: () => void
   onSimulateHakPhoto: () => void
   onRequestRetake: (flag: VisitFlag) => void
@@ -43,21 +35,10 @@ interface StatusAndFlagsCardProps {
   onJumpToItem: (itemId: string) => void
 }
 
-const STAGES: Array<{ id: WorkflowStageId; label: string }> = [
-  { id: 'onsite_capture', label: 'Vor-Ort' },
-  { id: 'ai_check', label: 'KI-Check' },
-  { id: 'cs_clarification', label: 'Klärung' },
-  { id: 'planner_review', label: 'Planung' },
-  { id: 'offer_ready', label: 'Angebot' },
-]
-
 export function StatusAndFlagsCard({
   visit,
   hasHakPhoto,
   isRerunning,
-  onChangeReviewStatus,
-  onChangeOwner,
-  onChangeWorkflowStage,
   onResolveHotWaterWithPhoto,
   onSimulateHakPhoto,
   onRequestRetake,
@@ -65,91 +46,17 @@ export function StatusAndFlagsCard({
   onInspectEvidence,
   onJumpToItem,
 }: StatusAndFlagsCardProps) {
-  const [ctaMenuOpen, setCtaMenuOpen] = useState(false)
   const [showSecondaryFlags, setShowSecondaryFlags] = useState(false)
-  const ctaRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    function onOutside(e: MouseEvent) {
-      if (ctaRef.current && !ctaRef.current.contains(e.target as Node)) {
-        setCtaMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onOutside)
-    return () => document.removeEventListener('mousedown', onOutside)
-  }, [])
-
-  const currentStageIdx = STAGES.findIndex((s) => s.id === visit.workflowStage)
   const primaryFlags = visit.flags.filter((f) => !f.resolved && f.level !== 'info')
   const secondaryFlags = visit.flags.filter((f) => f.resolved || f.level === 'info')
   const isApproved = visit.reviewStatus === 'approved'
 
   return (
     <section className="space-y-4">
-      {/* Ultra-calm 1-row workflow progress + owner bar */}
-      <div className="shopify-card px-5 py-4 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Minimal 5-step stepper */}
-          <nav className="flex flex-wrap items-center gap-1.5" aria-label="Bearbeitungsstand">
-            {STAGES.map((stage, idx) => {
-              const isSkipped =
-                stage.id === 'cs_clarification' &&
-                visit.submissionCompleteness === 'complete' &&
-                currentStageIdx > idx
-              const isDone = idx < currentStageIdx && !isSkipped
-              const isCurrent = idx === currentStageIdx
-
-              return (
-                <div key={stage.id} className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onChangeWorkflowStage(stage.id)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] transition-colors cursor-pointer',
-                      isCurrent && 'bg-[#EEF5FF] font-semibold text-[#1C71EF]',
-                      isDone && 'font-medium text-[#1B1D20] hover:bg-[#F7F5EF]',
-                      isSkipped && 'text-[#A1A1AA] line-through',
-                      !isCurrent && !isDone && !isSkipped && 'text-[#8A8A8A] hover:bg-[#F7F5EF]',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'h-1.5 w-1.5 rounded-full',
-                        isCurrent && 'bg-[#1C71EF]',
-                        isDone && 'bg-[#10B981]',
-                        !isCurrent && !isDone && 'bg-[#D4D4D8]',
-                      )}
-                    />
-                    <span>{stage.label}</span>
-                  </button>
-                  {idx < STAGES.length - 1 && (
-                    <ChevronRight className="h-3 w-3 text-[#D4D1C9]" aria-hidden="true" />
-                  )}
-                </div>
-              )
-            })}
-          </nav>
-
-          {/* Quiet owner selector */}
-          <div className="flex items-center gap-2 text-[12.5px]">
-            <span className="text-[#71717A]">Zuständig:</span>
-            <select
-              value={visit.currentOwnerId}
-              onChange={(e) => onChangeOwner(e.target.value)}
-              aria-label="Zuständige Person"
-              className="rounded-full border border-[#E6E3DC] bg-[#FBFAF7] px-3 py-1 text-[12.5px] font-medium text-[#1B1D20] focus:border-[#1C71EF] focus:outline-none cursor-pointer"
-            >
-              {TEAM_OWNERS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name} ({o.roleLabel})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
+      <div className="shopify-card px-5 py-4">
         {/* Single calm line explaining current status / exception */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EDE6] pt-3 text-[13px] text-[#52525B]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#52525B]">
           <p className="min-w-0">
             {visit.submissionCompleteness === 'exception' && visit.exceptionReason ? (
               <>
@@ -169,7 +76,7 @@ export function StatusAndFlagsCard({
         </div>
       </div>
 
-      {/* Shopify-style action row: calm heading left, single Reonic primary pill right */}
+      {/* Calm heading: open points before the offer */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <div className="flex items-center gap-2.5">
           <span
@@ -189,69 +96,6 @@ export function StatusAndFlagsCard({
                 ? `${primaryFlags.length} offene Punkte vor Angebot`
                 : 'Alles geklärt — bereit zur Freigabe'}
           </h2>
-        </div>
-
-        <div className="relative flex items-center" ref={ctaRef}>
-          <button
-            type="button"
-            onClick={() => onChangeReviewStatus(isApproved ? 'needs_review' : 'approved')}
-            className="shopify-primary-pill rounded-r-none pr-3"
-          >
-            {isApproved ? (
-              <>
-                <Check className="h-3.5 w-3.5" />
-                <span>Freigegeben</span>
-              </>
-            ) : (
-              <span>Als „geprüft“ markieren</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCtaMenuOpen((p) => !p)}
-            className="shopify-primary-pill rounded-l-none border-l border-white/20 pl-2.5 pr-3"
-            aria-label="Weitere Status-Optionen"
-          >
-            <ChevronDown className="h-3.5 w-3.5" />
-          </button>
-
-          {ctaMenuOpen && (
-            <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg shadow-black/8">
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeReviewStatus('approved')
-                  setCtaMenuOpen(false)
-                }}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1B1D20] hover:bg-[#F7F5EF] cursor-pointer"
-              >
-                <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
-                <span>Für Angebot freigeben</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeReviewStatus('in_clarification')
-                  setCtaMenuOpen(false)
-                }}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1B1D20] hover:bg-[#F7F5EF] cursor-pointer"
-              >
-                <Circle className="h-3.5 w-3.5 text-[#1C71EF]" />
-                <span>An Customer Support</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeReviewStatus('needs_review')
-                  setCtaMenuOpen(false)
-                }}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#52525B] hover:bg-[#F7F5EF] cursor-pointer"
-              >
-                <Circle className="h-3.5 w-3.5 text-[#A1A1AA]" />
-                <span>Auf „Offen“ setzen</span>
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
