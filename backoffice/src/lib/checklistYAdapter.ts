@@ -101,17 +101,17 @@ export function isHotWaterConflictFlag(
 const BLOCK_COLORS: Array<ChecklistBlock['color']> = ['amber', 'sky', 'emerald', 'violet', 'slate']
 
 const BUILDING_LABELS: Record<BuildingType, string> = {
-  sfh: 'Einfamilienhaus',
-  mfh: 'Mehrfamilienhaus',
-  semi_detached: 'Doppelhaushälfte',
-  terraced: 'Reihenhaus',
-  commercial: 'Gewerbeobjekt',
+  sfh: 'Single-family house',
+  mfh: 'Multi-family house',
+  semi_detached: 'Semi-detached house',
+  terraced: 'Terraced house',
+  commercial: 'Commercial building',
 }
 
 const SCOPE_LABELS: Record<ProjectScope, string> = {
   pv: 'PV',
-  heat_pump: 'Wärmepumpe',
-  battery: 'Speicher',
+  heat_pump: 'Heat pump',
+  battery: 'Battery',
   wallbox: 'Wallbox',
 }
 
@@ -184,7 +184,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
       shortCode: b.name.slice(0, 2).toUpperCase(),
       color: BLOCK_COLORS[idx % BLOCK_COLORS.length],
       active: true,
-      description: `${b.filled_count}/${b.required_count} Pflichtfelder belegt`,
+      description: `${b.filled_count}/${b.required_count} required fields backed`,
     }))
 
   const items: ChecklistItem[] = []
@@ -267,7 +267,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
                   quality: {
                     ok: !part.review_reasons.includes('retake_recommended'),
                     issues: part.review_reasons.includes('retake_recommended')
-                      ? ['Neuaufnahme empfohlen']
+                      ? ['Retake recommended']
                       : [],
                   },
                   aiSummary: plainText(item.description) || part.label,
@@ -291,7 +291,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
           photoId: p.photo_id,
           url: getVisitPhotoUrl(view.visit_id, p.photo_id),
           slotId: 'provenance',
-          slotLabel: p.label || 'Belegfoto',
+          slotLabel: p.label || 'Evidence photo',
           category: fact.canonical_key,
           capturedAt: p.captured_at ? p.captured_at.slice(11, 16) : 'Live',
           quality: { ok: true, issues: [] },
@@ -335,18 +335,18 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     view.intake.street_address?.trim() ||
     view.summary.title?.trim() ||
     view.intake.visit_label?.trim() ||
-    `PLZ ${view.intake.postal_code}`
+    `Postcode ${view.intake.postal_code}`
   const displayTitle =
     view.summary.title?.trim() ||
     view.summary.street_address?.trim() ||
     view.intake.street_address?.trim() ||
     view.intake.visit_label?.trim() ||
-    `PLZ ${view.intake.postal_code}`
+    `Postcode ${view.intake.postal_code}`
   const homeownerName =
     view.summary.homeowner_name?.trim() ||
     view.intake.homeowner_name?.trim() ||
     view.intake.visit_label?.trim() ||
-    `Objekt ${view.intake.postal_code}`
+    `Property ${view.intake.postal_code}`
   const scheduledDate = view.summary.scheduled_date ?? view.intake.scheduled_date
   const scheduledWindow = view.summary.scheduled_window ?? view.intake.scheduled_window
   const scheduledLabel = [scheduledDate, scheduledWindow].filter(Boolean).join(' · ')
@@ -382,7 +382,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     orderNumber: shortOrderNumber(view.visit_id),
     title: displayTitle,
     createdAtLabel: scheduledLabel || fallbackCreatedLabel,
-    sourceLabel: `Live Backend · rev ${view.visit_revision}`,
+    sourceLabel: `Live backend · rev ${view.visit_revision}`,
     scopeSummary,
     reviewStatus,
     submissionCompleteness,
@@ -396,13 +396,13 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     nextActionSummary:
       view.homeowner_followup_draft ||
       jobDescription ||
-      `${view.summary.filled_items}/${view.summary.total_items} Felder belegt · ${view.summary.open_flags_count} offene Flags.`,
+      `${view.summary.filled_items}/${view.summary.total_items} fields backed · ${view.summary.open_flags_count} open flags.`,
     lastActivityLabel: `Rev. ${view.visit_revision} · ${view.summary.sync_state}`,
     handoffTasks: [],
     notes: view.homeowner_followup_draft || jobDescription || '',
     tags: [
       ...view.intake.project_scope.map((s) => SCOPE_LABELS[s]),
-      `PLZ ${view.intake.postal_code}`,
+      `Postcode ${view.intake.postal_code}`,
       view.summary.era_bucket,
       ...(view.summary.vnb_name ? [view.summary.vnb_name] : []),
     ],
@@ -415,17 +415,17 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
       preferredChannel: 'Magic Link / SMS',
       street,
       postalCode: view.intake.postal_code,
-      city: view.intake.city || view.summary.city || 'Deutschland',
-      country: 'Deutschland',
+      city: view.intake.city || view.summary.city || 'Germany',
+      country: 'Germany',
       buildingYear: year,
-      buildingType: BUILDING_LABELS[view.summary.building_type] ?? 'Einfamilienhaus',
+      buildingType: BUILDING_LABELS[view.summary.building_type] ?? 'Single-family house',
       livingAreaSqm: 150,
-      ownership: 'Eigentümer',
-      lastContactedLabel: 'Live Sync',
+      ownership: 'Owner',
+      lastContactedLabel: 'Live sync',
     },
     consultant: {
       name: 'Uwe Lindner',
-      role: 'Technischer Berater · Außendienst',
+      role: 'Technical consultant · field service',
       device: 'Site Visit Copilot (Live)',
       syncStatus: view.summary.sync_state,
       lastSync: new Date(view.generated_at).toLocaleTimeString('de-DE', {
@@ -443,7 +443,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     progress: { triage: 'done', facts: 'done', fill: 'done', crosscheck: 'done' },
     timeline: view.pipeline_traces.map((tr, i) => ({
       id: `trace-${i}-${tr.stage}`,
-      dateGroup: 'Heute',
+      dateGroup: 'Today',
       time: tr.timestamp ? tr.timestamp.slice(11, 16) : '--:--',
       kind: 'system',
       role: 'system',
@@ -452,9 +452,9 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     documents: [
       {
         code: `REONIC-${view.visit_id.slice(0, 6).toUpperCase()}`,
-        title: 'Strict Reonic UUID Export (JSON)',
+        title: 'Strict Reonic UUID export (JSON)',
         date: 'Live',
-        status: 'Bereit',
+        status: 'Ready',
         format: 'JSON',
       },
     ],
@@ -463,11 +463,11 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
       topTakeaways:
         view.d3_insights.length > 0
           ? view.d3_insights.map((d) => `${d.title} (${Math.round(d.posterior * 100)} %)`)
-          : ['Keine D3 Risikokarten (Silent-by-Default).'],
+          : ['No D3 risk cards (silent by default).'],
       nextSteps: [
         view.post_visit_action === 'auto_approve'
-          ? 'Automatisch freigabefähig für Reonic Export.'
-          : `Empfohlene Aktion: ${view.post_visit_action}`,
+          ? 'Eligible for automatic approval for Reonic export.'
+          : `Recommended action: ${view.post_visit_action}`,
       ],
     },
     isLiveBackend: true,

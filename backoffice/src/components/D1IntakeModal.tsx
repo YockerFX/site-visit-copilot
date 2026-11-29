@@ -29,27 +29,27 @@ interface D1IntakeModalProps {
 }
 
 const SCOPE_OPTIONS: ReadonlyArray<{ id: ProjectScope; label: string }> = [
-  { id: 'pv', label: 'Photovoltaik (PV)' },
-  { id: 'heat_pump', label: 'Wärmepumpe' },
-  { id: 'battery', label: 'Batteriespeicher' },
+  { id: 'pv', label: 'Photovoltaics (PV)' },
+  { id: 'heat_pump', label: 'Heat pump' },
+  { id: 'battery', label: 'Battery storage' },
   { id: 'wallbox', label: 'Wallbox' },
 ]
 
 const BUILDING_OPTIONS: ReadonlyArray<{ id: BuildingType; label: string }> = [
-  { id: 'sfh', label: 'Einfamilienhaus (SFH)' },
-  { id: 'mfh', label: 'Mehrfamilienhaus (MFH)' },
-  { id: 'semi_detached', label: 'Doppelhaushälfte' },
-  { id: 'terraced', label: 'Reihenhaus' },
-  { id: 'commercial', label: 'Gewerbe' },
+  { id: 'sfh', label: 'Single-family house (SFH)' },
+  { id: 'mfh', label: 'Multi-family house (MFH)' },
+  { id: 'semi_detached', label: 'Semi-detached house' },
+  { id: 'terraced', label: 'Terraced house' },
+  { id: 'commercial', label: 'Commercial' },
 ]
 
 const PLACEMENT_OPTIONS: ReadonlyArray<{
   id: 'free_field' | 'single_wall' | 'corner'
   label: string
 }> = [
-  { id: 'free_field', label: 'Freifeld (0 dB)' },
-  { id: 'single_wall', label: 'Vor Wand (+3 dB)' },
-  { id: 'corner', label: 'Ecke / Nische (+6 dB)' },
+  { id: 'free_field', label: 'Free-standing (0 dB)' },
+  { id: 'single_wall', label: 'In front of wall (+3 dB)' },
+  { id: 'corner', label: 'Corner / niche (+6 dB)' },
 ]
 
 const PLZ_REGEX = /^\d{5}$/
@@ -58,7 +58,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
   const [postalCode, setPostalCode] = useState('86150')
   const [city, setCity] = useState('Augsburg')
   const [streetAddress, setStreetAddress] = useState('Maximilianstraße 42')
-  const [visitLabel, setVisitLabel] = useState('Familie Hartmann')
+  const [visitLabel, setVisitLabel] = useState('Hartmann family')
   const [yearMode, setYearMode] = useState<'year' | 'era'>('year')
   const [constructionYear, setConstructionYear] = useState('1968')
   const [eraBucket, setEraBucket] = useState<EraBucket>('1958_1968')
@@ -78,21 +78,21 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
   const validation = useMemo(() => {
     const errors: Record<string, string> = {}
     if (!PLZ_REGEX.test(postalCode.trim())) {
-      errors.postal_code = 'Exakt 5-stellige deutsche PLZ erforderlich (z. B. 86150).'
+      errors.postal_code = 'A 5-digit German postal code is required (e.g. 86150).'
     }
     if (yearMode === 'year') {
       const parsed = Number(constructionYear)
       if (!Number.isInteger(parsed) || parsed < 1850 || parsed > 2026) {
-        errors.construction_year = 'Baujahr muss eine ganze Zahl zwischen 1850 und 2026 sein.'
+        errors.construction_year = 'Construction year must be a whole number between 1850 and 2026.'
       }
     }
     if (projectScope.length === 0) {
-      errors.project_scope = 'Mindestens ein Gewerk (PV, Wärmepumpe, Speicher, Wallbox) wählen.'
+      errors.project_scope = 'Select at least one trade (PV, heat pump, battery, wallbox).'
     }
     if (projectScope.includes('heat_pump') && hpDistance.trim() !== '') {
       const d = Number(hpDistance)
       if (Number.isNaN(d) || d <= 0 || d > 500) {
-        errors.hp_neighbour_distance_m = 'Nachbarabstand muss > 0 und ≤ 500 m sein.'
+        errors.hp_neighbour_distance_m = 'Neighbor distance must be > 0 and ≤ 500 m.'
       }
     }
     return { valid: Object.keys(errors).length === 0, errors }
@@ -184,7 +184,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
       setPostalCode('86150')
       setCity('Augsburg')
       setStreetAddress('Maximilianstraße 42')
-      setVisitLabel('Familie Hartmann')
+      setVisitLabel('Hartmann family')
       setYearMode('year')
       setConstructionYear('1968')
       setProjectScope(['pv', 'heat_pump'])
@@ -195,7 +195,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
       setPostalCode('10115')
       setCity('Berlin')
       setStreetAddress('Chausseestraße 88')
-      setVisitLabel('Neubau Familie Richter')
+      setVisitLabel('Richter family (new build)')
       setYearMode('era')
       setEraBucket('2010_plus')
       setProjectScope(['pv', 'battery'])
@@ -215,7 +215,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
       onClose()
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Besuch konnte nicht angelegt werden.',
+        err instanceof Error ? err.message : 'Could not create the visit.',
       )
     } finally {
       setSubmitting(false)
@@ -228,7 +228,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Neuen Besuch anlegen (D1 Intake)"
+      aria-label="Create new visit (D1 intake)"
     >
       <div
         className="w-full max-w-4xl overflow-hidden rounded-[26px] border border-[#E6E3DC] bg-white shadow-2xl"
@@ -242,10 +242,10 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
             </span>
             <div>
               <h2 className="text-[15.5px] font-semibold text-[#1B1D20]">
-                Neuen Vor-Ort-Besuch anlegen (D1 Intake)
+                Create new site visit (D1 intake)
               </h2>
               <p className="text-[12px] text-[#71717A]">
-                Striktes Contract-Formular v1.0.0 · Instant ClickHouse D3 Risiko-Vorschau (&lt; 5 ms)
+                Strict contract form v1.0.0 · Instant ClickHouse D3 risk preview (&lt; 5 ms)
               </p>
             </div>
           </div>
@@ -263,13 +263,13 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
               onClick={() => applyPreset('modern_2022')}
               className="rounded-full border border-[#E6E3DC] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#3F3F46] hover:border-[#10B981] hover:text-[#15803D] cursor-pointer"
             >
-              Preset: Neubau 2010+
+              Preset: new build 2010+
             </button>
             <button
               type="button"
               onClick={onClose}
               className="flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] hover:bg-[#ECE9E1] cursor-pointer"
-              aria-label="Schließen"
+              aria-label="Close"
             >
               <X className="h-4 w-4" />
             </button>
@@ -286,7 +286,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <label className="text-[12px] font-medium text-[#3F3F46]">
-                  PLZ (5-stellig) *
+                  Postal code (5 digits) *
                 </label>
                 <input
                   type="text"
@@ -308,7 +308,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
               </div>
 
               <div className="space-y-1">
-                <label className="text-[12px] font-medium text-[#3F3F46]">Ort (optional)</label>
+                <label className="text-[12px] font-medium text-[#3F3F46]">City (optional)</label>
                 <input
                   type="text"
                   value={city}
@@ -321,7 +321,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-[12px] font-medium text-[#3F3F46]">Straße & Hausnr.</label>
+                <label className="text-[12px] font-medium text-[#3F3F46]">Street & house no.</label>
                 <input
                   type="text"
                   value={streetAddress}
@@ -331,22 +331,22 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[12px] font-medium text-[#3F3F46]">Besuchs-Bezeichnung</label>
+                <label className="text-[12px] font-medium text-[#3F3F46]">Visit label</label>
                 <input
                   type="text"
                   value={visitLabel}
                   onChange={(e) => setVisitLabel(e.target.value)}
-                  placeholder="Familie Hartmann"
+                  placeholder="Hartmann family"
                   className="h-9 w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] focus:border-[#1C71EF] focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Baujahr vs EraBucket toggle — never free text */}
+            {/* Construction year vs EraBucket toggle — never free text */}
             <div className="space-y-2 rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-[12px] font-medium text-[#1B1D20]">
-                  Baujahr oder Baualtersklasse *
+                  Construction year or era *
                 </label>
                 <div className="inline-flex rounded-full bg-[#ECE9E1] p-0.5 text-[11.5px]">
                   <button
@@ -357,7 +357,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                       yearMode === 'year' ? 'bg-white text-[#1B1D20] shadow-2xs' : 'text-[#71717A]',
                     )}
                   >
-                    Baujahr (1850–2026)
+                    Year (1850–2026)
                   </button>
                   <button
                     type="button"
@@ -367,7 +367,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                       yearMode === 'era' ? 'bg-white text-[#1B1D20] shadow-2xs' : 'text-[#71717A]',
                     )}
                   >
-                    Baualtersklasse (Enum)
+                    Era (enum)
                   </button>
                 </div>
               </div>
@@ -411,7 +411,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
 
             {/* Project Scope (min 1) */}
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-[#3F3F46]">Projektumfang *</label>
+              <label className="text-[12px] font-medium text-[#3F3F46]">Project scope *</label>
               <div className="flex flex-wrap gap-1.5">
                 {SCOPE_OPTIONS.map((opt) => {
                   const active = projectScope.includes(opt.id)
@@ -440,7 +440,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
 
             {/* Building Type */}
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-[#3F3F46]">Gebäudetyp</label>
+              <label className="text-[12px] font-medium text-[#3F3F46]">Building type</label>
               <select
                 value={buildingType}
                 onChange={(e) => setBuildingType(e.target.value as BuildingType)}
@@ -459,12 +459,12 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
               <div className="space-y-2.5 rounded-2xl border border-[#DCEBFF] bg-[#F5F9FF] p-3.5">
                 <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1C71EF]">
                   <Volume2 className="h-3.5 w-3.5" />
-                  <span>Optional: Live TA Lärm Schallschutz-Check (Wärmepumpe)</span>
+                  <span>Optional: live TA Lärm noise check (heat pump)</span>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <label className="text-[11.5px] text-[#3F3F46]">
-                      Abstand Nachbarfenster (m, 0–500)
+                      Distance to neighbor window (m, 0–500)
                     </label>
                     <input
                       type="number"
@@ -483,7 +483,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                     )}
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11.5px] text-[#3F3F46]">Aufstellung</label>
+                    <label className="text-[11.5px] text-[#3F3F46]">Placement</label>
                     <select
                       value={hpPlacement}
                       onChange={(e) =>
@@ -510,7 +510,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button type="button" onClick={onClose} className="shopify-pill-btn">
-                Abbrechen
+                Cancel
               </button>
               <button
                 type="submit"
@@ -520,12 +520,12 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                 {submitting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Lege Besuch an…</span>
+                    <span>Creating visit…</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>Besuch & D3 Analyse starten</span>
+                    <span>Start visit & D3 analysis</span>
                   </>
                 )}
               </button>
@@ -538,7 +538,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-[#52525B]">
                   <Database className="h-3.5 w-3.5 text-[#1C71EF]" />
-                  <span>ClickHouse D3 Vorschau</span>
+                  <span>ClickHouse D3 preview</span>
                 </div>
                 {preview && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-semibold text-[#1C71EF] tabular-nums">
@@ -552,13 +552,13 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
               {previewLoading && (
                 <div className="flex items-center gap-2 rounded-2xl border border-[#E6E3DC] bg-white p-4 text-[12.5px] text-[#52525B]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#1C71EF]" />
-                  <span>Berechne regionale ClickHouse-Priors…</span>
+                  <span>Computing regional ClickHouse priors…</span>
                 </div>
               )}
 
               {!previewLoading && !preview && (
                 <p className="text-[12.5px] text-[#71717A]">
-                  Gültige 5-stellige PLZ und Baujahr/Epoche eingeben für sofortige D3 Open-Data-Vorschau.
+                  Enter a valid 5-digit postal code and construction year/era for an instant D3 open-data preview.
                 </p>
               )}
 
@@ -569,7 +569,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                     <span>Silent-by-Default ({preview.era_bucket})</span>
                   </div>
                   <p className="text-[12px] leading-relaxed text-[#166534]">
-                    Neubau-Profil erkannt: Keine Risikokarten oder unnötigen Warnbanner. Uwe startet mit der schlanken Standard-Checkliste.
+                    New-build profile detected: no risk cards or unnecessary warning banners. Uwe starts with the lean standard checklist.
                   </p>
                 </div>
               )}
@@ -578,7 +578,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                 <div className="space-y-2.5">
                   {preview.vnb_name && (
                     <p className="text-[12px] text-[#52525B]">
-                      Netzbetreiber: <strong className="text-[#1B1D20]">{preview.vnb_name}</strong>
+                      Grid operator: <strong className="text-[#1B1D20]">{preview.vnb_name}</strong>
                     </p>
                   )}
 
@@ -592,7 +592,7 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                           {card.tier}
                         </span>
                         <span className="text-[12px] font-bold text-[#1B1D20] tabular-nums">
-                          {(card.posterior * 100).toFixed(1)} % Prior
+                          {(card.posterior * 100).toFixed(1)}% prior
                         </span>
                       </div>
                       <p className="text-[13px] font-semibold text-[#1B1D20]">{card.title}</p>
@@ -607,8 +607,8 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
                         )}
                         {card.cost_delta_eur_max > 0 && (
                           <span>
-                            €{card.cost_delta_eur_min.toLocaleString('de-DE')}–€
-                            {card.cost_delta_eur_max.toLocaleString('de-DE')}
+                            €{card.cost_delta_eur_min.toLocaleString('en-US')}–€
+                            {card.cost_delta_eur_max.toLocaleString('en-US')}
                           </span>
                         )}
                         {typeof card.acoustic_db_a_margin === 'number' && (
@@ -630,8 +630,8 @@ export function D1IntakeModal({ open, onClose, onCreateVisit }: D1IntakeModalPro
             </div>
 
             <div className="rounded-xl border border-[#ECE9E1] bg-white p-3 text-[11.5px] leading-snug text-[#71717A]">
-              <strong className="text-[#1B1D20]">Zero False Prefills:</strong> D3 Open-Data setzt niemals{' '}
-              <code>status = &quot;filled&quot;</code>. Erst echte Vor-Ort-Belege (Sami) oder Planer-Eingaben füllen die Checkliste.
+              <strong className="text-[#1B1D20]">Zero False Prefills:</strong> D3 open data never sets{' '}
+              <code>status = &quot;filled&quot;</code>. Only real on-site evidence (Sami) or planner input fills the checklist.
             </div>
           </div>
         </form>

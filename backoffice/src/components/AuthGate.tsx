@@ -10,7 +10,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'loading') {
     return (
       <div role="status" className="flex min-h-screen items-center justify-center bg-[#F7F5EF] text-[13px] text-[#71717A]">
-        Lädt …
+        Loading…
       </div>
     )
   }

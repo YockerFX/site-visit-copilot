@@ -25,11 +25,11 @@ import type { EvalDashboardResponse, ReonicStrictExport } from '@/types/reonic-c
 import type { VisitRecord, WorkflowStageId } from '@/types/visit'
 
 const STAGE_LABEL: Record<WorkflowStageId, string> = {
-  onsite_capture: 'Vor-Ort-Aufnahme',
-  ai_check: 'KI-Prüfung',
-  cs_clarification: 'Klärung (CS)',
-  planner_review: 'Techn. Planung',
-  offer_ready: 'Angebotsbereit',
+  onsite_capture: 'On-site capture',
+  ai_check: 'AI check',
+  cs_clarification: 'Clarification (CS)',
+  planner_review: 'Technical planning',
+  offer_ready: 'Ready for quote',
 }
 
 /* ---------------- 1. Visit List Drawer (Backoffice Queue) ---------------- */
@@ -80,7 +80,7 @@ export function VisitListDrawer({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Besuchsübersicht"
+      aria-label="Visit overview"
     >
       <div
         className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
@@ -91,7 +91,7 @@ export function VisitListDrawer({
             <div className="flex items-center gap-2">
               <ClipboardList className="h-4 w-4 text-[#1A1A1A]" />
               <h2 className="text-[15px] font-semibold text-[#1A1A1A]">
-                Backoffice-Eingang ({visits.length})
+                Backoffice inbox ({visits.length})
               </h2>
             </div>
             <div className="flex items-center gap-1.5">
@@ -105,7 +105,7 @@ export function VisitListDrawer({
                 className="inline-flex items-center gap-1 rounded-full bg-[#1C71EF] px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-[#155FD0] cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
-                <span>Neu (D1)</span>
+                <span>New (D1)</span>
               </button>
               </PlannerOnly>
               <button
@@ -119,24 +119,24 @@ export function VisitListDrawer({
           </div>
 
           <p className="text-[12px] leading-snug text-[#616161]">
-            Standardmäßig kommen nur 100 % abgeschlossene Vor-Ort-Termine rein. Praxis-Ausnahmen werden separat markiert & an Customer Support geroutet.
+            By default only 100% completed site visits come in. Field exceptions are flagged separately & routed to Customer Support.
           </p>
 
           <div className="flex flex-wrap gap-1">
             {(
               [
-                { id: 'all', label: `Alle (${visits.length})` },
+                { id: 'all', label: `All (${visits.length})` },
                 {
                   id: 'complete',
-                  label: `Vollständig (${visits.filter((v) => v.submissionCompleteness === 'complete').length})`,
+                  label: `Complete (${visits.filter((v) => v.submissionCompleteness === 'complete').length})`,
                 },
                 {
                   id: 'exception',
-                  label: `Ausnahmen (${visits.filter((v) => v.submissionCompleteness === 'exception').length})`,
+                  label: `Exceptions (${visits.filter((v) => v.submissionCompleteness === 'exception').length})`,
                 },
                 {
                   id: 'approved',
-                  label: `Freigegeben (${visits.filter((v) => v.reviewStatus === 'approved').length})`,
+                  label: `Approved (${visits.filter((v) => v.reviewStatus === 'approved').length})`,
                 },
               ] as Array<{ id: QueueFilter; label: string }>
             ).map((tab) => (
@@ -185,12 +185,12 @@ export function VisitListDrawer({
                   {v.submissionCompleteness === 'exception' ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10.5px] font-semibold text-[#92400E]">
                       <AlertCircle className="h-3 w-3" />
-                      Praxis-Ausnahme
+                      Field exception
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[10.5px] font-semibold text-[#15803D]">
                       <ShieldCheck className="h-3 w-3" />
-                      Vollständig
+                      Complete
                     </span>
                   )}
                 </div>
@@ -202,16 +202,16 @@ export function VisitListDrawer({
                 {high > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[10.5px] font-semibold text-[#B91C1C]">
                     <AlertCircle className="h-3 w-3" />
-                    {high} offene{high === 1 ? 'r' : ''} HIGH-Flag{high === 1 ? '' : 's'}
+                    {high} open HIGH flag{high === 1 ? '' : 's'}
                   </span>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F0F0F0] pt-2 text-[11.5px]">
                   <span className="font-medium text-[#1A1A1A]">
-                    Stand: {STAGE_LABEL[v.workflowStage]}
+                    Stage: {STAGE_LABEL[v.workflowStage]}
                   </span>
                   <span className="text-[#616161]">
-                    Ball bei:{' '}
+                    Owner:{' '}
                     <strong className="font-medium text-[#1A1A1A]">
                       {owner?.roleLabel ?? 'Team'}
                     </strong>
@@ -220,7 +220,7 @@ export function VisitListDrawer({
 
                 <div className="flex items-center justify-between text-[11px] text-[#737373]">
                   <span>
-                    Aufgaben {doneTasks}/{v.handoffTasks.length} · {v.photos.length} Fotos
+                    Tasks {doneTasks}/{v.handoffTasks.length} · {v.photos.length} photos
                   </span>
                   <span>{v.lastActivityLabel}</span>
                 </div>
@@ -233,7 +233,7 @@ export function VisitListDrawer({
   )
 }
 
-/* ---------------- 2. Follow-Up / Nachforderung Modal ---------------- */
+/* ---------------- 2. Follow-up request modal ---------------- */
 
 interface FollowUpModalProps {
   open: boolean
@@ -246,7 +246,7 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
   const [recipient, setRecipient] = useState<'uwe' | 'customer'>('customer')
   const [message, setMessage] = useState(
     visit.homeownerFollowupDraft ||
-      'Bitte noch 1 scharfes Foto vom Hausanschlusskasten (HAK) mit lesbarer Hauptsicherung sowie eine neue Aufnahme vom Kellerzugang mit Licht über unseren sicheren Upload-Link senden.',
+      'Please send 1 sharp photo of the house connection box (HAK) with a readable main fuse, plus a new photo of the basement access with the light on, via our secure upload link.',
   )
 
   if (!open) return null
@@ -257,7 +257,7 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Nachforderung senden"
+      aria-label="Send follow-up request"
     >
       <div
         className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
@@ -266,7 +266,7 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
         <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-4">
           <div>
             <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-              Fehlende Fotos / Angaben nachfordern
+              Request missing photos / details
             </h3>
             <p className="text-[12px] text-[#616161]">
               {visit.orderNumber} · {visit.title}
@@ -295,8 +295,8 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
             >
               <Send className="h-4 w-4 text-[#1A1A1A]" />
               <div>
-                <p className="text-[13px] font-semibold text-[#1A1A1A]">An Hausbesitzer</p>
-                <p className="text-[11px] text-[#616161]">Sicherer Upload-Link (SMS)</p>
+                <p className="text-[13px] font-semibold text-[#1A1A1A]">To homeowner</p>
+                <p className="text-[11px] text-[#616161]">Secure upload link (SMS)</p>
               </div>
             </button>
             <button
@@ -311,15 +311,15 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
             >
               <Smartphone className="h-4 w-4 text-[#1A1A1A]" />
               <div>
-                <p className="text-[13px] font-semibold text-[#1A1A1A]">An Uwe (iOS App)</p>
-                <p className="text-[11px] text-[#616161]">Push + Sprachhinweis</p>
+                <p className="text-[13px] font-semibold text-[#1A1A1A]">To Uwe (iOS app)</p>
+                <p className="text-[11px] text-[#616161]">Push + voice prompt</p>
               </div>
             </button>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-[12.5px] font-medium text-[#1A1A1A]">
-              Nachricht & angeforderte Positionen
+              Message & requested items
             </label>
             <textarea
               rows={4}
@@ -331,7 +331,7 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
 
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={onClose} className="shopify-pill-btn">
-              Abbrechen
+              Cancel
             </button>
             <button
               type="button"
@@ -342,7 +342,7 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
               className="shopify-primary-pill"
             >
               <Send className="h-3.5 w-3.5" />
-              <span>Nachforderung absenden</span>
+              <span>Send follow-up request</span>
             </button>
           </div>
         </div>
@@ -403,7 +403,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Eval-Scorecard"
+      aria-label="Eval scorecard"
     >
       <div
         className="w-full max-w-3xl overflow-hidden rounded-[26px] border border-[#E6E3DC] bg-white shadow-2xl"
@@ -416,7 +416,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             </span>
             <div>
               <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-                ClickHouse Eval Bar · {data.evaluated_visits ?? 0} Test-Besuche & 10-Bin ECE
+                ClickHouse Eval Bar · {data.evaluated_visits ?? 0} test visits & 10-bin ECE
               </h3>
               <p className="flex items-center gap-1.5 text-[12px] text-[#616161]">
                 <Database className="h-3 w-3 text-[#1C71EF]" />
@@ -425,8 +425,8 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                     (data.source === 'clickhouse_live'
                       ? 'Live GET /api/eval (ClickHouse)'
                       : data.source === 'backend_seed'
-                        ? 'Backend Seed-Daten (ohne ClickHouse)'
-                        : 'Demo-Fixture')}
+                        ? 'Backend seed data (no ClickHouse)'
+                        : 'Demo fixture')}
                   {data.d3_p50_latency_ms != null &&
                     ` · D3 p50 ${safeFixed(data.d3_p50_latency_ms, 1)} ms`}
                 </span>
@@ -447,33 +447,33 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
           {/* Top KPI Strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
-              <span className="text-[11px] text-[#71717A]">Feld-Genauigkeit</span>
+              <span className="text-[11px] text-[#71717A]">Field accuracy</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1B1D20] tabular-nums">
-                {safeFixed(data.avg_field_accuracy, 1)} %
+                {safeFixed(data.avg_field_accuracy, 1)}%
               </p>
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
-              <span className="text-[11px] text-[#71717A]">Risiko-Recall</span>
+              <span className="text-[11px] text-[#71717A]">Risk recall</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                {safeFixed(data.avg_flag_recall, 1)} %
+                {safeFixed(data.avg_flag_recall, 1)}%
               </p>
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
-              <span className="text-[11px] text-[#71717A]">10-Bin ECE</span>
+              <span className="text-[11px] text-[#71717A]">10-bin ECE</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1C71EF] tabular-nums">
                 {data.ece_10_bin != null ? safeFixed(data.ece_10_bin, 3) : '–'}
               </p>
-              {data.ece_10_bin == null && <span className="text-[10.5px] text-[#71717A]">nicht gemessen</span>}
+              {data.ece_10_bin == null && <span className="text-[10.5px] text-[#71717A]">not measured</span>}
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
-              <span className="text-[11px] text-[#71717A]">Kostenersparnis vs. All-LLM</span>
+              <span className="text-[11px] text-[#71717A]">Cost savings vs. all-LLM</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                {data.cost_saved_pct != null ? `-${safeFixed(data.cost_saved_pct, 0)} %` : '–'}
+                {data.cost_saved_pct != null ? `-${safeFixed(data.cost_saved_pct, 0)}%` : '–'}
               </p>
               <span className="text-[10.5px] text-[#71717A] tabular-nums">
                 {data.cost_per_visit_eur != null && data.all_llm_cost_per_visit_eur != null
-                  ? `€${formatCostEur(data.cost_per_visit_eur)} statt €${formatCostEur(data.all_llm_cost_per_visit_eur)}`
-                  : 'nicht gemessen'}
+                  ? `€${formatCostEur(data.cost_per_visit_eur)} instead of €${formatCostEur(data.all_llm_cost_per_visit_eur)}`
+                  : 'not measured'}
               </span>
             </div>
           </div>
@@ -482,7 +482,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
           <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <span className="font-semibold text-[#1B1D20]">
-                Konfidenz-Kalibrierung (10-Bin ECE · Empirisch vs. Konfidenz)
+                Confidence calibration (10-bin ECE · empirical vs. confidence)
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {data.calibrated_thresholds && (
@@ -494,13 +494,13 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                   </span>
                 )}
                 <span className="text-[#71717A] tabular-nums">
-                  Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total ?? 0}</strong>
+                  Invented answers (no evidence): <strong className="text-[#15803D]">{data.invented_answers_total ?? 0}</strong>
                 </span>
               </div>
             </div>
             {calibrationBins.length === 0 ? (
               <p className="text-[12px] text-[#71717A]">
-                In diesem Lauf nicht gemessen (Kalibrierung braucht den Lauf mit Gemini).
+                Not measured in this run (calibration needs the Gemini run).
               </p>
             ) : (
               <div className="grid grid-cols-10 items-end gap-1.5 h-24 pt-2">
@@ -518,8 +518,8 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                           }}
                           title={
                             isEmpty
-                              ? 'Keine Stichproben in diesem Bin'
-                              : `Konfidenz: ${(bin.avg_confidence * 100).toFixed(0)}%`
+                              ? 'No samples in this bin'
+                              : `Confidence: ${(bin.avg_confidence * 100).toFixed(0)}%`
                           }
                         />
                         <div
@@ -531,8 +531,8 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                           }}
                           title={
                             isEmpty
-                              ? 'Keine Stichproben in diesem Bin'
-                              : `Empirische Genauigkeit: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`
+                              ? 'No samples in this bin'
+                              : `Empirical accuracy: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`
                           }
                         />
                       </div>
@@ -549,10 +549,10 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             <table className="w-full text-left text-[13px]">
               <thead className="bg-[#FBFAF7] text-[11.5px] font-semibold text-[#616161]">
                 <tr>
-                  <th className="px-3.5 py-2.5">Test-Besuch</th>
-                  <th className="px-3.5 py-2.5 text-right">Genauigkeit</th>
+                  <th className="px-3.5 py-2.5">Test visit</th>
+                  <th className="px-3.5 py-2.5 text-right">Accuracy</th>
                   <th className="px-3.5 py-2.5 text-right">Flag-Recall</th>
-                  <th className="px-3.5 py-2.5 text-right">Fehlalarme</th>
+                  <th className="px-3.5 py-2.5 text-right">False alarms</th>
                   <th className="px-3.5 py-2.5 text-right">Status</th>
                 </tr>
               </thead>
@@ -560,7 +560,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                 {leaderboardRows.length === 0 ? (
                   <tr className="bg-white">
                     <td colSpan={5} className="px-3.5 py-4 text-center text-[12.5px] text-[#71717A]">
-                      Noch keine Eval-Läufe im Backend erfasst.
+                      No eval runs recorded in the backend yet.
                     </td>
                   </tr>
                 ) : (
@@ -570,15 +570,15 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                         <p className="font-medium text-[#1A1A1A]">{row.label}</p>
                         {row.known_failure && (
                           <p className="mt-0.5 text-[11.5px] text-[#B45309]">
-                            Bekannte Grenze: {row.known_failure}
+                            Known limitation: {row.known_failure}
                           </p>
                         )}
                       </td>
                       <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                        {safeFixed(row.field_accuracy, 1)} %
+                        {safeFixed(row.field_accuracy, 1)}%
                       </td>
                       <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                        {row.flag_recall != null ? `${safeFixed(row.flag_recall, 1)} %` : '–'}
+                        {row.flag_recall != null ? `${safeFixed(row.flag_recall, 1)}%` : '–'}
                       </td>
                       <td className="px-3.5 py-2.5 text-right tabular-nums">
                         {row.false_positives}
@@ -592,7 +592,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
                             <AlertTriangle className="h-3 w-3" />
-                            Grenze
+                            Limitation
                           </span>
                         )}
                       </td>
@@ -625,7 +625,7 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="5-Minuten-Objektbrief"
+      aria-label="5-minute house brief"
     >
       <div
         className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
@@ -635,7 +635,7 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-[#1A1A1A]" />
             <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-              5-Minuten-Objektbrief · {visit.title}
+              5-minute house brief · {visit.title}
             </h3>
           </div>
           <button
@@ -652,13 +652,13 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
             <p className="font-semibold text-[#1A1A1A]">{visit.houseBrief.headline}</p>
             <p className="mt-1 text-[12.5px] text-[#616161]">
               {visit.customer.street}, {visit.customer.postalCode} {visit.customer.city} ·{' '}
-              {visit.customer.buildingType} · Bj. {visit.customer.buildingYear}
+              {visit.customer.buildingType} · Built {visit.customer.buildingYear}
             </p>
           </div>
 
           <div className="space-y-2">
             <h4 className="text-[12px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
-              Wichtigste Erkenntnisse
+              Key takeaways
             </h4>
             <ul className="space-y-2">
               {visit.houseBrief.topTakeaways.map((t) => (
@@ -672,7 +672,7 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
 
           <div className="space-y-2">
             <h4 className="text-[12px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
-              Nächste Schritte für Planung & Montage
+              Next steps for planning & installation
             </h4>
             <ol className="list-decimal space-y-1.5 pl-5 text-[#303030]">
               {visit.houseBrief.nextSteps.map((s) => (
@@ -728,7 +728,7 @@ export function ReonicExportModal({
               Zero-Leakage Contract · Verbatim Checklist X UUIDs only
             </p>
             <h3 className="text-[15px] font-semibold text-[#1B1D20]">
-              Reonic Strict Export · {visitOrderNumber} ({answerCount} UUID-Antworten)
+              Reonic Strict Export · {visitOrderNumber} ({answerCount} UUID answers)
             </h3>
           </div>
           <button
@@ -747,7 +747,7 @@ export function ReonicExportModal({
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] text-[#71717A]">
-              Keine <code>d3:*</code> IDs, keine internen Debug-Felder, keine ausgeblendeten Items.
+              No <code>d3:*</code> IDs, no internal debug fields, no hidden items.
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -771,7 +771,7 @@ export function ReonicExportModal({
               >
                 {copyState === 'copied' ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>
-                  {copyState === 'copied' ? 'Kopiert' : copyState === 'failed' ? 'Kopieren fehlgeschlagen' : 'Kopieren'}
+                  {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy'}
                 </span>
               </button>
               <button
@@ -780,7 +780,7 @@ export function ReonicExportModal({
                 className="shopify-primary-pill text-[12.5px]"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>JSON herunterladen</span>
+                <span>Download JSON</span>
               </button>
             </div>
           </div>

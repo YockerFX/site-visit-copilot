@@ -9,7 +9,6 @@ import {
   Circle,
   Loader2,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -45,11 +44,11 @@ interface StatusAndFlagsCardProps {
 }
 
 const STAGES: Array<{ id: WorkflowStageId; label: string }> = [
-  { id: 'onsite_capture', label: 'Vor-Ort' },
-  { id: 'ai_check', label: 'KI-Check' },
-  { id: 'cs_clarification', label: 'Klärung' },
-  { id: 'planner_review', label: 'Planung' },
-  { id: 'offer_ready', label: 'Angebot' },
+  { id: 'onsite_capture', label: 'On site' },
+  { id: 'ai_check', label: 'AI check' },
+  { id: 'cs_clarification', label: 'Clarification' },
+  { id: 'planner_review', label: 'Planning' },
+  { id: 'offer_ready', label: 'Offer' },
 ]
 
 export function StatusAndFlagsCard({
@@ -91,7 +90,7 @@ export function StatusAndFlagsCard({
       <div className="shopify-card px-5 py-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Minimal 5-step stepper */}
-          <nav className="flex flex-wrap items-center gap-1.5" aria-label="Bearbeitungsstand">
+          <nav className="flex flex-wrap items-center gap-1.5" aria-label="Workflow stage">
             {STAGES.map((stage, idx) => {
               const isSkipped =
                 stage.id === 'cs_clarification' &&
@@ -135,12 +134,12 @@ export function StatusAndFlagsCard({
 
           {/* Quiet owner selector */}
           <div className="flex items-center gap-2 text-[12.5px]">
-            <span className="text-[#71717A]">Zuständig:</span>
+            <span className="text-[#71717A]">Owner:</span>
             <PlannerOnly>
             <select
               value={visit.currentOwnerId}
               onChange={(e) => onChangeOwner(e.target.value)}
-              aria-label="Zuständige Person"
+              aria-label="Responsible person"
               className="rounded-full border border-[#E6E3DC] bg-[#FBFAF7] px-3 py-1 text-[12.5px] font-medium text-[#1B1D20] focus:border-[#1C71EF] focus:outline-none cursor-pointer"
             >
               {TEAM_OWNERS.map((o) => (
@@ -158,7 +157,7 @@ export function StatusAndFlagsCard({
           <p className="min-w-0">
             {visit.submissionCompleteness === 'exception' && visit.exceptionReason ? (
               <>
-                <span className="font-medium text-[#92400E]">Praxis-Ausnahme:</span>{' '}
+                <span className="font-medium text-[#92400E]">Field exception:</span>{' '}
                 {visit.exceptionReason}
               </>
             ) : (
@@ -168,7 +167,7 @@ export function StatusAndFlagsCard({
           {isRerunning && (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#1C71EF]">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Aktualisiere Belege…
+              Updating evidence…
             </span>
           )}
         </div>
@@ -189,10 +188,10 @@ export function StatusAndFlagsCard({
           />
           <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
             {isApproved
-              ? 'Geprüft & freigegeben'
+              ? 'Reviewed & approved'
               : primaryFlags.length > 0
-                ? `${primaryFlags.length} offene Punkte vor Angebot`
-                : 'Alles geklärt — bereit zur Freigabe'}
+                ? `${primaryFlags.length} open points before offer`
+                : 'All clear — ready for approval'}
           </h2>
         </div>
 
@@ -206,17 +205,17 @@ export function StatusAndFlagsCard({
             {isApproved ? (
               <>
                 <Check className="h-3.5 w-3.5" />
-                <span>Freigegeben</span>
+                <span>Approved</span>
               </>
             ) : (
-              <span>Als „geprüft“ markieren</span>
+              <span>Mark as "reviewed"</span>
             )}
           </button>
           <button
             type="button"
             onClick={() => setCtaMenuOpen((p) => !p)}
             className="shopify-primary-pill rounded-l-none border-l border-white/20 pl-2.5 pr-3"
-            aria-label="Weitere Status-Optionen"
+            aria-label="More status options"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -232,7 +231,7 @@ export function StatusAndFlagsCard({
                 className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1B1D20] hover:bg-[#F7F5EF] cursor-pointer"
               >
                 <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
-                <span>Für Angebot freigeben</span>
+                <span>Approve for offer</span>
               </button>
               <button
                 type="button"
@@ -243,7 +242,7 @@ export function StatusAndFlagsCard({
                 className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1B1D20] hover:bg-[#F7F5EF] cursor-pointer"
               >
                 <Circle className="h-3.5 w-3.5 text-[#1C71EF]" />
-                <span>An Customer Support</span>
+                <span>Hand over to customer support</span>
               </button>
               <button
                 type="button"
@@ -254,7 +253,7 @@ export function StatusAndFlagsCard({
                 className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#52525B] hover:bg-[#F7F5EF] cursor-pointer"
               >
                 <Circle className="h-3.5 w-3.5 text-[#A1A1AA]" />
-                <span>Auf „Offen“ setzen</span>
+                <span>Reopen</span>
               </button>
             </div>
           )}
@@ -268,7 +267,7 @@ export function StatusAndFlagsCard({
           <div className="flex items-center gap-3 px-5 py-5 text-[13.5px] text-[#52525B]">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-[#10B981]" />
             <span>
-              Keine offenen Blocker. Alle Pflichtangaben sind mit Fotos oder Gespräch belegt.
+              No open blockers. All required answers are backed by photos or the conversation.
             </span>
           </div>
         ) : (
@@ -276,13 +275,6 @@ export function StatusAndFlagsCard({
             {primaryFlags.map((flag) => {
               const photoEv = flag.evidence.find((e) => e.type === 'photo')
               const transcriptEv = flag.evidence.find((e) => e.type === 'transcript')
-              const isFlywheelLinked = Boolean(
-                flag.d3FactId ||
-                  flag.flywheelProvenance ||
-                  flag.id === DEMO_IDS.flagMeterCabinet ||
-                  flag.id === DEMO_IDS.flagAsbestos ||
-                  (flag.ruleCode && /^(VDE4100|TRGS519|TALAERM|ENWG14A)/i.test(flag.ruleCode)),
-              )
 
               return (
                 <li
@@ -295,7 +287,7 @@ export function StatusAndFlagsCard({
                         type="button"
                         onClick={() => onInspectEvidence(photoEv, flag.title, transcriptEv)}
                         className="group h-12 w-12 shrink-0 overflow-hidden rounded-[14px] bg-[#F7F5EF] ring-1 ring-black/6 cursor-pointer"
-                        title="Belegfoto öffnen"
+                        title="Open evidence photo"
                       >
                         <AuthedImg
                           src={photoEv.url}
@@ -324,12 +316,6 @@ export function StatusAndFlagsCard({
                         >
                           {flag.title}
                         </button>
-                        {isFlywheelLinked && (
-                          <span title="ClickHouse Bayesian Flywheel" className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
-                            <Sparkles className="h-2.5 w-2.5" />
-                            Lernt mit
-                          </span>
-                        )}
                       </div>
                       <p className="mt-0.5 text-[12.5px] text-[#71717A]">
                         {flag.recommendedAction}
@@ -347,7 +333,7 @@ export function StatusAndFlagsCard({
                         className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        <span>Foto übernehmen</span>
+                        <span>Accept photo</span>
                       </button>
                     ) : (isHakMissingFlag(flag) || flag.id === DEMO_IDS.flagHakMissing) && !hasHakPhoto ? (
                       <button
@@ -356,7 +342,7 @@ export function StatusAndFlagsCard({
                         className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
                       >
                         <Camera className="h-3.5 w-3.5" />
-                        <span>Demo: HAK-Foto</span>
+                        <span>Demo: HAK photo</span>
                       </button>
                     ) : flag.kind === 'quality' ? (
                       <button
@@ -365,7 +351,7 @@ export function StatusAndFlagsCard({
                         className="shopify-pill-btn text-[12px]"
                       >
                         <Send className="h-3 w-3 text-[#71717A]" />
-                        <span>Neu anfordern</span>
+                        <span>Request again</span>
                       </button>
                     ) : (
                       <>
@@ -375,21 +361,21 @@ export function StatusAndFlagsCard({
                             onPatchFlagStatus(
                               flag.id,
                               'confirmed',
-                              `Bestätigt durch Planung (${flag.title}).`,
+                              `Confirmed by planning (${flag.title}).`,
                             )
                           }
                           className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
-                          title="Befund bestätigen & ClickHouse Bayesian Flywheel aktualisieren"
+                          title="Confirm finding & update ClickHouse Bayesian flywheel"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          <span>Bestätigen</span>
+                          <span>Confirm</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onPatchFlagStatus(flag.id, 'dismissed')}
                           className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#71717A] hover:bg-[#F7F5EF] hover:text-[#1B1D20] cursor-pointer"
-                          title="Flag verwerfen (dismissed)"
-                          aria-label="Verwerfen"
+                          title="Dismiss flag"
+                          aria-label="Dismiss"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -413,8 +399,8 @@ export function StatusAndFlagsCard({
             >
               <span>
                 {showSecondaryFlags
-                  ? 'Weitere Hinweise ausblenden'
-                  : `${secondaryFlags.length} weitere / erledigte Hinweise anzeigen`}
+                  ? 'Hide other flags'
+                  : `Show ${secondaryFlags.length} other / resolved flags`}
               </span>
               <ChevronDown
                 className={cn(
@@ -447,7 +433,7 @@ export function StatusAndFlagsCard({
                       }
                       className="shrink-0 text-[12px] font-medium text-[#1C71EF] hover:underline cursor-pointer"
                     >
-                      {flag.resolved ? 'Erledigt' : 'Bestätigen'}
+                      {flag.resolved ? 'Done' : 'Confirm'}
                     </button>
                     </PlannerOnly>
                   </li>

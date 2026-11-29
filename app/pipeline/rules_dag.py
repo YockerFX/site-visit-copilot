@@ -890,12 +890,11 @@ class DeterministicRulesEngine:
         )
         safety_locked.update(roof_item_ids)
         primary_item = roof_item_ids[0] if roof_item_ids else None
-        era_note = " Pre-1993 building era increases TRGS 519 asbestos risk." if is_pre_1993 else ""
+        # Evidence lives in provenance; the detail is one sentence the planner reads at a glance.
+        era_note = " (pre-1993 building)" if is_pre_1993 else ""
         detail = (
-            "Statutory TRGS 519 asbestos / corrugated fibre-cement hazard detected: "
-            + "; ".join(dict.fromkeys(reasons))
-            + f".{era_note} Stop PV roof work clearance and commission certified laboratory "
-            "asbestos testing (TRGS 519 / GefStoffV Anh. II Nr. 1). Cannot be AI-cleared."
+            f"Statutory TRGS 519 asbestos suspicion{era_note}: "
+            "stop roof work and order a certified lab test."
         )
         add_flag(
             FlagView(
@@ -1079,11 +1078,7 @@ class DeterministicRulesEngine:
                     reason=ReviewReason.HAZARD,
                     severity="critical",
                     title="Legacy wooden/Bakelite meter board requires VDE-AR-N 4100 replacement",
-                    detail=(
-                        "Detected non-compliant wooden/Bakelite meter board or open busbars: "
-                        + "; ".join(wood_hits)
-                        + ". Mandatory full meter cabinet replacement per VDE-AR-N 4100 / DIN VDE 0603."
-                    ),
+                    detail="Wooden/Bakelite meter board: full cabinet replacement required (VDE-AR-N 4100).",
                     item_id=cabinet_replace_item,
                     rule_code="VDE4100-WOOD-BAKELITE",
                     provenance=wood_prov,
@@ -1102,11 +1097,7 @@ class DeterministicRulesEngine:
                     reason=ReviewReason.HAZARD,
                     severity="critical",
                     title="Diazed/Neozed screw fuses or missing SLS breaker (VDE-AR-N 4100)",
-                    detail=(
-                        "Detected legacy screw fuses or missing 3-pole SLS selective main circuit breaker: "
-                        + "; ".join(screw_hits)
-                        + ". Meter cabinet upgrade with 35A/50A SLS and Type 1+2 SPD required."
-                    ),
+                    detail="Screw fuses or no SLS breaker: cabinet upgrade with SLS and SPD required.",
                     item_id=cabinet_replace_item,
                     rule_code="VDE4100-SCREW-FUSE",
                     provenance=screw_prov,
@@ -1123,11 +1114,7 @@ class DeterministicRulesEngine:
                     reason=ReviewReason.HAZARD,
                     severity="warning",
                     title="Analog Ferraris spinning-disc meter requires bidirectional meter swap",
-                    detail=(
-                        "Detected legacy black analog Ferraris meter: "
-                        + "; ".join(ferraris_hits)
-                        + ". Set 'Meter change needed = Yes' and request bidirectional meter (1.8.0/2.8.0)."
-                    ),
+                    detail="Analog Ferraris meter: request a bidirectional meter swap.",
                     item_id=meter_change_item,
                     rule_code="VDE4100-FERRARIS",
                     provenance=ferraris_prov,
@@ -1144,11 +1131,7 @@ class DeterministicRulesEngine:
                     reason=ReviewReason.HAZARD,
                     severity="warning",
                     title="Missing APZ/RfZ smart-meter communication compartment (VDE-AR-N 4100)",
-                    detail=(
-                        "Missing APZ/RfZ space detected: "
-                        + "; ".join(apz_hits)
-                        + ". Verify local VNB TAB 2023 strictness and quote external APZ or cabinet upgrade."
-                    ),
+                    detail="No APZ/RfZ space: check the grid operator's TAB and quote APZ or cabinet upgrade.",
                     item_id=cabinet_replace_item,
                     rule_code="VDE4100-APZ-RFZ",
                     provenance=apz_prov,
@@ -1167,11 +1150,7 @@ class DeterministicRulesEngine:
                     reason=ReviewReason.HAZARD,
                     severity="critical",
                     title="Legacy 4-wire TN-C mains or missing equipotential bonding",
-                    detail=(
-                        "TN-C / earthing compliance issue detected: "
-                        + "; ".join(tnc_hits)
-                        + ". Verify PEN split and main equipotential bonding (DIN VDE 0100-410)."
-                    ),
+                    detail="TN-C mains or missing bonding: verify PEN split and equipotential bonding.",
                     item_id=cabinet_replace_item,
                     rule_code="VDE4100-TNC",
                     provenance=tnc_prov,
@@ -1596,13 +1575,7 @@ class DeterministicRulesEngine:
                 reason=ReviewReason.HAZARD,
                 severity="critical",
                 title="R290 propane safety zone (Schutzbereich) violation near opening/lightwell/drain",
-                detail=(
-                    "DIN EN 378 / VDMA 24020-3 R290 safety zone hazard detected: "
-                    + "; ".join(dict.fromkeys(reasons))
-                    + ". Relocate R290 outdoor heat pump unit >=1 m from cellar lightwells, "
-                    "drains, windows, and ignition sources, or specify non-R290 refrigerant. "
-                    "Cannot be AI-cleared."
-                ),
+                detail="R290 safety zone violated: move the outdoor unit at least 1 m from openings and drains.",
                 item_id=primary_item,
                 rule_code="DIN378-R290-SCHUTZBEREICH",
                 provenance=provenance[:8],

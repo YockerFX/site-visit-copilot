@@ -34,27 +34,27 @@ export const DEMO_REONIC_ITEM_UUIDS: Record<
     itemUuid: '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31a01',
     partUuids: {
       'Frankfurter Pfanne': '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b01',
-      Biberschwanz: '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b02',
-      Flachziegel: '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b03',
-      Hohlpfanne: '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b04',
-      'Wellfaserzement / Sonstige': '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b05',
+      'Plain tile (beaver tail)': '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b02',
+      'Flat tile': '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b03',
+      Pantile: '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b04',
+      'Corrugated fibre cement / other': '4a9f0c2e-7b4d-4d61-9b18-2c1e70d31b05',
     },
   },
   garage_roof_asbestos: {
     itemUuid: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42a02',
     partUuids: {
-      Ja: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b01',
-      'Nein — Schadstoffprüfung nötig': '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b02',
-      'Nicht im Projektumfang': '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b03',
+      Yes: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b01',
+      'No — hazardous material check needed': '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b02',
+      'Not in project scope': '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b03',
     },
   },
   meter_cabinet_upgrade: {
     // Matches the UUID in the backend handoff example (Section 4C)
     itemUuid: '9e18fc3f-02f8-4064-bc94-9179ee9393de',
     partUuids: {
-      'Ja — Kompletttausch (VDE-AR-N 4100)': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd1',
-      'Teilertüchtigung (SLS/ÜSS)': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd2',
-      'Nein — entspricht Norm': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd3',
+      'Yes — full replacement (VDE-AR-N 4100)': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd1',
+      'Partial upgrade (SLS/surge protection)': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd2',
+      'No — meets the standard': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd3',
     },
   },
   photo_house_connection_box: {
@@ -69,17 +69,17 @@ export const DEMO_REONIC_ITEM_UUIDS: Record<
   hot_water_supply: {
     itemUuid: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75a05',
     partUuids: {
-      Warmwasserspeicher: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01',
-      Durchlauferhitzer: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b02',
+      'Hot water storage tank': '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01',
+      'Instantaneous water heater': '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b02',
       Frischwasserstation: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b03',
     },
   },
   basement_access_quality: {
     itemUuid: 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86a06',
     partUuids: {
-      'Frei zugänglich': 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86b01',
-      'Eng / Sondertransport': 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86b02',
-      'Foto nachreichen': 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86b03',
+      'Easy to reach': 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86b01',
+      'Narrow / special transport': 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86b02',
+      'Photo to follow': 'af5c6b7a-ca9c-4cb6-e65d-7b6dc5c86b03',
     },
   },
   customer_signature: {
@@ -147,7 +147,7 @@ function resolveVnbByPlz(plz: string): { vnbName: string; mastrId: string; gitte
     }
   }
   return {
-    vnbName: `Regionaler VNB (PLZ ${plz})`,
+    vnbName: `Regional DSO (postcode ${plz})`,
     mastrId: `SNB900${plz}001`,
     gitterId: `1kmN3100E4400_${plz}`,
   }
@@ -192,21 +192,21 @@ export function computeLocalD3Preview(intake: D1Intake): D3PreviewResponse {
     insights.push({
       d3_fact_id: `d3-vde4100-${intake.postal_code}`,
       tier: 'VNB_TAB_PROFILE',
-      title: 'Zählerschrank-Ertüchtigung nach VDE-AR-N 4100 wahrscheinlich',
+      title: 'Meter cabinet upgrade per VDE-AR-N 4100 likely',
       gitter_id_1km: vnb.gitterId,
       vnb_mastr_id: vnb.mastrId,
       vnb_name: vnb.vnbName,
       posterior: basePosterior,
       ci_lower_95: Number((basePosterior - 0.082).toFixed(3)),
       sample_n: 148,
-      prior_source: 'ClickHouse MaStR + Zensus 2022 + TAB-Profil',
+      prior_source: 'ClickHouse MaStR + Census 2022 + TAB profile',
       compiled_decision_q_ids: ['Q_METER_CABINET_OPEN', 'Q_SLS_USS_PRESENT'],
       cost_delta_eur_min: 2400,
       cost_delta_eur_max: 3400,
       delay_weeks_max: 4,
       norm_ref: 'VDE-AR-N 4100',
       action_prompt:
-        'Zählerschrank offen fotografieren (APZ-Feld, SLS-Schalter, Überspannungsschutz prüfen).',
+        'Photograph the open meter cabinet (check APZ field, SLS switch, surge protection).',
       linked_item_ids: ['9e18fc3f-02f8-4064-bc94-9179ee9393de', 'meter_cabinet_upgrade'],
       flywheel_provenance: {
         alpha_prior: 10.0,
@@ -224,21 +224,21 @@ export function computeLocalD3Preview(intake: D1Intake): D3PreviewResponse {
     insights.push({
       d3_fact_id: `d3-trgs519-${intake.postal_code}`,
       tier: 'RISK_PRIOR',
-      title: 'Asbest-/Wellfaserzement-Risiko an Nebendach & Garage',
+      title: 'Asbestos / corrugated fibre cement risk on secondary roof & garage',
       gitter_id_1km: vnb.gitterId,
       vnb_mastr_id: null,
       vnb_name: null,
       posterior: asbestosPosterior,
       ci_lower_95: Number((asbestosPosterior - 0.095).toFixed(3)),
       sample_n: 96,
-      prior_source: 'ClickHouse Baujahres-Kohorte + TRGS-519-Prior',
+      prior_source: 'ClickHouse construction-year cohort + TRGS 519 prior',
       compiled_decision_q_ids: ['Q_GARAGE_ROOF_MATERIAL'],
       cost_delta_eur_min: 4500,
       cost_delta_eur_max: 8000,
       delay_weeks_max: 6,
       norm_ref: 'TRGS 519',
       action_prompt:
-        'Nahaufnahme aller Wellplatten / Nebendächer erfassen — keine PV-Belegung ohne Negativbefund.',
+        'Capture close-ups of all corrugated sheets / secondary roofs. No PV layout without a negative test.',
       linked_item_ids: ['5b1e2d3c-8c5e-4e72-a219-3d2f81e42a02', 'garage_roof_asbestos'],
       flywheel_provenance: {
         alpha_prior: 10.0,
@@ -265,21 +265,21 @@ export function computeLocalD3Preview(intake: D1Intake): D3PreviewResponse {
         tier: 'ACOUSTIC_CHECK',
         title:
           margin < 0
-            ? `TA Lärm Nacht-Grenzwert kritisch (${margin} dB(A) Reserve)`
-            : `TA Lärm Nacht-Reserve knapp (+${margin} dB(A))`,
+            ? `TA Lärm night limit critical (${margin} dB(A) margin)`
+            : `TA Lärm night margin tight (+${margin} dB(A))`,
         gitter_id_1km: vnb.gitterId,
         vnb_mastr_id: null,
         vnb_name: null,
         posterior: margin < 0 ? 0.89 : 0.62,
         ci_lower_95: margin < 0 ? 0.81 : 0.52,
         sample_n: 210,
-        prior_source: 'TA Lärm Rechenmodell (WR 35 dB(A) nachts)',
+        prior_source: 'TA Lärm calculation model (residential 35 dB(A) at night)',
         compiled_decision_q_ids: ['Q_HP_PLACEMENT_PHOTO', 'Q_HP_DISTANCE_MEASURE'],
         cost_delta_eur_min: margin < 0 ? 900 : 0,
         cost_delta_eur_max: margin < 0 ? 2200 : 900,
         delay_weeks_max: margin < 0 ? 2 : 0,
         norm_ref: 'TA Lärm §6',
-        action_prompt: `Abstand ${dist} m (${intake.hp_placement ?? 'single_wall'}): Aufstellort im Freifeld oder Schallschutzhaube prüfen.`,
+        action_prompt: `Distance ${dist} m (${intake.hp_placement ?? 'single_wall'}): check open-field placement or an acoustic hood.`,
         linked_item_ids: ['hp_placement_location'],
         flywheel_provenance: null,
         status: 'active',
@@ -340,8 +340,8 @@ export function buildDefaultPipelineTraces(visit: VisitRecord): PipelineStageTra
       elapsed_ms: 3.4,
       model_used: 'ClickHouse SQL (Wilson 95%)',
       detail: isModern
-        ? 'Silent-by-Default (2010_plus: 0 Risikokarten)'
-        : `PLZ ${visit.customer.postalCode} · ${yearToEraBucket(visit.customer.buildingYear)}`,
+        ? 'Silent-by-default (2010_plus: 0 risk cards)'
+        : `Postcode ${visit.customer.postalCode} · ${yearToEraBucket(visit.customer.buildingYear)}`,
       timestamp: now,
     },
     {
@@ -349,7 +349,7 @@ export function buildDefaultPipelineTraces(visit: VisitRecord): PipelineStageTra
       status: 'ok',
       elapsed_ms: 820,
       model_used: 'gemini-2.5-flash',
-      detail: `${visit.photos.length} Fotos klassifiziert & EXIF entfernt`,
+      detail: `${visit.photos.length} photos classified & EXIF removed`,
       timestamp: now,
     },
     {
@@ -357,7 +357,7 @@ export function buildDefaultPipelineTraces(visit: VisitRecord): PipelineStageTra
       status: 'ok',
       elapsed_ms: 14,
       model_used: 'deterministic_fusion_v1',
-      detail: `${visit.items.filter((i) => i.status === 'filled').length} Fakten verknüpft`,
+      detail: `${visit.items.filter((i) => i.status === 'filled').length} facts linked`,
       timestamp: now,
     },
     {
@@ -365,7 +365,7 @@ export function buildDefaultPipelineTraces(visit: VisitRecord): PipelineStageTra
       status: 'ok',
       elapsed_ms: 610,
       model_used: 'gemini-decision-1',
-      detail: 'Grounding-Gate: 0 unbestätigte Antworten',
+      detail: 'Grounding gate: 0 unconfirmed answers',
       timestamp: now,
     },
   ]
@@ -495,21 +495,21 @@ export function createVisitRecordFromD1(
   const era = d3Preview.era_bucket
   const year = intake.construction_year ?? eraBucketToApproxYear(era)
   const buildingLabels: Record<BuildingType, string> = {
-    sfh: 'Einfamilienhaus',
-    mfh: 'Mehrfamilienhaus',
-    semi_detached: 'Doppelhaushälfte',
-    terraced: 'Reihenhaus',
-    commercial: 'Gewerbeobjekt',
+    sfh: 'Single-family house',
+    mfh: 'Multi-family house',
+    semi_detached: 'Semi-detached house',
+    terraced: 'Terraced house',
+    commercial: 'Commercial property',
   }
   const scopeLabels: Record<ProjectScope, string> = {
     pv: 'PV',
-    heat_pump: 'Wärmepumpe',
-    battery: 'Speicher',
+    heat_pump: 'Heat pump',
+    battery: 'Battery',
     wallbox: 'Wallbox',
   }
   const scopeSummary = intake.project_scope.map((s) => scopeLabels[s]).join(' + ')
-  const street = intake.street_address?.trim() || intake.visit_label?.trim() || `Objekt PLZ ${intake.postal_code}`
-  const city = intake.city?.trim() || (intake.postal_code.startsWith('86') ? 'Augsburg' : 'Deutschland')
+  const street = intake.street_address?.trim() || intake.visit_label?.trim() || `Property, postcode ${intake.postal_code}`
+  const city = intake.city?.trim() || (intake.postal_code.startsWith('86') ? 'Augsburg' : 'Germany')
 
   // Zero False Prefills: D3 open data NEVER sets status = "filled"!
   // All items start as "missing" or "needs_human" (with d3_supposition reason) until D2 or human input arrives.
@@ -521,18 +521,18 @@ export function createVisitRecordFromD1(
     {
       id: '9e18fc3f-02f8-4064-bc94-9179ee9393de',
       blockId: 'pv',
-      segment: 'Elektrik & Zählerschrank',
-      label: 'Zählerschrank-Ertüchtigung nach VDE-AR-N 4100 nötig?',
+      segment: 'Electrical & meter cabinet',
+      label: 'Meter cabinet upgrade per VDE-AR-N 4100 needed?',
       type: 'Radio',
       options: [
-        'Ja — Kompletttausch (VDE-AR-N 4100)',
-        'Teilertüchtigung (SLS/ÜSS)',
-        'Nein — entspricht Norm',
+        'Yes — full replacement (VDE-AR-N 4100)',
+        'Partial upgrade (SLS/surge protection)',
+        'No — meets the standard',
       ],
       parts: [
         {
           part_id: 'b174a574-ffc1-40ec-9b8d-82e9fa590dd1',
-          label: 'Ja — Kompletttausch (VDE-AR-N 4100)',
+          label: 'Yes — full replacement (VDE-AR-N 4100)',
           required: true,
           status: hasVdePrior ? 'needs_human' : 'missing',
           attachment_ids: [],
@@ -541,7 +541,7 @@ export function createVisitRecordFromD1(
         },
         {
           part_id: 'b174a574-ffc1-40ec-9b8d-82e9fa590dd2',
-          label: 'Teilertüchtigung (SLS/ÜSS)',
+          label: 'Partial upgrade (SLS/surge protection)',
           required: true,
           status: 'missing',
           attachment_ids: [],
@@ -550,7 +550,7 @@ export function createVisitRecordFromD1(
         },
         {
           part_id: 'b174a574-ffc1-40ec-9b8d-82e9fa590dd3',
-          label: 'Nein — entspricht Norm',
+          label: 'No — meets the standard',
           required: true,
           status: 'missing',
           attachment_ids: [],
@@ -568,21 +568,21 @@ export function createVisitRecordFromD1(
       syncState: 'synced',
       reviewReasons: hasVdePrior ? ['d3_supposition'] : [],
       note: hasVdePrior
-        ? 'ClickHouse D3 Prior (kein Auto-Fill): Bitte vor Ort mit Foto vom offenen Zählerschrank verifizieren.'
+        ? 'ClickHouse D3 prior (no auto-fill): please verify on site with a photo of the open meter cabinet.'
         : undefined,
       evidence: [],
     },
     {
       id: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42a02',
       blockId: 'pv',
-      segment: 'Dach & Substanz',
-      label: 'Nebendach / Garage auf Asbest (TRGS 519) geprüft?',
+      segment: 'Roof & structure',
+      label: 'Secondary roof / garage checked for asbestos (TRGS 519)?',
       type: 'Radio',
-      options: ['Ja', 'Nein — Schadstoffprüfung nötig', 'Nicht im Projektumfang'],
+      options: ['Yes', 'No — hazardous material check needed', 'Not in project scope'],
       parts: [
         {
           part_id: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b01',
-          label: 'Ja',
+          label: 'Yes',
           required: true,
           status: 'missing',
           attachment_ids: [],
@@ -591,7 +591,7 @@ export function createVisitRecordFromD1(
         },
         {
           part_id: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b02',
-          label: 'Nein — Schadstoffprüfung nötig',
+          label: 'No — hazardous material check needed',
           required: true,
           status: 'missing',
           attachment_ids: [],
@@ -600,7 +600,7 @@ export function createVisitRecordFromD1(
         },
         {
           part_id: '5b1e2d3c-8c5e-4e72-a219-3d2f81e42b03',
-          label: 'Nicht im Projektumfang',
+          label: 'Not in project scope',
           required: true,
           status: 'missing',
           attachment_ids: [],
@@ -622,13 +622,13 @@ export function createVisitRecordFromD1(
     {
       id: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75a05',
       blockId: 'hp',
-      segment: 'Wärmepumpe & Warmwasser',
-      label: 'Vorhandene Warmwasserbereitung',
+      segment: 'Heat pump & hot water',
+      label: 'Existing hot water supply',
       type: 'Checkbox',
       parts: [
         {
           part_id: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01',
-          label: 'Warmwasserspeicher',
+          label: 'Hot water storage tank',
           required: false,
           status: 'missing',
           checked: false,
@@ -638,7 +638,7 @@ export function createVisitRecordFromD1(
         },
         {
           part_id: '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b02',
-          label: 'Durchlauferhitzer',
+          label: 'Instantaneous water heater',
           required: false,
           status: 'missing',
           checked: false,
@@ -661,13 +661,13 @@ export function createVisitRecordFromD1(
     {
       id: '6c2f3e4d-9d6f-4f83-b32a-4e3a92f53a03',
       blockId: 'pv',
-      segment: 'Elektrik & Zählerschrank',
-      label: 'Foto Hausanschlusskasten (HAK)',
+      segment: 'Electrical & meter cabinet',
+      label: 'Photo of house connection box (HAK)',
       type: 'Image',
       parts: [
         {
           part_id: '6c2f3e4d-9d6f-4f83-b32a-4e3a92f53b01',
-          label: 'HAK geöffnet / Hauptsicherung',
+          label: 'HAK open / main fuse',
           required: true,
           status: 'missing',
           attachment_ids: [],
@@ -691,8 +691,8 @@ export function createVisitRecordFromD1(
     {
       id: 'c06d7c8b-dbad-4dc7-f76e-8c7ed6d97a07',
       blockId: 'customer',
-      segment: 'Abschluss & Freigabe',
-      label: 'Unterschrift Kunde (Vor-Ort-Protokoll)',
+      segment: 'Sign-off & approval',
+      label: 'Customer signature (site visit report)',
       type: 'Signature',
       value: null,
       status: 'needs_human',
@@ -722,7 +722,7 @@ export function createVisitRecordFromD1(
     recommendedAction: insight.action_prompt,
     estimatedImpact:
       insight.cost_delta_eur_max > 0
-        ? `€${insight.cost_delta_eur_min.toLocaleString('de-DE')} – €${insight.cost_delta_eur_max.toLocaleString('de-DE')}`
+        ? `€${insight.cost_delta_eur_min.toLocaleString('en-US')} – €${insight.cost_delta_eur_max.toLocaleString('en-US')}`
         : undefined,
     itemId: insight.linked_item_ids[0] ?? '9e18fc3f-02f8-4064-bc94-9179ee9393de',
     d3FactId: insight.d3_fact_id,
@@ -739,7 +739,7 @@ export function createVisitRecordFromD1(
     id: visitId,
     orderNumber: `V-${Math.floor(1400 + Math.random() * 500)}`,
     title: street,
-    createdAtLabel: `Heute um ${timeStr}`,
+    createdAtLabel: `Today at ${timeStr}`,
     sourceLabel: 'D1 Pre-Visit Intake (ClickHouse D3)',
     scopeSummary,
     reviewStatus: 'needs_review',
@@ -748,76 +748,76 @@ export function createVisitRecordFromD1(
     currentOwnerId: 'field-uwe',
     nextActionSummary:
       d3Preview.d3_insights.length > 0
-        ? `${d3Preview.d3_insights.length} ClickHouse D3 Vorab-Prüfpunkte erkannt (${d3Preview.elapsed_ms} ms) — bereit für Vor-Ort-Aufnahme.`
-        : 'Neubau-Profil (Silent-by-Default): Keine Vorab-Risiken — reguläre Checkliste bereit.',
+        ? `${d3Preview.d3_insights.length} ClickHouse D3 pre-visit checkpoints found (${d3Preview.elapsed_ms} ms), ready for on-site capture.`
+        : 'New build profile (silent-by-default): no pre-visit risks, regular checklist ready.',
     lastActivityLabel: `D1 Intake · ${timeStr}`,
     handoffTasks: [
       {
         id: `task-d1-${visitId}`,
-        title: 'D1 Intake & ClickHouse D3 Vorab-Analyse abgeschlossen',
-        description: `PLZ ${intake.postal_code}, Epoche ${era} in ${d3Preview.elapsed_ms} ms analysiert.`,
+        title: 'D1 intake & ClickHouse D3 pre-visit analysis completed',
+        description: `Postcode ${intake.postal_code}, era ${era} analysed in ${d3Preview.elapsed_ms} ms.`,
         ownerRole: 'field',
         done: true,
-        completedAt: `Heute ${timeStr}`,
+        completedAt: `Today ${timeStr}`,
       },
     ],
     notes: hasAcousticPrior
-      ? `TA Lärm Vorab-Check aktiv (Abstand ${intake.hp_neighbour_distance_m} m, ${intake.hp_placement ?? 'single_wall'}).`
-      : 'Vor-Ort-Aufnahme über D1 Intake angelegt. Keine Auto-Fills ohne Beleg.',
+      ? `TA Lärm pre-check active (distance ${intake.hp_neighbour_distance_m} m, ${intake.hp_placement ?? 'single_wall'}).`
+      : 'On-site capture created via D1 intake. No auto-fills without evidence.',
     tags: [
       ...intake.project_scope.map((s) => scopeLabels[s]),
-      `PLZ ${intake.postal_code}`,
+      `Postcode ${intake.postal_code}`,
       era,
     ],
     customer: {
-      name: intake.visit_label?.trim() || 'Neukunde (D1 Intake)',
+      name: intake.visit_label?.trim() || 'New customer (D1 intake)',
       projectCode: `REO-${intake.postal_code}`,
-      visitCountLabel: '1 Vor-Ort-Termin · D1 Pre-Visit',
+      visitCountLabel: '1 site visit · D1 pre-visit',
       email: 'kunde@example.de',
       phone: '+49 821 5550100',
-      preferredChannel: 'Telefon / SMS',
+      preferredChannel: 'Phone / SMS',
       street,
       postalCode: intake.postal_code,
       city,
-      country: 'Deutschland',
+      country: 'Germany',
       buildingYear: year,
       buildingType: buildingLabels[intake.building_type ?? 'sfh'],
       livingAreaSqm: 145,
-      ownership: 'Eigentümer',
-      lastContactedLabel: 'Neu angelegt',
+      ownership: 'Owner',
+      lastContactedLabel: 'Newly created',
     },
     consultant: {
       name: 'Uwe Lindner',
-      role: 'Technischer Berater · Außendienst',
+      role: 'Technical consultant · Field service',
       device: 'iPhone 15 Pro · Site Visit App',
-      syncStatus: 'D3 Sync-Pack bereit',
-      lastSync: 'gerade eben',
+      syncStatus: 'D3 sync pack ready',
+      lastSync: 'just now',
     },
     timeSavedMinutes: 35,
     blocks: [
       {
         id: 'pv',
-        name: 'Elektrik, Dach & PV',
+        name: 'Electrical, roof & PV',
         shortCode: 'PV',
         color: 'amber',
         active: true,
-        description: 'VDE-AR-N 4100, HAK & Dachsubstanz',
+        description: 'VDE-AR-N 4100, HAK & roof structure',
       },
       {
         id: 'hp',
-        name: 'Wärmepumpe & Warmwasser',
-        shortCode: 'WP',
+        name: 'Heat pump & hot water',
+        shortCode: 'HP',
         color: 'sky',
         active: intake.project_scope.includes('heat_pump'),
-        description: 'Aufstellort, TA Lärm & Warmwasser',
+        description: 'Placement, TA Lärm & hot water',
       },
       {
         id: 'customer',
-        name: 'Kundenangaben & Abschluss',
-        shortCode: 'KD',
+        name: 'Customer details & sign-off',
+        shortCode: 'CU',
         color: 'emerald',
         active: true,
-        description: 'Signatur & Freigabe',
+        description: 'Signature & approval',
       },
     ],
     availableExtraBlocks: [],
@@ -826,17 +826,17 @@ export function createVisitRecordFromD1(
     photoSlots: [
       {
         id: 'slot_meter',
-        label: 'Zählerschrank offen',
-        blockName: 'Elektrik',
+        label: 'Meter cabinet (open)',
+        blockName: 'Electrical',
         required: true,
-        hint: 'APZ-Feld & Sicherungen scharf erfassen',
+        hint: 'Capture APZ field & fuses in focus',
       },
       {
         id: 'slot_hak',
-        label: 'Hausanschlusskasten (HAK)',
-        blockName: 'Elektrik',
+        label: 'House connection box (HAK)',
+        blockName: 'Electrical',
         required: true,
-        hint: 'Hauptsicherung lesbar',
+        hint: 'Main fuse legible',
       },
     ],
     photos: [],
@@ -844,19 +844,19 @@ export function createVisitRecordFromD1(
     timeline: [
       {
         id: `ev-d1-${Date.now()}`,
-        dateGroup: 'Heute · 28. Nov. 2026',
+        dateGroup: 'Today · Nov 28, 2026',
         time: timeStr,
         kind: 'system',
         role: 'system',
-        text: `Besuch via D1 Intake erstellt (PLZ ${intake.postal_code}, ${era}). ClickHouse D3 lieferte ${d3Preview.d3_insights.length} Insight-Karten in ${d3Preview.elapsed_ms} ms.`,
+        text: `Visit created via D1 intake (postcode ${intake.postal_code}, ${era}). ClickHouse D3 returned ${d3Preview.d3_insights.length} insight cards in ${d3Preview.elapsed_ms} ms.`,
       },
     ],
     documents: [
       {
         code: `REONIC-${intake.postal_code}`,
         title: 'Strict Reonic UUID Export (JSON)',
-        date: 'Heute',
-        status: 'Bereit',
+        date: 'Today',
+        status: 'Ready',
         format: 'JSON',
       },
     ],
@@ -864,9 +864,9 @@ export function createVisitRecordFromD1(
       headline: `${street} (${intake.postal_code} ${city}) — ${scopeSummary}`,
       topTakeaways:
         d3Preview.d3_insights.length > 0
-          ? d3Preview.d3_insights.map((d) => `${d.title} (${Math.round(d.posterior * 100)} % Prior)`)
-          : ['Neubau-Profil (Silent-by-Default): Keine Vorab-Risiken erkannt.'],
-      nextSteps: ['Vor-Ort-Fotos mit Uwe erfassen und Belege verknüpfen.'],
+          ? d3Preview.d3_insights.map((d) => `${d.title} (${Math.round(d.posterior * 100)} % prior)`)
+          : ['New build profile (silent-by-default): no pre-visit risks found.'],
+      nextSteps: ['Capture site photos with Uwe and link the evidence.'],
     },
     visitRevision: 1,
     syncState: 'synced',
@@ -878,7 +878,7 @@ export function createVisitRecordFromD1(
         status: 'ok',
         elapsed_ms: d3Preview.elapsed_ms,
         model_used: 'ClickHouse SQL (Wilson 95%)',
-        detail: `${d3Preview.d3_insights.length} Karten · ${d3Preview.vnb_name ?? 'VNB'}`,
+        detail: `${d3Preview.d3_insights.length} cards · ${d3Preview.vnb_name ?? 'VNB'}`,
         timestamp: now.toISOString(),
       },
     ],
@@ -889,10 +889,10 @@ export function createVisitRecordFromD1(
 // HACK: standalone demo shows the last measured offline eval run.
 // Source: `uv run python eval/eval.py --fast` on 2026-11-29 (MOCK_GEMINI=1, no photo triage,
 // no LLM extraction). Values the fast run does not measure (ECE, cost, latency, calibration)
-// stay null and render as "nicht gemessen".
+// stay null and render as "not measured".
 export const DEMO_EVAL_DASHBOARD: EvalDashboardResponse = {
   source: 'demo_fallback',
-  run_label: 'Offline-Mock-Lauf (ohne Gemini) · 29.11.2026',
+  run_label: 'Offline mock run (no Gemini) · Nov 29, 2026',
   evaluated_visits: 5,
   avg_field_accuracy: 56.5,
   avg_flag_recall: 28.6,
@@ -912,31 +912,31 @@ export const DEMO_EVAL_DASHBOARD: EvalDashboardResponse = {
       false_positives: 0,
       invented_answers: 0,
       status: 'warn',
-      known_failure: 'Offline ohne Foto-Triage: Asbest, Zählerschrank und Warmwasser-Konflikt werden nicht erkannt.',
+      known_failure: 'Offline without photo triage: asbestos, meter cabinet and hot water conflict are not detected.',
     },
     {
       visit_id: 'new-build-clean',
-      label: 'Neubau ohne Auffälligkeiten',
+      label: 'New build, no issues',
       field_accuracy: 29,
       flag_recall: null,
       false_positives: 0,
       invented_answers: 0,
       status: 'warn',
-      known_failure: 'Offline-Parser erkennt die meisten Antworten nicht; viele Felder bleiben leer.',
+      known_failure: 'Offline parser misses most answers; many fields stay empty.',
     },
     {
       visit_id: 'dark-basement',
-      label: 'Keller dunkel / unscharf',
+      label: 'Basement dark / blurry',
       field_accuracy: 62,
       flag_recall: 0,
       false_positives: 0,
       invented_answers: 0,
       status: 'warn',
-      known_failure: 'Ohne Foto-Triage kann kein Foto als unbrauchbar erkannt werden.',
+      known_failure: 'Without photo triage no photo can be detected as unusable.',
     },
     {
       visit_id: 'missing-photos',
-      label: 'Lückenhafte Fotos',
+      label: 'Incomplete photos',
       field_accuracy: 84,
       flag_recall: 75,
       false_positives: 1,
@@ -945,13 +945,13 @@ export const DEMO_EVAL_DASHBOARD: EvalDashboardResponse = {
     },
     {
       visit_id: 'listed-neighbour',
-      label: 'Denkmalschutz + Nachbar nah',
+      label: 'Listed building + close neighbour',
       field_accuracy: 69,
       flag_recall: 0,
       false_positives: 0,
       invented_answers: 0,
       status: 'warn',
-      known_failure: 'Offline-Parser liest nur englische Abstandsangaben; Lärm-Flag kann nicht feuern.',
+      known_failure: 'Offline parser only reads English distance values; the noise flag cannot fire.',
     },
   ],
   updated_at: '2026-11-29T00:00:00Z',

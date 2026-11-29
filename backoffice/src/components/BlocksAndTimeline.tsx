@@ -41,10 +41,10 @@ export function BlocksAndTimeline({
 
   return (
     <div className="space-y-8">
-      {/* Blöcke section mirroring Shopify Screenshot 1 */}
+      {/* Blocks section mirroring Shopify Screenshot 1 */}
       <section className="space-y-2.5">
         <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
-          Blöcke
+          Blocks
         </h2>
 
         <div className="rounded-[24px] border border-dashed border-[#D5D1C8] bg-[#FBFAF7] p-4">
@@ -57,19 +57,19 @@ export function BlocksAndTimeline({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#ECE9E1] px-4 py-1.5 text-[13px] font-medium text-[#1B1D20] transition-colors hover:bg-[#E2DED4] disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{remainingExtraBlocks.length > 0 ? 'Block' : 'Alle Blöcke aktiv'}</span>
+                <span>{remainingExtraBlocks.length > 0 ? 'Block' : 'All blocks active'}</span>
               </button>
             </div>
           ) : (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-[12px] text-[#52525B]">
-                <span className="font-medium">Reonic-Block hinzufügen</span>
+                <span className="font-medium">Add Reonic block</span>
                 <button
                   type="button"
                   onClick={() => setBlockPickerOpen(false)}
                   className="hover:text-[#1B1D20] cursor-pointer"
                 >
-                  Schließen
+                  Close
                 </button>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -99,7 +99,7 @@ export function BlocksAndTimeline({
       {/* Calm Shopify Chronik */}
       <section className="space-y-2.5">
         <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
-          Chronik
+          Timeline
         </h2>
 
         <form onSubmit={handleSubmit} className="shopify-card overflow-hidden">
@@ -111,7 +111,7 @@ export function BlocksAndTimeline({
               rows={2}
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Hinterlasse einen Kommentar ..."
+              placeholder="Leave a comment..."
               className="w-full resize-none bg-transparent pt-1 text-[13.5px] text-[#1B1D20] placeholder:text-[#A1A1AA] focus:outline-none"
             />
           </div>
@@ -121,10 +121,10 @@ export function BlocksAndTimeline({
               <button
                 type="button"
                 onClick={() =>
-                  setCommentText('@Lisa Bitte HAK-Upload-Link an den Kunden senden.')
+                  setCommentText('@Lisa Please send the HAK upload link to the customer.')
                 }
                 className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[#ECE9E1] cursor-pointer"
-                aria-label="Vorlage einfügen"
+                aria-label="Insert template"
               >
                 <Smile className="h-4 w-4" />
               </button>
@@ -132,25 +132,25 @@ export function BlocksAndTimeline({
                 type="button"
                 onClick={() => setCommentText((p) => `${p}${p ? ' ' : ''}@Uwe `)}
                 className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[#ECE9E1] cursor-pointer"
-                aria-label="Person erwähnen"
+                aria-label="Mention person"
               >
                 <AtSign className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setCommentText((p) => `${p}${p ? ' ' : ''}#Planung `)}
+                onClick={() => setCommentText((p) => `${p}${p ? ' ' : ''}#Planning `)}
                 className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[#ECE9E1] cursor-pointer"
-                aria-label="Tag einfügen"
+                aria-label="Insert tag"
               >
                 <Hash className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={() =>
-                  setCommentText('Zählerschrank-Tausch im Angebot vorgemerkt.')
+                  setCommentText('Meter cabinet replacement noted in the offer.')
                 }
                 className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[#ECE9E1] cursor-pointer"
-                aria-label="Hinweis einfügen"
+                aria-label="Insert note"
               >
                 <Paperclip className="h-4 w-4" />
               </button>
@@ -166,13 +166,13 @@ export function BlocksAndTimeline({
                   : 'bg-[#ECE9E1] text-[#A1A1AA] cursor-not-allowed',
               )}
             >
-              Posten
+              Post
             </button>
           </div>
         </form>
 
         <p className="text-right text-[11.5px] text-[#8A8A8A]">
-          Nur du und andere Mitarbeiter können Kommentare sehen
+          Only you and other staff can see comments
         </p>
 
         {/* Quiet vertical timeline matching Shopify Screenshot 1 */}
@@ -182,7 +182,7 @@ export function BlocksAndTimeline({
             aria-hidden="true"
           />
 
-          <div className="mb-3 text-[12px] text-[#8A8A8A]">Heute</div>
+          <div className="mb-3 text-[12px] text-[#8A8A8A]">Today</div>
 
           <ul className="space-y-4">
             {visibleEvents.map((ev) => {
@@ -245,8 +245,8 @@ export function BlocksAndTimeline({
               className="mt-4 text-[12.5px] font-medium text-[#71717A] hover:text-[#1B1D20] cursor-pointer"
             >
               {showAllEvents
-                ? 'Weniger anzeigen'
-                : `Alle ${timeline.length} Aktivitäten anzeigen`}
+                ? 'Show less'
+                : `Show all ${timeline.length} activities`}
             </button>
           )}
         </div>

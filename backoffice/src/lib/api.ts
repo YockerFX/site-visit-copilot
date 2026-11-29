@@ -162,7 +162,7 @@ async function requestJson<T>(
   if (!API_BASE_URL) {
     throw new ApiClientError(0, {
       error_code: 'BACKEND_NOT_CONFIGURED',
-      message: 'Backend URL (VITE_API_URL) ist nicht konfiguriert.',
+      message: 'Backend URL (VITE_API_URL) is not configured.',
     })
   }
 
@@ -185,7 +185,7 @@ async function requestJson<T>(
   if (!response.ok) {
     let parsed: ApiErrorResponse = {
       error_code: `HTTP_${response.status}`,
-      message: `Backend antwortete mit HTTP ${response.status}`,
+      message: `Backend responded with HTTP ${response.status}`,
     }
     try {
       const json = (await response.json()) as Partial<ApiErrorResponse> & { detail?: unknown }
@@ -238,15 +238,15 @@ export interface LoginResponse {
 function loginErrorMessage(status: number): string {
   switch (status) {
     case 401:
-      return 'Benutzername oder Passwort falsch.'
+      return 'Wrong username or password.'
     case 429:
-      return 'Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.'
+      return 'Too many attempts. Please try again in a few minutes.'
     case 503:
-      return 'Anmeldung ist auf dem Server nicht eingerichtet.'
+      return 'Sign-in is not set up on the server.'
     case 422:
-      return 'Ungültige Eingabe.'
+      return 'Invalid input.'
     default:
-      return `Anmeldung fehlgeschlagen (HTTP ${status}).`
+      return `Sign-in failed (HTTP ${status}).`
   }
 }
 
@@ -259,7 +259,7 @@ export async function loginRequest(username: string, password: string): Promise<
       body: JSON.stringify({ username, password }),
     })
   } catch {
-    throw new LoginError(0, 'Server nicht erreichbar.')
+    throw new LoginError(0, 'Server unreachable.')
   }
   if (!res.ok) throw new LoginError(res.status, loginErrorMessage(res.status))
   try {
@@ -269,7 +269,7 @@ export async function loginRequest(username: string, password: string): Promise<
     }
     return body
   } catch {
-    throw new LoginError(res.status, 'Unerwartete Antwort des Servers.')
+    throw new LoginError(res.status, 'Unexpected server response.')
   }
 }
 
@@ -387,15 +387,15 @@ export function getVisitPhotoUrl(visitId: string, photoId: string): string {
 
 export function validatePhotoFile(file: File): string | null {
   if (file.name.startsWith('._')) {
-    return `AppleDouble-Metadatendatei „${file.name}“ ist nicht zulässig.`
+    return `AppleDouble metadata file "${file.name}" is not allowed.`
   }
   if (file.size > MAX_PHOTO_BYTES) {
-    return `Datei „${file.name}“ überschreitet das Limit von 15 MiB.`
+    return `File "${file.name}" exceeds the 15 MiB limit.`
   }
   const hasAllowedMime = file.type ? ALLOWED_PHOTO_MIME.has(file.type.toLowerCase()) : false
   const hasAllowedExt = ALLOWED_PHOTO_EXT.test(file.name)
   if (!hasAllowedMime && !hasAllowedExt) {
-    return `Dateiformat nicht unterstützt (erlaubt: JPEG, PNG, WEBP, HEIC, PDF).`
+    return `File format not supported (allowed: JPEG, PNG, WEBP, HEIC, PDF).`
   }
   return null
 }
@@ -504,11 +504,11 @@ export function normalizeEvalDashboard(raw: RawBackendEvalResponse): EvalDashboa
       Math.round(toFiniteNumber(row.invented_answers ?? row.hallucinated_fields, 0)),
     )
     const runsSuffix =
-      typeof row.runs === 'number' && row.runs > 0 ? ` (${row.runs} Läufe)` : ''
+      typeof row.runs === 'number' && row.runs > 0 ? ` (${row.runs} runs)` : ''
     const defaultLabel =
       row.suite_id && row.model_name
         ? `${row.model_name} · ${row.suite_id}${runsSuffix}`
-        : (row.model_name ?? row.suite_id ?? row.visit_id ?? `Eintrag ${idx + 1}`)
+        : (row.model_name ?? row.suite_id ?? row.visit_id ?? `Entry ${idx + 1}`)
     return {
       visit_id: row.visit_id ?? `${row.suite_id ?? 'eval'}-${row.model_name ?? idx}`,
       label: row.label ?? defaultLabel,

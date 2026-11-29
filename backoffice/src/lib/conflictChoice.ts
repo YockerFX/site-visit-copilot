@@ -16,11 +16,11 @@ export function isSpokenEvidence(e: EvidenceItem): boolean {
 }
 
 export function evidenceSourceLabel(e: EvidenceItem): string {
-  if (e.type === 'photo') return 'Foto'
-  if (isSpokenEvidence(e)) return 'Gespräch'
-  if (e.sourceType === 'human_edit') return 'Manuelle Änderung'
-  if (e.sourceType === 'd3_prior') return 'D3-Prior'
-  return 'Beleg'
+  if (e.type === 'photo') return 'Photo'
+  if (isSpokenEvidence(e)) return 'Conversation'
+  if (e.sourceType === 'human_edit') return 'Manual edit'
+  if (e.sourceType === 'd3_prior') return 'D3 prior'
+  return 'Evidence'
 }
 
 export function conflictEvidenceFor(item: ChecklistItem, side: ConflictSide): EvidenceItem | undefined {
@@ -50,7 +50,7 @@ export function conflictChoiceFor(item: ChecklistItem, side: ConflictSide): Conf
 
   const raw = conflictEvidenceFor(item, side)?.candidateValue?.trim()
   if (!raw) return null
-  const label = side === 'photo' ? `Foto: ${raw}` : `Kunde: ${raw}`
+  const label = side === 'photo' ? `Photo: ${raw}` : `Customer: ${raw}`
 
   if (item.type === 'Radio' || item.type === 'Checkbox') {
     const part = item.parts?.find((p) => norm(p.label) === norm(raw) || p.part_id === raw)

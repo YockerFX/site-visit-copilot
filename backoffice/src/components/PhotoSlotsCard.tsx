@@ -46,11 +46,11 @@ export function PhotoSlotsCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
-            Fotos
+            Photos
           </h2>
           <span className="text-[13px] text-[#71717A] tabular-nums">
-            {photos.length} Aufnahmen
-            {missingSlots.length > 0 ? ` · ${missingSlots.length} fehlt` : ''}
+            {photos.length} photos
+            {missingSlots.length > 0 ? ` · ${missingSlots.length} missing` : ''}
           </span>
         </div>
 
@@ -69,10 +69,10 @@ export function PhotoSlotsCard({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="shopify-pill-btn px-3 py-1 text-[12px]"
-            title="JPEG, PNG, WEBP, HEIC oder PDF (max. 15 MiB, keine ._* Dateien)"
+            title="JPEG, PNG, WEBP, HEIC or PDF (max. 15 MiB, no ._* files)"
           >
             <Upload className="h-3.5 w-3.5 text-[#71717A]" />
-            <span>Hinzufügen</span>
+            <span>Add</span>
           </button>
         </div>
       </div>
@@ -95,7 +95,7 @@ export function PhotoSlotsCard({
               <div className="flex flex-1 flex-col items-center justify-center py-4 gap-1.5">
                 <Camera className="h-5 w-5 text-[#A1A1AA]" />
                 <p className="text-[12.5px] font-medium text-[#1B1D20]">{slot.label}</p>
-                <span className="text-[11px] text-[#B45309]">Fehlt</span>
+                <span className="text-[11px] text-[#B45309]">Missing</span>
               </div>
 
               {isHakSlot(slot) && !hasHakPhoto ? (
@@ -105,7 +105,7 @@ export function PhotoSlotsCard({
                   className="inline-flex items-center justify-center gap-1 rounded-full bg-[#EEF5FF] px-2.5 py-1.5 text-[11.5px] font-medium text-[#1C71EF] hover:bg-[#DCEBFF] cursor-pointer"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Demo-Foto</span>
+                  <span>Demo photo</span>
                 </button>
               ) : (
                 <button
@@ -113,7 +113,7 @@ export function PhotoSlotsCard({
                   onClick={() => fileInputRef.current?.click()}
                   className="rounded-full bg-white border border-[#E6E3DC] px-2.5 py-1 text-[11.5px] font-medium text-[#52525B] hover:text-[#1B1D20] cursor-pointer"
                 >
-                  Hochladen
+                  Upload
                 </button>
               )}
             </div>

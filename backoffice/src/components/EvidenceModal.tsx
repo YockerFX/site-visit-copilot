@@ -62,7 +62,7 @@ export function EvidenceModal({
         <div className="flex items-center justify-between border-b border-[#ECE9E1] bg-[#FBFAF7] px-5 py-3.5">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1C71EF]">
-              Beleg-Inspektor · Fact ID {evidence.fact_id}
+              Evidence inspector · Fact ID {evidence.fact_id}
               {evidence.sourceType ? ` · ${evidence.sourceType}` : ''}
             </p>
             <h3 className="truncate text-[15px] font-semibold text-[#1B1D20]">{title}</h3>
@@ -71,7 +71,7 @@ export function EvidenceModal({
             type="button"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20] cursor-pointer"
-            aria-label="Schließen"
+            aria-label="Close"
           >
             <X className="h-4 w-4" />
           </button>
@@ -89,7 +89,7 @@ export function EvidenceModal({
                 />
                 {bboxStyle && (
                   <div
-                    aria-label="Markierter Bildbereich"
+                    aria-label="Highlighted image region"
                     style={bboxStyle}
                     className="pointer-events-none absolute rounded-lg border-2 border-indigo-400 bg-indigo-500/15 shadow-[0_0_0_1px_rgba(99,102,241,0.45),0_0_16px_rgba(99,102,241,0.28)]"
                   />
@@ -115,13 +115,13 @@ export function EvidenceModal({
               <div className="flex items-center gap-2 text-[12px] font-semibold text-[#6B21A8]">
                 <Mic className="h-4 w-4" />
                 <span>
-                  {evidence.segment ? `Gesprächs-Segment #${evidence.segment} · ` : ''}
+                  {evidence.segment ? `Conversation segment #${evidence.segment} · ` : ''}
                   {evidence.timestamp ? `${evidence.timestamp} · ` : ''}
-                  {evidence.speaker ?? 'Hausbesitzer'}
+                  {evidence.speaker ?? 'Homeowner'}
                 </span>
               </div>
               <p className="text-[15px] italic leading-relaxed text-[#1A1A1A]">
-                „{evidence.quote ?? evidence.text}“
+                "{evidence.quote ?? evidence.text}"
               </p>
             </div>
           )}
@@ -138,19 +138,19 @@ export function EvidenceModal({
                 <span>
                   {evidence.file ??
                     (isSpokenEvidence(evidence)
-                      ? `Transkript${evidence.segment ? ` · Segment #${evidence.segment}` : ''}`
+                      ? `Transcript${evidence.segment ? ` · Segment #${evidence.segment}` : ''}`
                       : evidenceSourceLabel(evidence))}
                 </span>
               </span>
               <div className="flex items-center gap-1.5">
                 {typeof evidence.confidence === 'number' && (
                   <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-medium text-[#1C71EF] tabular-nums">
-                    {Math.round(evidence.confidence * 100)} % Konfidenz
+                    {Math.round(evidence.confidence * 100)} % confidence
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#15803D]">
                   <CheckCircle2 className="h-3 w-3" />
-                  Grounding verifiziert
+                  Grounding verified
                 </span>
               </div>
             </div>
@@ -163,16 +163,16 @@ export function EvidenceModal({
               <div className="flex items-center justify-between gap-2 font-semibold text-[#155FD0]">
                 <span className="inline-flex items-center gap-1.5">
                   <Layers className="h-3.5 w-3.5" />
-                  Kanonischer Fakt: {canonicalFact.canonical_key}
+                  Canonical fact: {canonicalFact.canonical_key}
                 </span>
                 <span className="tabular-nums">
-                  Priorität P{canonicalFact.source_priority} ·{' '}
+                  Priority P{canonicalFact.source_priority} ·{' '}
                   {Math.round(canonicalFact.confidence * 100)} %
                 </span>
               </div>
               <p className="text-[#3F3F46]">
-                Verknüpft mit {canonicalFact.linked_item_ids.length} Checklisten-Feldern
-                {canonicalFact.locked_by_user ? ' · vom Nutzer gesperrt' : ''}.
+                Linked to {canonicalFact.linked_item_ids.length} checklist fields
+                {canonicalFact.locked_by_user ? ' · locked by user' : ''}.
               </p>
             </div>
           )}
@@ -181,19 +181,19 @@ export function EvidenceModal({
           {secondaryEvidence && (
             <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2]/70 p-3.5 text-[13px] space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C1C]">
-                Widersprüchlicher Gegenbeleg ({secondaryEvidence.fact_id})
+                Conflicting counter-evidence ({secondaryEvidence.fact_id})
               </p>
               {secondaryEvidence.type === 'transcript' ? (
                 <p className="italic text-[#1A1A1A]">
-                  [{secondaryEvidence.timestamp} · {secondaryEvidence.speaker ?? 'Hausbesitzer'}]: „
-                  {secondaryEvidence.quote}“
+                  [{secondaryEvidence.timestamp} · {secondaryEvidence.speaker ?? 'Homeowner'}]: "
+                  {secondaryEvidence.quote}"
                 </p>
               ) : (
                 <div className="flex items-center gap-3">
                   {secondaryEvidence.url && (
                     <AuthedImg
                       src={secondaryEvidence.url}
-                      alt={secondaryEvidence.file ?? 'Gegenbeleg'}
+                      alt={secondaryEvidence.file ?? 'Counter-evidence'}
                       className="h-14 w-14 rounded-lg object-cover border border-[#E5E5E5]"
                     />
                   )}

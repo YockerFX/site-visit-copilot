@@ -16,9 +16,9 @@ export interface StoredSession {
   expires_at: string
 }
 
-export const SESSION_EXPIRED_MESSAGE = 'Sitzung abgelaufen. Bitte erneut anmelden.'
-export const FORBIDDEN_MESSAGE = 'Keine Berechtigung für diese Aktion.'
-export const PLANNER_ONLY_HINT = 'Nur für Planer'
+export const SESSION_EXPIRED_MESSAGE = 'Session expired. Please sign in again.'
+export const FORBIDDEN_MESSAGE = 'You do not have permission for this action.'
+export const PLANNER_ONLY_HINT = 'Planners only'
 
 const SESSION_KEY = 'svc_session'
 const ROLES: readonly string[] = ['consultant', 'planner', 'admin']
@@ -108,5 +108,5 @@ export function emitForbidden(): void {
 }
 
 export function roleLabel(role: Role): string {
-  return role === 'consultant' ? 'Berater' : role === 'planner' ? 'Planer' : 'Admin'
+  return role === 'consultant' ? 'Consultant' : role === 'planner' ? 'Planner' : 'Admin'
 }

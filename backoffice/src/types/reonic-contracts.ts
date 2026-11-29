@@ -37,7 +37,7 @@ export type EraBucket =
   | '2010_plus'
 
 export const ERA_BUCKETS: ReadonlyArray<{ value: EraBucket; label: string; range: string }> = [
-  { value: 'pre_1919', label: 'Vor 1919', range: '≤ 1918' },
+  { value: 'pre_1919', label: 'Before 1919', range: '≤ 1918' },
   { value: '1919_1948', label: '1919 – 1948', range: '1919–1948' },
   { value: '1949_1957', label: '1949 – 1957', range: '1949–1957' },
   { value: '1958_1968', label: '1958 – 1968', range: '1958–1968' },
@@ -46,7 +46,7 @@ export const ERA_BUCKETS: ReadonlyArray<{ value: EraBucket; label: string; range
   { value: '1984_1994', label: '1984 – 1994', range: '1984–1994' },
   { value: '1995_2001', label: '1995 – 2001', range: '1995–2001' },
   { value: '2002_2009', label: '2002 – 2009', range: '2002–2009' },
-  { value: '2010_plus', label: 'Ab 2010 (Neubau)', range: '≥ 2010' },
+  { value: '2010_plus', label: 'From 2010 (new build)', range: '≥ 2010' },
 ]
 
 export type ProjectScope = 'pv' | 'heat_pump' | 'battery' | 'wallbox'
