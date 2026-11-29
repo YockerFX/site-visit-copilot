@@ -62,11 +62,8 @@ final class AuditReviewViewModel {
             )
             phase = .submitting(stepIndex: 2)
             result = verification
-            if verification.outcome == .passed || !verification.hasBlockingIssues {
-                phase = verification.unresolvedIssues.isEmpty ? .passed : .actionRequired
-            } else {
-                phase = .actionRequired
-            }
+            // Non-blocking hints stay listed but must not hide the standard submit.
+            phase = verification.hasBlockingIssues ? .actionRequired : .passed
         } catch {
             errorMessage = error.localizedDescription
             result = VerificationResult(
@@ -86,7 +83,7 @@ final class AuditReviewViewModel {
             let issue = current.issues[index]
             current.issues[index].isResolved = true
             result = current
-            if current.unresolvedIssues.isEmpty {
+            if !current.hasBlockingIssues {
                 phase = .passed
             }
             // Persist flag confirmation to backend when applicable.
