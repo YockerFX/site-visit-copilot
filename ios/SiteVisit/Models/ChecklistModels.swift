@@ -1,3 +1,9 @@
+// Wire models for the backend's `/api/checklists` contract (templates, checklist visits,
+// voice autofill, TTS). Used by the voice copilot tab via `SiteVisitAPI` and
+// `VisitWorkspaceViewModel`. The audit/capture flow uses the separate `/api/visits`
+// pipeline contract in `VisitModels.swift` / `AuditModels.swift`; the two sets are
+// intentionally kept apart because the backend exposes two different shapes.
+
 import Foundation
 
 struct HealthResponse: Codable, Sendable {

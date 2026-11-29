@@ -1,3 +1,8 @@
+// Generic HTTP transport (JSON GET/POST/PATCH, JPEG upload, idempotency and auth headers)
+// for the `/api/visits` pipeline contract used by the audit/capture flow. Endpoints live in
+// `APIEndpoints.swift`; callers are in `LiveBackendServices.swift`. The voice copilot tab uses
+// `Services/SiteVisitAPI.swift` for the separate `/api/checklists` contract.
+
 import Foundation
 
 enum APIClientError: Error, LocalizedError {
