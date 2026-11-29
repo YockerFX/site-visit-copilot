@@ -36,6 +36,7 @@ from app import config, security
 from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
 from app.adapters.visit_store import VisitEvent
 from app.contracts.d2_ingest import (
+    CopilotFeedView,
     PhotoCapturePayload,
     SyncBatchRequest,
     SyncPackResponse,
@@ -50,8 +51,10 @@ from app.contracts.ui_views import (
     FlagView,
     ItemPatchRequest,
     ItemView,
+    ProcessVisitResponse,
     ReonicStrictExport,
     SSEEventPayload,
+    VisitReadinessReport,
     VisitSummaryView,
 )
 from app.pipeline.orchestrator import (
@@ -456,10 +459,12 @@ async def upload_photo(
     pipeline: PipelineDep,
     file: Annotated[UploadFile, File(...)],
     hint_part_id: Annotated[str | None, Form(max_length=128)] = None,
+    part_id: Annotated[str | None, Form(max_length=128)] = None,
     defer_recompute: Annotated[bool, Query()] = False,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> PhotoCapturePayload:
     """Validate and store a site photo or PDF attachment with magic-byte and idempotency guards."""
+    effective_hint = hint_part_id or part_id
     max_photos = _max_photos_per_visit()
     is_retry = pipeline.has_photo_idempotency_key(visit_id, idempotency_key)
     if not is_retry and pipeline.photo_count(visit_id) >= max_photos:
@@ -487,7 +492,7 @@ async def upload_photo(
                 visit_id,
                 data=raw_bytes,
                 filename=filename,
-                hint_part_id=hint_part_id,
+                hint_part_id=effective_hint,
                 idempotency_key=idempotency_key,
                 defer_recompute=defer_recompute,
             )
@@ -510,22 +515,114 @@ def get_photo(visit_id: str, photo_id: str, pipeline: PipelineDep) -> Response:
     )
 
 
+@router.get("/visits/{visit_id}/audio/{audio_id}")
+def get_audio(visit_id: str, audio_id: str, pipeline: PipelineDep) -> Response:
+    """Serve stored visit voice note / walkthrough audio recording."""
+    raw_bytes, mime_type, filename = pipeline.get_audio_bytes(visit_id, audio_id)
+    safe_name = _sanitize_disposition_filename(filename)
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f'inline; filename="{safe_name}"',
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+@router.post("/visits/{visit_id}/process", response_model=ProcessVisitResponse)
+async def process_visit(visit_id: str, pipeline: PipelineDep) -> ProcessVisitResponse:
+    """Run batch Gemini vision analysis on deferred/unanalyzed photos + single recompute."""
+    async with _per_visit_lock(pipeline, visit_id):
+        return await anyio.to_thread.run_sync(
+            functools.partial(pipeline.process_visit, visit_id)
+        )
+
+
+@router.get("/visits/{visit_id}/readiness", response_model=VisitReadinessReport)
+def get_visit_readiness(visit_id: str, pipeline: PipelineDep) -> VisitReadinessReport:
+    """Return authoritative pre-departure checklist readiness report."""
+    return pipeline.get_readiness_report(visit_id)
+
+
+@router.get("/visits/{visit_id}/followups")
+def get_visit_followups(visit_id: str, pipeline: PipelineDep) -> list[dict[str, Any]]:
+    """Return actionable pre-departure follow-ups (compatible with native iOS clients)."""
+    report = pipeline.get_readiness_report(visit_id)
+    out: list[dict[str, Any]] = []
+    for issue in [*report.blocking_issues, *report.warnings]:
+        out.append(
+            {
+                "id": issue.issue_id,
+                "followup_id": issue.issue_id,
+                "severity": issue.severity,
+                "category": issue.category,
+                "title": issue.title,
+                "question": issue.title,
+                "detail": issue.detail,
+                "reason": issue.detail,
+                "item_id": issue.item_id,
+                "part_id": issue.part_id,
+                "flag_id": issue.flag_id,
+                "blocking": issue.blocking,
+                "status": "open",
+            }
+        )
+    return out
+
+
+@router.get("/visits/{visit_id}/copilot-feed", response_model=CopilotFeedView)
+def get_copilot_feed(visit_id: str, pipeline: PipelineDep) -> CopilotFeedView:
+    """Return ranked co-pilot actions, conflicts, and 18-slot photo coverage."""
+    return pipeline.get_copilot_feed(visit_id)
+
+
+@router.delete("/visits/{visit_id}")
+async def delete_visit(visit_id: str, pipeline: PipelineDep) -> dict[str, Any]:
+    """Erase all visit data (state, SQLite row, media files, VisitStore logs) (#47)."""
+    async with _per_visit_lock(pipeline, visit_id):
+        await anyio.to_thread.run_sync(functools.partial(pipeline.delete_visit, visit_id))
+    return {"ok": True, "visit_id": visit_id}
+
+
 # Vision observations over HTTP come from the phone's on-device model or any token holder, not
 # from our server-side Gemini step: below the autofill bar, so they never fill an item alone.
 CLIENT_VISION_MAX_CONFIDENCE = 0.6
+UNBOUND_CLIENT_VISION_MAX_CONFIDENCE = 0.5
 
 
-def _harden_client_events(payload: SyncBatchRequest) -> SyncBatchRequest:
-    """Cap client vision confidence and drop client-supplied storage paths (trust boundary)."""
+def _harden_client_events(
+    payload: SyncBatchRequest,
+    known_photo_ids: set[str] | None = None,
+) -> SyncBatchRequest:
+    """Cap client vision confidence, strip unissued photo authority, and drop storage paths (#46)."""
     from app.contracts.d2_ingest import VisionObservationPayload
 
+    issued = known_photo_ids if known_photo_ids is not None else set()
     events = []
     for env in payload.events:
         body = env.payload
         if isinstance(body, VisionObservationPayload):
-            body = body.model_copy(update={"confidence": min(body.confidence, CLIENT_VISION_MAX_CONFIDENCE)})
+            if body.photo_id in issued:
+                body = body.model_copy(
+                    update={"confidence": min(body.confidence, CLIENT_VISION_MAX_CONFIDENCE)}
+                )
+            else:
+                # Unbound client photo_id cannot forge hazards, closed-door flags, or photo slots.
+                body = body.model_copy(
+                    update={
+                        "confidence": min(body.confidence, UNBOUND_CLIENT_VISION_MAX_CONFIDENCE),
+                        "hazards_detected": [],
+                        "door_closed_detected": False,
+                        "retake_recommended": False,
+                        "detected_slot_part_ids": [],
+                    }
+                )
         elif isinstance(body, PhotoCapturePayload):
+            # Client cannot inject arbitrary storage URIs over HTTP.
             body = body.model_copy(update={"storage_uri": None})
+            if body.photo_id not in issued:
+                continue
         events.append(env.model_copy(update={"payload": body}))
     return payload.model_copy(update={"events": events})
 
@@ -539,10 +636,16 @@ async def sync_visit_events(
     """Ingest canonical D2EventEnvelope batches OR native iOS SyncBatchDTO payloads."""
     if "events" in raw_body:
         try:
-            payload = _harden_client_events(SyncBatchRequest.model_validate(raw_body))
+            parsed = SyncBatchRequest.model_validate(raw_body)
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
         async with _per_visit_lock(pipeline, visit_id):
+            known_photos = (
+                set(pipeline._get_state(visit_id).photos.keys())
+                if pipeline.has_visit(visit_id)
+                else set()
+            )
+            payload = _harden_client_events(parsed, known_photo_ids=known_photos)
             result = await anyio.to_thread.run_sync(
                 functools.partial(pipeline.sync_events, visit_id, payload)
             )
@@ -560,6 +663,9 @@ async def sync_visit_events(
         VisionObservationPayload,
         VoiceNotePayload,
     )
+
+    if not pipeline.has_visit(visit_id):
+        raise VisitNotFoundError(visit_id)
 
     envelopes: list[D2EventEnvelope] = []
     seq = 0
@@ -594,53 +700,88 @@ async def sync_visit_events(
             )
         )
 
-    if ios_batch.draft_facts:
-        facts_by_photo: dict[str, dict[str, Any]] = {}
-        conf_by_photo: dict[str, float] = {}
-        for fact in ios_batch.draft_facts:
-            pid = fact.source_photo_id or f"ios-batch-{ios_batch.client_batch_id}"
-            facts_by_photo.setdefault(pid, {})[fact.key] = fact.value
-            conf_by_photo[pid] = max(conf_by_photo.get(pid, 0.0), fact.confidence)
-        for pid, extracted_facts in facts_by_photo.items():
-            seq += 1
-            envelopes.append(
-                D2EventEnvelope(
-                    event_id=f"ios-vis-{pid}",
-                    visit_id=visit_id,
-                    idempotency_key=f"ios:{ios_batch.client_batch_id}:vision:{pid}",
-                    client_seq=seq,
-                    sync_state=SyncState.SYNCED,
-                    event_kind="vision_observation",
-                    payload=VisionObservationPayload(
-                        photo_id=pid,
-                        model_used="gemma-4-e2b-on-device",
-                        extracted_facts=extracted_facts,
-                        confidence=min(conf_by_photo.get(pid, 0.75), CLIENT_VISION_MAX_CONFIDENCE),
-                    ),
+    async with _per_visit_lock(pipeline, visit_id):
+        known_photos = set(pipeline._get_state(visit_id).photos.keys())
+        if ios_batch.draft_facts:
+            facts_by_photo: dict[str, dict[str, Any]] = {}
+            conf_by_photo: dict[str, float] = {}
+            for fact in ios_batch.draft_facts:
+                raw_pid = fact.source_photo_id or ""
+                is_issued = raw_pid in known_photos
+                pid = raw_pid if is_issued else f"draft-{ios_batch.client_batch_id}"
+                cap = CLIENT_VISION_MAX_CONFIDENCE if is_issued else UNBOUND_CLIENT_VISION_MAX_CONFIDENCE
+                facts_by_photo.setdefault(pid, {})[fact.key] = fact.value
+                conf_by_photo[pid] = min(max(conf_by_photo.get(pid, 0.0), fact.confidence), cap)
+            for pid, extracted_facts in facts_by_photo.items():
+                seq += 1
+                envelopes.append(
+                    D2EventEnvelope(
+                        event_id=f"ios-vis-{pid}",
+                        visit_id=visit_id,
+                        idempotency_key=f"ios:{ios_batch.client_batch_id}:vision:{pid}",
+                        client_seq=seq,
+                        sync_state=SyncState.SYNCED,
+                        event_kind="vision_observation",
+                        payload=VisionObservationPayload(
+                            photo_id=pid,
+                            model_used="on-device-draft",
+                            extracted_facts=extracted_facts,
+                            confidence=min(
+                                conf_by_photo.get(pid, UNBOUND_CLIENT_VISION_MAX_CONFIDENCE),
+                                CLIENT_VISION_MAX_CONFIDENCE,
+                            ),
+                        ),
+                    )
+                )
+
+        applied_answer_ids: list[str] = []
+        if ios_batch.answers:
+            applied_answer_ids = await anyio.to_thread.run_sync(
+                functools.partial(
+                    pipeline.apply_ios_answers,
+                    visit_id,
+                    [a.model_dump() for a in ios_batch.answers],
                 )
             )
 
-    if not envelopes:
-        if not pipeline.has_visit(visit_id):
-            raise VisitNotFoundError(visit_id)
-        checklist = await anyio.to_thread.run_sync(pipeline.get_checklist_y, visit_id)
-        return {
-            "accepted": True,
-            "followups": [],
-            "visit_id": visit_id,
-            "visit_revision": checklist.visit_revision,
-            "accepted_event_ids": [],
-            "deduped_event_ids": [],
-        }
+        sync_dump: dict[str, Any]
+        if envelopes:
+            sync_res = await anyio.to_thread.run_sync(
+                functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=envelopes))
+            )
+            sync_dump = sync_res.model_dump(mode="json")
+        else:
+            checklist = await anyio.to_thread.run_sync(pipeline.get_checklist_y, visit_id)
+            sync_dump = {
+                "visit_id": visit_id,
+                "visit_revision": checklist.visit_revision,
+                "accepted_event_ids": [],
+                "deduped_event_ids": [],
+            }
 
-    async with _per_visit_lock(pipeline, visit_id):
-        sync_res = await anyio.to_thread.run_sync(
-            functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=envelopes))
-        )
+        readiness = await anyio.to_thread.run_sync(pipeline.get_readiness_report, visit_id)
+
+    followups = [
+        {
+            "id": issue.issue_id,
+            "severity": issue.severity,
+            "category": issue.category,
+            "title": issue.title,
+            "detail": issue.detail,
+            "item_id": issue.item_id,
+            "part_id": issue.part_id,
+            "flag_id": issue.flag_id,
+            "blocking": issue.blocking,
+            "status": "open",
+        }
+        for issue in [*readiness.blocking_issues, *readiness.warnings]
+    ]
     return {
         "accepted": True,
-        "followups": [],
-        **sync_res.model_dump(mode="json"),
+        "applied_answer_ids": applied_answer_ids,
+        "followups": followups,
+        "readiness": readiness.model_dump(mode="json"),
+        **sync_dump,
     }
 
 
@@ -654,31 +795,17 @@ async def submit_visit(
     if not pipeline.has_visit(visit_id):
         raise VisitNotFoundError(visit_id)
 
-    def _apply_submit() -> list[str]:
-        resolved_flags: list[str] = []
-        if body.submission_completeness == "exception":
-            note = f"Field exception ({body.exception_reason or 'unspecified'}): {body.exception_note or ''}".strip()
-            for issue_id in body.overridden_issue_ids:
-                flag_id = issue_id.removeprefix("flag-")
-                try:
-                    pipeline.patch_flag(
-                        visit_id,
-                        flag_id,
-                        FlagPatchRequest(status="resolved", actor="consultant", resolution_note=note),
-                    )
-                    resolved_flags.append(flag_id)
-                except FlagNotFoundError:
-                    continue
-        return resolved_flags
-
     async with _per_visit_lock(pipeline, visit_id):
-        resolved_flags = await anyio.to_thread.run_sync(_apply_submit)
-    return {
-        "ok": True,
-        "visit_id": visit_id,
-        "submission_completeness": body.submission_completeness,
-        "resolved_flags": resolved_flags,
-    }
+        return await anyio.to_thread.run_sync(
+            functools.partial(
+                pipeline.submit_visit,
+                visit_id,
+                submission_completeness=body.submission_completeness,
+                exception_reason=body.exception_reason,
+                exception_note=body.exception_note,
+                overridden_issue_ids=body.overridden_issue_ids,
+            )
+        )
 
 
 @router.get("/visits/{visit_id}/checklist-y", response_model=ChecklistYView)
@@ -1000,10 +1127,24 @@ async def upload_visit_voice_note(
         ),
     )
     async with _per_visit_lock(pipeline, visit_id):
+        await anyio.to_thread.run_sync(
+            functools.partial(
+                pipeline.store_audio_asset,
+                visit_id,
+                audio_id=note_id,
+                data=payload_bytes,
+                filename=audio.filename or f"{note_id}.wav",
+                mime_type=audio.content_type or "audio/wav",
+                duration_seconds=round(stt.duration_ms / 1000.0, 2),
+                transcript_text=stt.text,
+                speaker=speaker,
+            )
+        )
         sync_res = await anyio.to_thread.run_sync(
             functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=[envelope]))
         )
         checklist_y = await anyio.to_thread.run_sync(pipeline.get_checklist_y, visit_id)
+        readiness = await anyio.to_thread.run_sync(pipeline.get_readiness_report, visit_id)
     missing_slots = [
         item.title
         for block in checklist_y.blocks
@@ -1013,10 +1154,12 @@ async def upload_visit_voice_note(
     ][:3]
     return {
         "visit_id": visit_id,
+        "audio_id": note_id,
         "transcript_text": stt.text,
         "voice_engine": stt.engine,
         "residency": stt.residency,
         "visit_revision": sync_res.visit_revision,
         "accepted_event_ids": list(sync_res.accepted_event_ids),
-        "copilot_reply": build_copilot_reply(stt.text, missing_slots),
+        "copilot_reply": build_copilot_reply(stt.text, missing_slots, language=language),
+        "readiness": readiness.model_dump(mode="json"),
     }

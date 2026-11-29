@@ -14,32 +14,19 @@ from app.api.routes import register_exception_handlers, router
 from app.auth import configure_api_auth
 from app.checklists import get_registry
 from app.checklists import router as checklists_router
-from app.contracts.common import CONTRACT_VERSION, ProjectScope
-from app.contracts.ui_views import D1Intake
+from app.contracts.common import CONTRACT_VERSION
 from app.pipeline.orchestrator import VisitPipeline
 from app.security import configure_security, maybe_enable_aikido_zen
+from app.seed import DEMO_VISIT_ID, seed_demo_visits
 from app.voice import router as voice_router
 
 log = logging.getLogger("app.main")
 
-DEMO_VISIT_ID = "demo-lindenweg"
-
 
 def seed_demo_visit(pipeline: VisitPipeline) -> bool:
-    """Create the fictional demo visit once so the iPhone app and backoffice see it in live mode."""
-    if pipeline.has_visit(DEMO_VISIT_ID):
-        return False
-    pipeline.create_visit(
-        D1Intake(
-            postal_code="86150",
-            construction_year=1968,
-            project_scope=[ProjectScope.PV, ProjectScope.BATTERY, ProjectScope.HEAT_PUMP],
-            street_address="Lindenweg 7",
-            city="Augsburg",
-        ),
-        visit_id=DEMO_VISIT_ID,
-    )
-    return True
+    """Idempotently seed the fictional demo visits so iOS and backoffice share real local data."""
+    created = seed_demo_visits(pipeline)
+    return len(created) > 0
 
 
 def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:

@@ -548,7 +548,9 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert sync.status_code == 200
     body = sync.json()
     assert body["accepted"] is True
-    assert body["followups"] == []
+    assert isinstance(body["followups"], list)
+    assert len(body["followups"]) > 0
+    assert "readiness" in body
     assert len(body["accepted_event_ids"]) == 2
 
     # iOS submit route (normal + exception) must succeed (not 404).

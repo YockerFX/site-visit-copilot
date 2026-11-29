@@ -1,0 +1,334 @@
+{
+  "schema_version": "1.0",
+  "note": "All visits, homeowners, and addresses are 100% fictional demo fixtures.",
+  "visits": [
+    {
+      "visit_id": "demo-lindenweg",
+      "today_offset_days": 0,
+      "intake": {
+        "postal_code": "86150",
+        "construction_year": 1968,
+        "project_scope": ["pv", "battery", "heat_pump"],
+        "building_type": "sfh",
+        "street_address": "Lindenweg 7",
+        "city": "Augsburg",
+        "visit_label": "Lindenweg 7",
+        "homeowner_name": "Familie Weber",
+        "scheduled_window": "09:30 - 11:00",
+        "job_description": "PV + Battery + Heat Pump · 1968 SFH",
+        "hp_neighbour_distance_m": 4.2,
+        "hp_placement": "single_wall",
+        "is_current_visit": true
+      },
+      "transcript_path": "eval/visits/demo-lindenweg/transcript.json",
+      "photos": [
+        {
+          "path": "eval/visits/demo-lindenweg/photos/01_roof_overview_main.jpg",
+          "hint_part_id": "842e9534-7f80-452a-b4af-4f8159b44e9a",
+          "detected_slot_part_ids": [
+            "842e9534-7f80-452a-b4af-4f8159b44e9a",
+            "806a352f-7026-44bc-9101-d8dc8f9bd449"
+          ],
+          "extracted_facts": {
+            "pv.scaffolding_possible": "Yes",
+            "pv.roof_pitch": "35 degrees"
+          },
+          "quality_scores": {
+            "sharpness": 0.91,
+            "no_reflections": 0.92,
+            "good_brightness": 0.90,
+            "no_fingers_shadows": 0.95
+          },
+          "hazards_detected": [],
+          "confidence": 0.92
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/02_roof_tile_closeup.jpg",
+          "hint_part_id": "a21f5534-2048-4635-9a47-4786677b58da",
+          "detected_slot_part_ids": ["a21f5534-2048-4635-9a47-4786677b58da"],
+          "extracted_facts": {
+            "pv.roof_tile_type": "Frankfurt pan tile"
+          },
+          "quality_scores": {
+            "sharpness": 0.93,
+            "no_reflections": 0.91,
+            "good_brightness": 0.92,
+            "no_fingers_shadows": 0.94
+          },
+          "hazards_detected": [],
+          "confidence": 0.93
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/03_garage_roof_asbestos.jpg",
+          "hint_part_id": "c917b002-098d-4a22-bc66-b1846b33a641",
+          "detected_slot_part_ids": ["c917b002-098d-4a22-bc66-b1846b33a641"],
+          "extracted_facts": {
+            "roof.asbestos_suspect": true
+          },
+          "quality_scores": {
+            "sharpness": 0.89,
+            "no_reflections": 0.90,
+            "good_brightness": 0.88,
+            "no_fingers_shadows": 0.93
+          },
+          "hazards_detected": ["asbestos_suspect"],
+          "confidence": 0.91
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/04_garage_roof_asbestos_closeup.jpg",
+          "hint_part_id": "c917b002-098d-4a22-bc66-b1846b33a641",
+          "detected_slot_part_ids": ["c917b002-098d-4a22-bc66-b1846b33a641"],
+          "extracted_facts": {
+            "roof.asbestos_suspect": true
+          },
+          "quality_scores": {
+            "sharpness": 0.90,
+            "no_reflections": 0.90,
+            "good_brightness": 0.89,
+            "no_fingers_shadows": 0.94
+          },
+          "hazards_detected": ["asbestos_suspect"],
+          "confidence": 0.94
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/05_meter_cabinet_old.jpg",
+          "hint_part_id": "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+          "detected_slot_part_ids": [
+            "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+            "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f"
+          ],
+          "extracted_facts": {
+            "meter_cabinet.board_type": "wooden board",
+            "electrical.fuse_type": "screw fuses (Diazed/Neozed)",
+            "electrical.meter_type": "ferraris",
+            "pv_grid.meter_change_needed": "Yes",
+            "meter_cabinet.apz_status": "missing",
+            "meter_cabinet.free_slots": false
+          },
+          "quality_scores": {
+            "sharpness": 0.88,
+            "no_reflections": 0.86,
+            "good_brightness": 0.87,
+            "no_fingers_shadows": 0.92
+          },
+          "hazards_detected": ["wooden_meter_board", "screw_fuses"],
+          "confidence": 0.93
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/06_heating_gas_boiler_with_tank.jpg",
+          "hint_part_id": "a154952f-5a94-4b6b-b528-904b8e5683f7",
+          "detected_slot_part_ids": [
+            "a154952f-5a94-4b6b-b528-904b8e5683f7",
+            "30ec4aa4-f3d4-4958-adc6-c342358069c9"
+          ],
+          "extracted_facts": {
+            "heating.type": "gas",
+            "hp.hot_water_supply": "Hot water storage tank"
+          },
+          "quality_scores": {
+            "sharpness": 0.87,
+            "no_reflections": 0.88,
+            "good_brightness": 0.85,
+            "no_fingers_shadows": 0.91
+          },
+          "hazards_detected": [],
+          "confidence": 0.91
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/07_basement_blurry_dark.jpg",
+          "hint_part_id": "7f133743-6191-4ac3-8edb-3cdb1310937b",
+          "detected_slot_part_ids": ["7f133743-6191-4ac3-8edb-3cdb1310937b"],
+          "extracted_facts": {},
+          "quality_scores": {
+            "sharpness": 0.22,
+            "no_reflections": 0.80,
+            "good_brightness": 0.28,
+            "no_fingers_shadows": 0.85
+          },
+          "hazards_detected": [],
+          "retake_recommended": true,
+          "confidence": 0.80
+        },
+        {
+          "path": "eval/visits/demo-lindenweg/photos/09_hp_outdoor_location_narrow.jpg",
+          "hint_part_id": "1d850399-40ad-4972-ac1e-cdada9ff973c",
+          "detected_slot_part_ids": [
+            "1d850399-40ad-4972-ac1e-cdada9ff973c",
+            "401c890e-5d90-461d-98ee-d9b7073abbb9"
+          ],
+          "extracted_facts": {
+            "hp.neighbour_distance_m": 4.2,
+            "hp.neighbour_distance_bucket": "< 5 m"
+          },
+          "quality_scores": {
+            "sharpness": 0.90,
+            "no_reflections": 0.92,
+            "good_brightness": 0.91,
+            "no_fingers_shadows": 0.95
+          },
+          "hazards_detected": [],
+          "confidence": 0.89
+        }
+      ]
+    },
+    {
+      "visit_id": "demo-sonnenallee",
+      "today_offset_days": 0,
+      "intake": {
+        "postal_code": "86316",
+        "construction_year": 2024,
+        "project_scope": ["pv", "battery"],
+        "building_type": "sfh",
+        "street_address": "Sonnenallee 12",
+        "city": "Friedberg",
+        "visit_label": "Sonnenallee 12",
+        "homeowner_name": "Familie Keller",
+        "scheduled_window": "13:00 - 14:30",
+        "job_description": "PV + Battery · 2024 New Build",
+        "is_current_visit": false
+      },
+      "transcript_path": "eval/visits/new-build-clean/transcript.json",
+      "photos": [
+        {
+          "path": "eval/visits/new-build-clean/photos/01_roof_modern_clean.jpg",
+          "hint_part_id": "842e9534-7f80-452a-b4af-4f8159b44e9a",
+          "detected_slot_part_ids": [
+            "842e9534-7f80-452a-b4af-4f8159b44e9a",
+            "a21f5534-2048-4635-9a47-4786677b58da",
+            "806a352f-7026-44bc-9101-d8dc8f9bd449"
+          ],
+          "extracted_facts": {
+            "pv.roof_tile_type": "Flat tile",
+            "pv.scaffolding_possible": "Yes",
+            "pv_grid.existing_pv_system": "No"
+          },
+          "quality_scores": {
+            "sharpness": 0.94,
+            "no_reflections": 0.94,
+            "good_brightness": 0.93,
+            "no_fingers_shadows": 0.96
+          },
+          "hazards_detected": [],
+          "confidence": 0.94
+        },
+        {
+          "path": "eval/visits/new-build-clean/photos/02_meter_cabinet_modern.jpg",
+          "hint_part_id": "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+          "detected_slot_part_ids": [
+            "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+            "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f",
+            "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0"
+          ],
+          "extracted_facts": {
+            "meter_cabinet.board_type": "modern plastic/metal board",
+            "electrical.fuse_type": "circuit breakers",
+            "electrical.meter_type": "smart_imsys",
+            "pv_grid.meter_change_needed": "No",
+            "meter_cabinet.apz_status": "present",
+            "meter_cabinet.free_slots": true
+          },
+          "quality_scores": {
+            "sharpness": 0.93,
+            "no_reflections": 0.92,
+            "good_brightness": 0.93,
+            "no_fingers_shadows": 0.95
+          },
+          "hazards_detected": [],
+          "confidence": 0.95
+        },
+        {
+          "path": "eval/visits/new-build-clean/photos/03_hp_outdoor_open_garden.jpg",
+          "hint_part_id": "1d850399-40ad-4972-ac1e-cdada9ff973c",
+          "detected_slot_part_ids": ["1d850399-40ad-4972-ac1e-cdada9ff973c"],
+          "extracted_facts": {
+            "heating.type": "heat_pump",
+            "hp.neighbour_distance_bucket": "10-20 m"
+          },
+          "quality_scores": {
+            "sharpness": 0.92,
+            "no_reflections": 0.93,
+            "good_brightness": 0.92,
+            "no_fingers_shadows": 0.95
+          },
+          "hazards_detected": [],
+          "confidence": 0.92
+        }
+      ]
+    },
+    {
+      "visit_id": "demo-neubauweg",
+      "today_offset_days": 0,
+      "intake": {
+        "postal_code": "86150",
+        "construction_year": 1985,
+        "project_scope": ["heat_pump"],
+        "building_type": "sfh",
+        "street_address": "Neubauweg 4",
+        "city": "Augsburg",
+        "visit_label": "Neubauweg 4",
+        "homeowner_name": "Herr Braun",
+        "scheduled_window": "15:30 - 16:30",
+        "job_description": "Heat Pump Assessment · 1985 SFH",
+        "hp_neighbour_distance_m": 6.5,
+        "hp_placement": "single_wall",
+        "is_current_visit": false
+      },
+      "photos": []
+    },
+    {
+      "visit_id": "demo-birkenhof",
+      "today_offset_days": 1,
+      "intake": {
+        "postal_code": "14467",
+        "construction_year": 1974,
+        "project_scope": ["pv", "battery"],
+        "building_type": "sfh",
+        "street_address": "Birkenhof 19",
+        "city": "Potsdam",
+        "visit_label": "Birkenhof 19",
+        "homeowner_name": "Familie Lindner",
+        "scheduled_window": "10:00 - 11:30",
+        "job_description": "PV + Battery · 1974 SFH",
+        "is_current_visit": false
+      },
+      "photos": []
+    },
+    {
+      "visit_id": "demo-kastanienweg",
+      "today_offset_days": 2,
+      "intake": {
+        "postal_code": "86150",
+        "construction_year": 1998,
+        "project_scope": ["pv", "heat_pump"],
+        "building_type": "sfh",
+        "street_address": "Kastanienweg 8",
+        "city": "Augsburg",
+        "visit_label": "Kastanienweg 8",
+        "homeowner_name": "Familie Sommer",
+        "scheduled_window": "09:00 - 10:30",
+        "job_description": "PV + Heat Pump · 1998 SFH",
+        "is_current_visit": false
+      },
+      "photos": []
+    },
+    {
+      "visit_id": "demo-eichenstrasse",
+      "today_offset_days": -1,
+      "intake": {
+        "postal_code": "10115",
+        "construction_year": 2016,
+        "project_scope": ["pv"],
+        "building_type": "sfh",
+        "street_address": "Eichenstrasse 3",
+        "city": "Berlin",
+        "visit_label": "Eichenstrasse 3",
+        "homeowner_name": "Frau Hartmann",
+        "scheduled_window": "14:00 - 15:30",
+        "job_description": "PV Retrofit · 2016 SFH",
+        "is_current_visit": false
+      },
+      "photos": [],
+      "mark_submitted": true
+    }
+  ]
+}
