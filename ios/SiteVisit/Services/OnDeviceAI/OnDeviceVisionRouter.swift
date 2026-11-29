@@ -1,7 +1,7 @@
 import Foundation
 
 final class DisabledOnDeviceVisionEngine: OnDeviceVisionService, @unchecked Sendable {
-    let engineName = "Off (Backend Vision)"
+    let engineName = "Off"
     let isReady = false
 
     func prepare() async throws {}

@@ -198,12 +198,17 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
                 return .ignore("\(baseSummary) -> ignored (conf < \(minimumConfidence))")
             }
 
+            let isSilentOCR = result.engineName == "Frame & Text Assist"
+                || result.engineName.localizedCaseInsensitiveContains("OCR")
+
             let pendingPhotoSlots = activeChecklist.allSlots.filter {
                 $0.kind == .photo && ($0.status == .pending || $0.status == .retakeNeeded)
             }
 
             let matchingSlot: ChecklistSlot?
-            if let requestedSlotId = result.matchedSlotId {
+            if isSilentOCR {
+                matchingSlot = nil
+            } else if let requestedSlotId = result.matchedSlotId {
                 matchingSlot = pendingPhotoSlots.first { $0.id == requestedSlotId }
             } else if result.category != .other {
                 matchingSlot = pendingPhotoSlots.first { $0.targetCategory == result.category }
@@ -211,8 +216,8 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
                 matchingSlot = nil
             }
 
-            // If no pending checklist slot matches AND Gemma did not mark it as dynamic site evidence, ignore.
-            if matchingSlot == nil && !result.isSiteEvidence {
+            // If no pending checklist slot matches AND vision did not mark it as site evidence, ignore.
+            if !isSilentOCR && matchingSlot == nil && !result.isSiteEvidence {
                 let pendingIds = pendingPhotoSlots.map(\.id).joined(separator: ",")
                 return .ignore("\(baseSummary) -> no pending slot (need: \(pendingIds))")
             }
@@ -239,9 +244,11 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
             frameBuffer.reset()
             _ = coach.start(at: timestamp)
 
-            let resolvedCategory = matchingSlot?.targetCategory ?? result.category
-            let label = matchingSlot?.title ?? result.dynamicSubject ?? resolvedCategory.displayName
-            let targetDesc = matchingSlot.map { "slot \($0.id)" } ?? "dynamic evidence (\(label))"
+            let resolvedCategory: EquipmentCategory = isSilentOCR ? .other : (matchingSlot?.targetCategory ?? result.category)
+            let label: String? = isSilentOCR
+                ? nil
+                : (result.dynamicSubject ?? result.summary ?? matchingSlot?.title ?? (resolvedCategory != .other ? resolvedCategory.displayName : nil))
+            let targetDesc = matchingSlot.map { "slot \($0.id)" } ?? (label.map { "dynamic evidence (\($0))" } ?? "backend evidence")
 
             return .capture(
                 slotId: matchingSlot?.id,

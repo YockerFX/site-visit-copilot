@@ -62,7 +62,7 @@ enum VerificationAdapter {
             let severity: FlagSeverity
             let title: String
 
-            switch followUp.kind.lowercased() {
+            switch (followUp.kind ?? "").lowercased() {
             case "retake":
                 kind = .retakePhoto
                 severity = .warning

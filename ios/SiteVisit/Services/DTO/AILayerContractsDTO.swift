@@ -72,6 +72,25 @@ struct SyncPhotoDTO: Codable, Equatable, Sendable {
     let captured_at: String
     let sharpness: Double?
     let quality_issues: [String]
+    let description: String?
+
+    init(
+        client_id: String,
+        slot_id: String?,
+        filename: String,
+        captured_at: String,
+        sharpness: Double?,
+        quality_issues: [String],
+        description: String? = nil
+    ) {
+        self.client_id = client_id
+        self.slot_id = slot_id
+        self.filename = filename
+        self.captured_at = captured_at
+        self.sharpness = sharpness
+        self.quality_issues = quality_issues
+        self.description = description
+    }
 }
 
 struct SyncAudioDTO: Codable, Equatable, Sendable {
@@ -121,7 +140,7 @@ struct FollowUpDTO: Codable, Equatable, Sendable {
     let item_id: String?
     let slot_id: String?
     let zone_id: String?
-    let kind: String
+    let kind: String?
     let prompt_de: String?
     let prompt: String?
     let reason: String?

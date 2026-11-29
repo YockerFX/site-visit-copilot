@@ -151,10 +151,6 @@ final class AppContainer {
 
     func auditSession(for visitId: String, initialMode: CaptureMode) -> AuditSessionViewModel {
         if let existing = activeSessions[visitId] {
-            if let fresh = cachedChecklists[visitId] {
-                existing.applyRefreshedChecklist(fresh)
-            }
-            existing.switchMode(to: initialMode)
             return existing
         }
 

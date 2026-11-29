@@ -296,6 +296,7 @@ struct CapturedPhoto: Identifiable, Hashable, Codable, Sendable {
     var slotId: String?
     var detectedCategory: EquipmentCategory?
     var dynamicLabel: String?
+    var description: String? = nil
     let localFilePath: String
     let capturedAt: Date
     let source: CaptureSource

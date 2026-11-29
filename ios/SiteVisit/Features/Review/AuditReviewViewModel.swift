@@ -68,12 +68,13 @@ final class AuditReviewViewModel {
                 phase = .actionRequired
             }
         } catch {
+            DebugLog.log("Submit", "ERROR: \(error)")
             errorMessage = error.localizedDescription
             result = VerificationResult(
                 visitId: visitId,
                 checkedAt: Date(),
                 outcome: .backendUnavailable,
-                summaryMessage: "Could not reach backend server. All photos and recordings remain safely saved on this iPhone.",
+                summaryMessage: "Verification failed: \(error.localizedDescription). All photos and recordings remain safely saved on this iPhone.",
                 issues: []
             )
             phase = .backendUnavailable
@@ -118,6 +119,7 @@ final class AuditReviewViewModel {
             phase = .submitted(wasForcePassed: false)
             return true
         } catch {
+            DebugLog.log("Submit", "ERROR: \(error)")
             errorMessage = error.localizedDescription
             phase = .backendUnavailable
             return false

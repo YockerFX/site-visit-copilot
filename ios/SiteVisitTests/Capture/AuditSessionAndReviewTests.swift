@@ -269,4 +269,50 @@ final class AuditSessionAndReviewTests: XCTestCase {
         XCTAssertEqual(sentRecord?.overriddenIssueIds, ["iss-1", "iss-2"])
         XCTAssertEqual(sentRecord?.reason, .other)
     }
+
+    func testAutoCapturedTagSavedInDescriptionAndManualHasNoCategoryOrDescription() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("sitevisit-desc-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = LocalStorageStore(rootURL: tempRoot)
+        let mockService = MockVisitService(store: store)
+        let offlineQueue = DefaultOfflineQueueService(store: store, startNetworkMonitor: false)
+        let vm = AuditSessionViewModel(
+            visitId: "v-desc",
+            initialMode: .auto,
+            checklist: makeTestChecklist(),
+            checklistService: mockService,
+            offlineQueue: offlineQueue,
+            cameraService: MockCameraService(),
+            audioRecorder: MockAudioRecorderService(),
+            visionService: MockOnDeviceVisionEngine()
+        )
+
+        await vm.handleAutoCapturedPhoto(
+            jpegData: MockCameraService.makeStubJPEG(),
+            subjectLabel: "Old meter cabinet",
+            category: .meterCabinet,
+            sharpness: 125,
+            facts: []
+        )
+        XCTAssertEqual(vm.capturedPhotos.count, 1)
+        XCTAssertEqual(vm.capturedPhotos[0].description, "Old meter cabinet")
+        XCTAssertEqual(vm.capturedPhotos[0].dynamicLabel, "Old meter cabinet")
+
+        await vm.captureManualPhoto(jpegData: MockCameraService.makeStubJPEG(), for: nil)
+        XCTAssertEqual(vm.capturedPhotos.count, 2)
+        XCTAssertNil(vm.capturedPhotos[1].slotId)
+        XCTAssertNil(vm.capturedPhotos[1].detectedCategory)
+        XCTAssertNil(vm.capturedPhotos[1].description)
+        XCTAssertNil(vm.capturedPhotos[1].dynamicLabel)
+
+        let batch = SyncBatchEncoder.buildBatch(
+            checklist: vm.checklist,
+            photos: vm.capturedPhotos,
+            audioNotes: [],
+            draftFacts: []
+        )
+        XCTAssertEqual(batch.photos[0].description, "Old meter cabinet")
+        XCTAssertNil(batch.photos[1].description)
+    }
 }

@@ -179,7 +179,7 @@ enum EquipmentTextClassifier {
 }
 
 final class AppleVisionOCREngine: OnDeviceVisionService, @unchecked Sendable {
-    let engineName = "Apple Vision OCR"
+    let engineName = "Frame & Text Assist"
     var isReady: Bool { true }
 
     func prepare() async throws {}

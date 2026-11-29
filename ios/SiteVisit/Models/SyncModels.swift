@@ -34,11 +34,11 @@ enum OnDeviceAIEnginePreference: String, Codable, CaseIterable, Identifiable, Ha
 
     var label: String {
         switch self {
-        case .off: return "Off (Backend Vision Primary)"
-        case .auto: return "Auto (Gemma -> Vision OCR)"
-        case .appleVisionOCR: return "Apple Vision OCR"
+        case .off: return "Off"
+        case .auto: return "Auto"
+        case .appleVisionOCR: return "Frame & Text Assist"
         case .gemmaLiteRT: return "Gemma 4 E2B (LiteRT-LM)"
-        case .mock: return "Mock Detector (Demo)"
+        case .mock: return "Demo"
         }
     }
 }

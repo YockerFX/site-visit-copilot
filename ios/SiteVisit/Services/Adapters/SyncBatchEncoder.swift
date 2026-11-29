@@ -57,7 +57,8 @@ enum SyncBatchEncoder {
                 filename: URL(fileURLWithPath: photo.localFilePath).lastPathComponent,
                 captured_at: formatter.string(from: photo.capturedAt),
                 sharpness: photo.sharpnessScore,
-                quality_issues: []
+                quality_issues: [],
+                description: photo.description
             )
         }
 

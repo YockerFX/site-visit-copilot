@@ -334,10 +334,13 @@ struct ObjectDetailView: View {
                                 LocalPhotoImage(url: photo.resolvedFileURL)
                                     .frame(height: 124)
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                Text(photo.dynamicLabel ?? photo.detectedCategory?.displayName ?? "Captured Photo")
-                                    .font(.caption)
-                                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                                    .lineLimit(1)
+                                let categoryCaption = photo.detectedCategory.flatMap { $0 == .other ? nil : $0.displayName }
+                                if let caption = photo.description ?? photo.dynamicLabel ?? categoryCaption, !caption.isEmpty {
+                                    Text(caption)
+                                        .font(.caption)
+                                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                        .lineLimit(1)
+                                }
                             }
                         }
 

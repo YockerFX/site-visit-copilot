@@ -8,6 +8,7 @@ struct AuditCaptureContainerView: View {
     let onSubmitAudit: () -> Void
 
     @State private var isShowingQuickNoteSheet = false
+    @State private var isShowingChecklistSheet = false
 
     var body: some View {
         ZStack {
@@ -15,7 +16,7 @@ struct AuditCaptureContainerView: View {
                 AutoCaptureView(
                     viewModel: viewModel,
                     onSaveAndExit: onSaveAndExit,
-                    onOpenChecklist: { viewModel.switchMode(to: .manual) },
+                    onOpenChecklist: { isShowingChecklistSheet = true },
                     onOpenQuickNote: { isShowingQuickNoteSheet = true },
                     onSubmitAudit: onSubmitAudit
                 )
@@ -43,6 +44,9 @@ struct AuditCaptureContainerView: View {
             CapturedPhotoInspectorSheet(
                 photo: photo,
                 slots: viewModel.checklist.allSlots.filter { $0.kind == .photo },
+                onUpdateDescription: { description in
+                    Task { await viewModel.updatePhotoDescription(photoId: photo.id, description: description) }
+                },
                 onAssignSlot: { slotId in
                     Task { await viewModel.reassignPhoto(photoId: photo.id, toSlotId: slotId) }
                 },
@@ -54,6 +58,29 @@ struct AuditCaptureContainerView: View {
         .sheet(isPresented: $isShowingQuickNoteSheet) {
             QuickNoteSheet { text in
                 Task { await viewModel.addQuickTextNote(text, zoneId: nil) }
+            }
+        }
+        .sheet(isPresented: $isShowingChecklistSheet) {
+            NavigationStack {
+                ManualChecklistView(
+                    viewModel: viewModel,
+                    apiClient: apiClient,
+                    focusSlotId: focusSlotId,
+                    showBottomSubmitButton: false,
+                    onSubmitAudit: {
+                        isShowingChecklistSheet = false
+                        onSubmitAudit()
+                    }
+                )
+                .navigationTitle("Checklist")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") {
+                            isShowingChecklistSheet = false
+                        }
+                    }
+                }
             }
         }
     }
@@ -219,9 +246,26 @@ private struct SlotCameraSheet: View {
 private struct CapturedPhotoInspectorSheet: View {
     let photo: CapturedPhoto
     let slots: [ChecklistSlot]
+    let onUpdateDescription: (String?) -> Void
     let onAssignSlot: (String?) -> Void
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var descriptionText: String
+
+    init(
+        photo: CapturedPhoto,
+        slots: [ChecklistSlot],
+        onUpdateDescription: @escaping (String?) -> Void,
+        onAssignSlot: @escaping (String?) -> Void,
+        onDelete: @escaping () -> Void
+    ) {
+        self.photo = photo
+        self.slots = slots
+        self.onUpdateDescription = onUpdateDescription
+        self.onAssignSlot = onAssignSlot
+        self.onDelete = onDelete
+        _descriptionText = State(initialValue: photo.description ?? photo.dynamicLabel ?? "")
+    }
 
     var body: some View {
         NavigationStack {
@@ -234,13 +278,19 @@ private struct CapturedPhotoInspectorSheet: View {
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
 
+                Section("Description") {
+                    TextField("No description", text: $descriptionText, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+
                 Section("Assign to Checklist Slot (Optional)") {
                     Button {
+                        onUpdateDescription(descriptionText)
                         onAssignSlot(nil)
                         dismiss()
                     } label: {
                         HStack {
-                            Text("Let Backend Gemini Vision Auto-Sort")
+                            Text("None")
                                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             Spacer()
                             if photo.slotId == nil {
@@ -253,6 +303,7 @@ private struct CapturedPhotoInspectorSheet: View {
 
                     ForEach(slots) { slot in
                         Button {
+                            onUpdateDescription(descriptionText)
                             onAssignSlot(slot.id)
                             dismiss()
                         } label: {
@@ -281,7 +332,10 @@ private struct CapturedPhotoInspectorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") {
+                        onUpdateDescription(descriptionText)
+                        dismiss()
+                    }
                 }
             }
         }

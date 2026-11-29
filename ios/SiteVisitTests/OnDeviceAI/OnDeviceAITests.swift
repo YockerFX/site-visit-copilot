@@ -147,4 +147,66 @@ final class OnDeviceAITests: XCTestCase {
         ])
         XCTAssertTrue(modernAlerts.isEmpty)
     }
+
+    func testOCREngineCapturesForBackendWithoutExposingCategoryOrTagToUser() async {
+        let checklist = AuditChecklist(
+            id: "cl-ocr",
+            visitId: "v-ocr",
+            jobTypes: [.pv],
+            templateName: "PV",
+            fetchedAt: Date(),
+            zones: [
+                ChecklistZone(
+                    id: "z1",
+                    title: "Electrical",
+                    order: 1,
+                    slots: [
+                        ChecklistSlot(
+                            id: "meter_open", zoneId: "z1", title: "Meter", prompt: "Photo", hint: nil,
+                            kind: .photo, required: true, targetCategory: .meterCabinet,
+                            factKeys: [], choices: [], unit: nil, status: .pending,
+                            capturedPhotoIds: [], textAnswer: nil, selectedChoice: nil,
+                            numericAnswer: nil, skipReason: nil
+                        )
+                    ]
+                )
+            ]
+        )
+
+        let ocrVision = MockOnDeviceVisionEngine(
+            fixedResult: VisionRecognitionResult(
+                category: .meterCabinet,
+                confidence: 0.85,
+                draftFacts: [],
+                readableText: ["Zähler"],
+                latencyMilliseconds: 30,
+                engineName: "Frame & Text Assist"
+            )
+        )
+
+        let coordinator = AutoCaptureCoordinator(
+            checklist: checklist,
+            visionService: ocrVision,
+            cooldownSeconds: 6.0,
+            minimumConfidence: 0.60
+        )
+
+        var capturedSlotId: String? = "sentinel"
+        var capturedLabel: String? = "sentinel"
+        var capturedCategory: EquipmentCategory = .meterCabinet
+
+        coordinator.onEvent = { event in
+            if case .captured(_, let slotId, let subjectLabel, let category, _, _) = event {
+                capturedSlotId = slotId
+                capturedLabel = subjectLabel
+                capturedCategory = category
+            }
+        }
+
+        let fired = await coordinator.evaluateCandidateNow(jpegData: Data([1, 2, 3]), sharpness: 120, at: 10.0)
+        XCTAssertTrue(fired)
+        XCTAssertNil(capturedSlotId)
+        XCTAssertNil(capturedLabel)
+        XCTAssertEqual(capturedCategory, .other)
+    }
 }

@@ -80,6 +80,9 @@ struct MainTabView: View {
                 container: container,
                 onStartAudit: { checklist, mode, focusSlotId in
                     container.rememberChecklist(checklist)
+                    let session = container.auditSession(for: visit.id, initialMode: mode)
+                    session.applyRefreshedChecklist(checklist)
+                    session.switchMode(to: mode)
                     path.wrappedValue.append(
                         .activeAudit(visitId: visit.id, initialMode: mode, focusSlotId: focusSlotId)
                     )
@@ -106,9 +109,12 @@ struct MainTabView: View {
                     }
                 },
                 onSubmitAudit: {
+                    DebugLog.log("Nav", "onSubmitAudit tapped for visit=\(visitId)")
                     Task {
                         await session.finalizeBeforeSubmit()
+                        DebugLog.log("Nav", "finalizeBeforeSubmit done, refreshing sync snapshot")
                         await container.refreshSyncSnapshot()
+                        DebugLog.log("Nav", "appending .auditReview for visit=\(visitId)")
                         path.wrappedValue.append(.auditReview(visitId: visitId))
                     }
                 }
@@ -244,6 +250,15 @@ private struct AuditReviewDestination: View {
         .onAppear {
             if viewModel == nil {
                 viewModel = container.makeReviewViewModel(for: visitId)
+            }
+        }
+        .onChange(of: viewModel?.result?.checkedAt) { _, newValue in
+            guard newValue != nil else { return }
+            Task {
+                if let refreshed = await container.checklistService.loadPersistedChecklist(visitId: visitId) {
+                    container.rememberChecklist(refreshed)
+                    session.applyRefreshedChecklist(refreshed)
+                }
             }
         }
     }

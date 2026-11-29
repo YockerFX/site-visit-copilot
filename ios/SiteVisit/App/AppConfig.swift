@@ -70,7 +70,7 @@ final class AppConfig {
                     #if targetEnvironment(simulator)
                     aiEnginePreference = .mock
                     #else
-                    aiEnginePreference = .appleVisionOCR
+                    aiEnginePreference = GemmaRuntimeGuard.canActivateGemma ? .auto : .appleVisionOCR
                     #endif
                 }
             } else {
@@ -180,8 +180,10 @@ final class AppConfig {
         if let rawEngine = userDefaults.string(forKey: Keys.aiEnginePreference),
            let parsed = OnDeviceAIEnginePreference(rawValue: rawEngine) {
             resolvedEngine = parsed
+        } else if GemmaRuntimeGuard.canActivateGemma {
+            resolvedEngine = .auto
         } else {
-            // Backend Gemini Vision is primary; on-device local vision is strictly opt-in.
+            // Backend Gemini Vision is primary; on-device local vision is strictly opt-in unless Gemma is installed.
             resolvedEngine = .off
         }
         self.aiEnginePreference = resolvedEngine

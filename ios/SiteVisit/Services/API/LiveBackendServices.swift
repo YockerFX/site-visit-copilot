@@ -108,6 +108,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         let baseURL = await client.currentBaseURL()
 
         // 1. Upload captured photo bytes with defer_recompute=true so backend processes them in one parallel Gemini Vision batch.
+        DebugLog.log("Submit", "step 1: uploading \(photos.count) photos")
         let uploadURL = APIEndpoints.uploadPhoto(baseURL: baseURL, visitId: visitId, deferRecompute: true)
         var serverPhotoIdsByClientId: [String: String] = [:]
         for photo in photos {
@@ -125,6 +126,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         }
 
         // 2. Upload continuous walkthrough audio recordings directly to /voice-note (Gradium STT + VisitPipeline ingest).
+        DebugLog.log("Submit", "step 2: uploading \(audioNotes.count) audioNotes")
         let voiceNoteURL = APIEndpoints.voiceNote(baseURL: baseURL, visitId: visitId)
         for note in audioNotes {
             let fileURL = note.resolvedFileURL
@@ -162,6 +164,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             audioNotes: audioNotes.filter { !($0.transcriptPreview?.isEmpty ?? true) },
             draftFacts: remappedFacts
         )
+        DebugLog.log("Submit", "step 3: POST /sync")
         let syncURL = APIEndpoints.syncBatch(baseURL: baseURL, visitId: visitId)
         _ = try await client.post(
             syncURL,
@@ -171,12 +174,14 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         )
 
         // 4. Trigger single batch Gemini Vision + Rules + Adjudicator recompute and get authoritative ReadinessReport.
+        DebugLog.log("Submit", "step 4: POST /process")
         let processURL = APIEndpoints.processVisit(baseURL: baseURL, visitId: visitId)
         let processed = try await client.postEmptyBody(
             processURL,
             idempotencyKey: "process-\(visitId)-\(UUID().uuidString)",
             as: ProcessVisitResponseDTO.self
         )
+        DebugLog.log("Submit", "step 4 done: processed=\(processed.processed_photo_ids.count) failed=\(processed.failed_photo_ids.count)")
 
         let updatedChecklist = ChecklistAdapter.mapChecklistY(processed.checklist_y)
         try? await store.saveChecklist(updatedChecklist)
