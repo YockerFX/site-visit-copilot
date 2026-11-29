@@ -512,24 +512,43 @@ def get_photo(visit_id: str, photo_id: str, pipeline: PipelineDep) -> Response:
     )
 
 
+@router.delete("/visits/{visit_id}", status_code=204)
+async def delete_visit(visit_id: str, pipeline: PipelineDep) -> Response:
+    """Erase a visit and all its stored data (GDPR right to erasure, #47)."""
+    async with _per_visit_lock(pipeline, visit_id):
+        await anyio.to_thread.run_sync(pipeline.delete_visit, visit_id)
+    return Response(status_code=204)
+
+
 # Vision observations over HTTP come from the phone's on-device model or any token holder, not
 # from our server-side Gemini step: below the autofill bar, so they never fill an item alone.
 CLIENT_VISION_MAX_CONFIDENCE = 0.6
 
 
-def _harden_client_events(payload: SyncBatchRequest) -> SyncBatchRequest:
-    """Cap client vision confidence and drop client-supplied storage paths (trust boundary)."""
+def _harden_client_events(
+    payload: SyncBatchRequest, stored_photo_ids: set[str]
+) -> tuple[SyncBatchRequest, list[str]]:
+    """Trust boundary for client sync events; returns the kept batch and the dropped event ids.
+
+    Caps client vision confidence; drops vision observations that do not reference a photo the
+    server stored for this visit (#46) and client photo records (photos enter only via upload).
+    """
     from app.contracts.d2_ingest import VisionObservationPayload
 
     events = []
+    dropped: list[str] = []
     for env in payload.events:
         body = env.payload
+        if isinstance(body, PhotoCapturePayload):
+            dropped.append(env.event_id)
+            continue
         if isinstance(body, VisionObservationPayload):
+            if body.photo_id not in stored_photo_ids:
+                dropped.append(env.event_id)
+                continue
             body = body.model_copy(update={"confidence": min(body.confidence, CLIENT_VISION_MAX_CONFIDENCE)})
-        elif isinstance(body, PhotoCapturePayload):
-            body = body.model_copy(update={"storage_uri": None})
         events.append(env.model_copy(update={"payload": body}))
-    return payload.model_copy(update={"events": events})
+    return payload.model_copy(update={"events": events}), dropped
 
 
 @router.post("/visits/{visit_id}/sync")
@@ -541,14 +560,18 @@ async def sync_visit_events(
     """Ingest canonical D2EventEnvelope batches OR native iOS SyncBatchDTO payloads."""
     if "events" in raw_body:
         try:
-            payload = _harden_client_events(SyncBatchRequest.model_validate(raw_body))
+            parsed = SyncBatchRequest.model_validate(raw_body)
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
         async with _per_visit_lock(pipeline, visit_id):
+            stored_ids = await anyio.to_thread.run_sync(pipeline.server_stored_photo_ids, visit_id)
+            payload, dropped = _harden_client_events(parsed, stored_ids)
             result = await anyio.to_thread.run_sync(
                 functools.partial(pipeline.sync_events, visit_id, payload)
             )
-        return result.model_dump(mode="json")
+        body = result.model_dump(mode="json")
+        body["rejected_event_ids"] = [*body.get("rejected_event_ids", []), *dropped]
+        return body
 
     try:
         ios_batch = IOSSyncBatchIn.model_validate(raw_body)
@@ -636,13 +659,18 @@ async def sync_visit_events(
         }
 
     async with _per_visit_lock(pipeline, visit_id):
+        stored_ids = await anyio.to_thread.run_sync(pipeline.server_stored_photo_ids, visit_id)
+        # On-device draft facts count only when they reference a server-stored photo (#46).
+        hardened, dropped = _harden_client_events(SyncBatchRequest(events=envelopes), stored_ids)
         sync_res = await anyio.to_thread.run_sync(
-            functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=envelopes))
+            functools.partial(pipeline.sync_events, visit_id, hardened)
         )
+    body = sync_res.model_dump(mode="json")
+    body["rejected_event_ids"] = [*body.get("rejected_event_ids", []), *dropped]
     return {
         "accepted": True,
         "followups": [],
-        **sync_res.model_dump(mode="json"),
+        **body,
     }
 
 

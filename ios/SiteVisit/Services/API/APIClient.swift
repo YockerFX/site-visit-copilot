@@ -104,13 +104,14 @@ final class APIClient: Sendable {
     }
 
     /// Multipart upload of one already-sanitized JPEG to POST /api/visits/{id}/photos.
+    @discardableResult
     func uploadJPEG(
         _ url: URL,
         jpegData: Data,
         filename: String,
         hintPartId: String?,
         idempotencyKey: String
-    ) async throws {
+    ) async throws -> String? {
         let boundary = "svc-\(UUID().uuidString)"
         var body = Data()
         func append(_ string: String) { body.append(Data(string.utf8)) }
@@ -128,7 +129,13 @@ final class APIClient: Sendable {
         let snapshot = await connectionProvider()
         applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
         request.httpBody = body
-        _ = try await perform(request)
+        let (data, _) = try await perform(request)
+        // The server id is what /sync accepts as evidence reference (#46); the local id is not.
+        return (try? JSONDecoder().decode(UploadedPhotoDTO.self, from: data))?.photo_id
+    }
+
+    private struct UploadedPhotoDTO: Decodable {
+        let photo_id: String
     }
 
     private func applyCommonHeaders(_ request: inout URLRequest, idempotencyKey: String?, apiToken: String?) {

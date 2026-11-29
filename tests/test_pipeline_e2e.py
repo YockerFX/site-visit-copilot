@@ -149,6 +149,23 @@ def _create_augsburg_visit(client: SyncASGIClient) -> ChecklistYView:
     return ChecklistYView.model_validate(resp.json())
 
 
+def _upload_media_pair(client: SyncASGIClient, visit_id: str) -> tuple[str, str]:
+    """Upload a meter JPEG and a PoA PDF; sync observations must reference server photo ids (#46)."""
+    ids = []
+    for name, data, mime in (
+        ("meter_180.jpg", _make_valid_jpeg_bytes(), "image/jpeg"),
+        ("poa.pdf", _make_valid_pdf_bytes(), "application/pdf"),
+    ):
+        res = client.post(
+            f"/api/visits/{visit_id}/photos",
+            files={"file": (name, data, mime)},
+            params={"defer_recompute": "true"},
+        )
+        assert res.status_code == 202, res.text
+        ids.append(res.json()["photo_id"])
+    return ids[0], ids[1]
+
+
 def _build_sync_batch_payload(visit_id: str, meter_photo_id: str, poa_photo_id: str) -> dict[str, Any]:
     """Build Sami's VisionObservationPayload + TranscriptChunkPayload covering all Wave 2 checks."""
     return {
@@ -589,7 +606,7 @@ def test_5_patch_item_human_pin_revision_conflict_and_post_edit_evidence_conflic
     # Trigger initial hot-water conflict via sync
     r_sync = client.post(
         f"/api/visits/{visit_id}/sync",
-        json=_build_sync_batch_payload(visit_id, "photo-m-1", "photo-poa-1"),
+        json=_build_sync_batch_payload(visit_id, *_upload_media_pair(client, visit_id)),
     )
     assert r_sync.status_code == 200
 
@@ -639,6 +656,11 @@ def test_5_patch_item_human_pin_revision_conflict_and_post_edit_evidence_conflic
     assert stale_err["detail"]["actual_item_revision"] == current_rev + 1
 
     # 3. Subsequent conflicting sync MUST NOT overwrite human pin and MUST raise post_edit_evidence_conflict
+    late_photo_id = client.post(
+        f"/api/visits/{visit_id}/photos",
+        files={"file": ("under_sink.jpg", _make_valid_jpeg_bytes(), "image/jpeg")},
+        params={"defer_recompute": "true"},
+    ).json()["photo_id"]
     r_conflict_sync = client.post(
         f"/api/visits/{visit_id}/sync",
         json={
@@ -652,7 +674,7 @@ def test_5_patch_item_human_pin_revision_conflict_and_post_edit_evidence_conflic
                     "client_seq": 4,
                     "event_kind": "vision_observation",
                     "payload": {
-                        "photo_id": "photo-late-under-sink",
+                        "photo_id": late_photo_id,
                         "model_used": "gemini-4-neon",
                         "detected_slot_part_ids": [],
                         "extracted_facts": {
@@ -765,7 +787,7 @@ def test_7_reonic_strict_export_zero_d3_leakage_and_zero_auto_signatures(
     # Ingest multimodal sync + confirm VDE4100 flag with a human resolution note
     r_sync = client.post(
         f"/api/visits/{visit_id}/sync",
-        json=_build_sync_batch_payload(visit_id, "photo-m-export", "photo-poa-export"),
+        json=_build_sync_batch_payload(visit_id, *_upload_media_pair(client, visit_id)),
     )
     assert r_sync.status_code == 200
 
@@ -819,7 +841,7 @@ def test_8_sync_pack_d3_preview_list_visits_and_eval(
     # Run a sync so adjudicator logs decision calibration telemetry into ClickHouse store
     r_sync = client.post(
         f"/api/visits/{visit_id}/sync",
-        json=_build_sync_batch_payload(visit_id, "photo-m-pack", "photo-poa-pack"),
+        json=_build_sync_batch_payload(visit_id, *_upload_media_pair(client, visit_id)),
     )
     assert r_sync.status_code == 200
 
