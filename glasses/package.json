@@ -1,0 +1,24 @@
+{
+  "name": "cyber-hud-glasses",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5174",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5174",
+    "sim": "evenhub-simulator http://127.0.0.1:5174 --glow",
+    "qr": "evenhub qr --port 5174",
+    "pack": "npm run build && evenhub pack app.json dist -o cyber-hud.ehpk"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "^0.0.16",
+    "@evenrealities/pretext": "^0.1.4"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "^0.2.0",
+    "@evenrealities/evenhub-simulator": "^0.9.5",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5"
+  }
+}

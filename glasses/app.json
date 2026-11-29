@@ -1,0 +1,28 @@
+{
+  "package_id": "com.cyberhud.glasses",
+  "edition": "202601",
+  "name": "Cyber HUD",
+  "version": "0.2.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Fetch live weather from Open-Meteo and connect to your local Claude Code /rc orchestrator bridge.",
+      "whitelist": [
+        "https://api.open-meteo.com",
+        "http://127.0.0.1:8790",
+        "http://localhost:8790"
+      ]
+    },
+    {
+      "name": "location",
+      "desc": "Read approximate location to show local weather on the glasses HUD."
+    }
+  ],
+  "supported_languages": [
+    "en",
+    "de"
+  ]
+}

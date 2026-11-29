@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>G2 HUD + /rc Orchestrator</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p id="page-readout" class="eyebrow">PAGE 1 · HUD</p>
+          <h1 id="time-readout">00:35</h1>
+          <p id="date-readout" class="sub">So, 29. Nov · Berlin</p>
+        </div>
+        <span id="link-badge" class="pill" data-state="off">BOOT</span>
+      </header>
+
+      <nav class="tabs">
+        <button id="tab-home" type="button" class="tab active">1 · DAILY HUD</button>
+        <button id="tab-rc" type="button" class="tab">2 · /rc ORCHESTRATOR</button>
+      </nav>
+
+      <!-- PAGE 1: CLEAN DAILY HUD -->
+      <section id="panel-home" class="stack">
+        <section class="metrics">
+          <article class="metric">
+            <span class="label">WEATHER</span>
+            <strong id="weather-readout">-1° Cloudy</strong>
+          </article>
+          <article class="metric">
+            <span class="label">STEPS</span>
+            <strong id="steps-readout">6,840 / 10,000</strong>
+          </article>
+        </section>
+
+        <section class="controls">
+          <button id="btn-mode" type="button" class="primary">VIEW: <span id="mode-readout">FULL</span></button>
+          <button id="btn-widget" type="button">CORNER: <span id="widget-readout">BOTH</span></button>
+          <button id="btn-steps-plus" type="button">+500 STEPS</button>
+          <button id="btn-steps-minus" type="button">-500 STEPS</button>
+          <button id="btn-weather" type="button" class="full-span">REFRESH WEATHER</button>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><span>CALENDAR EVENTS</span></div>
+          <ul id="event-list" class="event-list"></ul>
+          <form id="add-event-form" class="add-form">
+            <input id="ev-time" type="time" value="22:00" aria-label="Event time" />
+            <input id="ev-title" type="text" placeholder="Add event..." maxlength="36" aria-label="Event title" />
+            <button type="submit" class="primary">ADD</button>
+          </form>
+        </section>
+      </section>
+
+      <!-- PAGE 2: /rc ORCHESTRATOR TERMINAL -->
+      <section id="panel-rc" class="stack hidden">
+        <section class="panel">
+          <div class="panel-head split">
+            <span id="rc-active-title">Orchestrator /rc</span>
+            <span id="rc-state-badge" class="pill-mini">OFFLINE</span>
+          </div>
+          <form id="rc-connect-form" class="stack-sm">
+            <input id="rc-url" type="url" placeholder="http://10.6.66.120:8790" aria-label="Bridge URL" />
+            <input id="rc-token" type="password" placeholder="Bridge token (passphrase)" aria-label="Bridge token" />
+            <div class="row-2">
+              <input id="rc-filter" type="text" placeholder="Filter: orchestrator" aria-label="Session filter" />
+              <button type="submit" class="primary">CONNECT</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="rc-prompt-box" class="panel prompt-alert hidden">
+          <strong id="rc-prompt-title">ALLOW?</strong>
+          <p id="rc-prompt-detail" class="sub"></p>
+          <div class="row-2">
+            <button id="btn-rc-allow" type="button" class="primary">ALLOW</button>
+            <button id="btn-rc-deny" type="button">DENY</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head split">
+            <span>ORCHESTRATOR LOG</span>
+            <button id="btn-rc-interrupt" type="button" class="mini-btn">INTERRUPT</button>
+          </div>
+          <pre id="rc-log" class="log-box">Waiting for /rc orchestrator output...</pre>
+          <form id="rc-send-form" class="send-form">
+            <input id="rc-msg" type="text" placeholder="Send to orchestrator..." aria-label="Message" />
+            <button type="submit" class="primary">SEND</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><span>ACTIVE /rc SESSIONS (PIN 1)</span></div>
+          <ul id="rc-sessions" class="event-list"></ul>
+        </section>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
