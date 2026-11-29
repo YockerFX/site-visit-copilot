@@ -332,3 +332,82 @@ def test_seed_demo_visits_populates_rich_weekly_dataset(tmp_path, monkeypatch):
     readiness = pipeline.get_readiness_report(DEMO_VISIT_ID)
     assert readiness.is_ready_to_leave is False
     assert readiness.open_critical_flags >= 1
+
+    # Multi-part roof image slots must NOT fan out asbestos garage photos into "Roof surfaces to cover".
+    part_attachments: dict[str, list[str]] = {}
+    for blk in y.blocks:
+        for seg in blk.segments:
+            for item in seg.items:
+                for part in item.parts:
+                    if part.part_id in (
+                        "842e9534-7f80-452a-b4af-4f8159b44e9a",
+                        "c917b002-098d-4a22-bc66-b1846b33a641",
+                    ):
+                        part_attachments[part.part_id] = list(part.attachment_ids)
+
+    to_cover = set(part_attachments["842e9534-7f80-452a-b4af-4f8159b44e9a"])
+    not_to_cover = set(part_attachments["c917b002-098d-4a22-bc66-b1846b33a641"])
+    assert len(to_cover) == 1
+    assert len(not_to_cover) == 2
+    assert to_cover.isdisjoint(not_to_cover)
+
+
+def test_voice_note_handles_empty_stt_transcript_without_400(tmp_path, monkeypatch):
+    """Silent/non-speech audio recordings must still persist and return 200 (not 400)."""
+    import io
+    import wave
+
+    from app.clients.gradium import TranscriptResult
+
+    monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("API_TOKEN", "test-token")
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(b"\x00\x00" * 2400)
+    wav_bytes = buf.getvalue()
+
+    async def _empty_stt(*args, **kwargs):
+        return TranscriptResult(
+            text="",
+            segments=(),
+            language="de",
+            duration_ms=100,
+            process_ms=12.0,
+            frame_count=2,
+            trimmed_frames=2,
+            residency="eu",
+            request_id="req-empty-test",
+            engine="gradium-sdk",
+        )
+
+    monkeypatch.setattr("app.clients.gradium.transcribe_audio", _empty_stt)
+
+    pipeline = _pipeline(tmp_path)
+    client = TestClient(create_app(pipeline=pipeline), headers={"Authorization": "Bearer test-token"})
+
+    created = client.post(
+        "/api/visits",
+        json={"postal_code": "86150", "construction_year": 1985, "project_scope": ["pv"]},
+    )
+    assert created.status_code == 201
+    vid = created.json()["visit_id"]
+
+    resp = client.post(
+        f"/api/visits/{vid}/voice-note",
+        files={"audio": ("silence.wav", wav_bytes, "audio/wav")},
+        data={"speaker": "consultant", "language": "de"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["audio_id"]
+    assert body["transcript_text"] == ""
+    assert body["accepted_event_ids"] == []
+    assert "gespeichert" in body["copilot_reply"].lower()
+
+    audio_resp = client.get(f"/api/visits/{vid}/audio/{body['audio_id']}")
+    assert audio_resp.status_code == 200
+    assert audio_resp.content == wav_bytes

@@ -306,7 +306,15 @@ class ChecklistProjector:
             for pid in obs.detected_slot_part_ids:
                 _add(pid, obs.photo_id)
 
-        # 3. CanonicalFactStore photo_slot.<part_id> and image canonical keys.
+        # 3. CanonicalFactStore photo_slot.<part_id> and single-slot image canonical keys.
+        # Multi-part Image items with distinct sub-slots (e.g., "Roof surfaces to cover" vs
+        # "Roof surfaces not to cover") must NOT fan out item-level canonical keys across sibling parts.
+        titles_per_canon: dict[str, set[str]] = {}
+        for slot in compiled.image_slots:
+            titles_per_canon.setdefault(slot.canonical_key, set()).add(
+                slot.part_title.strip().lower()
+            )
+
         if visit_state.fact_store is not None:
             for slot in compiled.image_slots:
                 raw_slot = visit_state.fact_store.get_value(f"photo_slot.{slot.part_id}")
@@ -316,12 +324,13 @@ class ChecklistProjector:
                 elif isinstance(raw_slot, str) and raw_slot:
                     _add(slot.part_id, raw_slot)
 
-                raw_canon = visit_state.fact_store.get_value(slot.canonical_key)
-                if isinstance(raw_canon, list):
-                    for photo_id in raw_canon:
-                        _add(slot.part_id, str(photo_id))
-                elif isinstance(raw_canon, str) and raw_canon:
-                    _add(slot.part_id, raw_canon)
+                if len(titles_per_canon.get(slot.canonical_key, set())) <= 1:
+                    raw_canon = visit_state.fact_store.get_value(slot.canonical_key)
+                    if isinstance(raw_canon, list):
+                        for photo_id in raw_canon:
+                            _add(slot.part_id, str(photo_id))
+                    elif isinstance(raw_canon, str) and raw_canon:
+                        _add(slot.part_id, raw_canon)
 
         # 4. AdjudicationResult attachment_ids_by_part.
         adj = visit_state.adjudication_result

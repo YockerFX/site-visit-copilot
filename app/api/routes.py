@@ -1094,38 +1094,8 @@ async def upload_visit_voice_note(
 
     role = speaker if speaker in ("consultant", "homeowner", "other") else "unknown"
     note_id = f"vn-{uuid.uuid4().hex[:10]}"
-    segs = [
-        TranscriptSegmentIn(
-            segment_index=s.segment,
-            time_seconds=s.start_s,
-            speaker=s.speaker,
-            speaker_role=role,
-            text=s.text,
-        )
-        for s in stt.segments
-    ] or [
-        TranscriptSegmentIn(
-            segment_index=0,
-            time_seconds=0.0,
-            speaker=speaker,
-            speaker_role=role,
-            text=stt.text,
-        )
-    ]
-    envelope = D2EventEnvelope(
-        event_id=f"evt-{note_id}",
-        visit_id=visit_id,
-        idempotency_key=f"voice-note:{visit_id}:{note_id}",
-        sync_state=SyncState.SYNCED,
-        event_kind="voice_note",
-        payload=VoiceNotePayload(
-            voice_note_id=note_id,
-            transcript_text=stt.text,
-            speaker=speaker,
-            duration_seconds=round(stt.duration_ms / 1000.0, 2),
-            segments=segs,
-        ),
-    )
+    clean_text = (stt.text or "").strip()
+
     async with _per_visit_lock(pipeline, visit_id):
         await anyio.to_thread.run_sync(
             functools.partial(
@@ -1136,13 +1106,53 @@ async def upload_visit_voice_note(
                 filename=audio.filename or f"{note_id}.wav",
                 mime_type=audio.content_type or "audio/wav",
                 duration_seconds=round(stt.duration_ms / 1000.0, 2),
-                transcript_text=stt.text,
+                transcript_text=clean_text,
                 speaker=speaker,
             )
         )
-        sync_res = await anyio.to_thread.run_sync(
-            functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=[envelope]))
-        )
+        accepted_event_ids: list[str] = []
+        if clean_text:
+            segs = [
+                TranscriptSegmentIn(
+                    segment_index=s.segment,
+                    time_seconds=s.start_s,
+                    speaker=s.speaker,
+                    speaker_role=role,
+                    text=s.text,
+                )
+                for s in stt.segments
+                if (s.text or "").strip()
+            ] or [
+                TranscriptSegmentIn(
+                    segment_index=0,
+                    time_seconds=0.0,
+                    speaker=speaker,
+                    speaker_role=role,
+                    text=clean_text,
+                )
+            ]
+            envelope = D2EventEnvelope(
+                event_id=f"evt-{note_id}",
+                visit_id=visit_id,
+                idempotency_key=f"voice-note:{visit_id}:{note_id}",
+                sync_state=SyncState.SYNCED,
+                event_kind="voice_note",
+                payload=VoiceNotePayload(
+                    voice_note_id=note_id,
+                    transcript_text=clean_text,
+                    speaker=speaker,
+                    duration_seconds=round(stt.duration_ms / 1000.0, 2),
+                    segments=segs,
+                ),
+            )
+            sync_res = await anyio.to_thread.run_sync(
+                functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=[envelope]))
+            )
+            accepted_event_ids = list(sync_res.accepted_event_ids)
+            visit_revision = sync_res.visit_revision
+        else:
+            visit_revision = (await anyio.to_thread.run_sync(pipeline.get_checklist_y, visit_id)).visit_revision
+
         checklist_y = await anyio.to_thread.run_sync(pipeline.get_checklist_y, visit_id)
         readiness = await anyio.to_thread.run_sync(pipeline.get_readiness_report, visit_id)
     missing_slots = [
@@ -1152,14 +1162,23 @@ async def upload_visit_voice_note(
         for item in seg.items
         if item.required and item.status.value in ("missing", "conflict")
     ][:3]
+    reply = (
+        build_copilot_reply(clean_text, missing_slots, language=language)
+        if clean_text
+        else (
+            "Aufnahme gespeichert (keine Sprache erkannt)."
+            if language == "de"
+            else "Recording saved (no speech detected)."
+        )
+    )
     return {
         "visit_id": visit_id,
         "audio_id": note_id,
-        "transcript_text": stt.text,
+        "transcript_text": clean_text,
         "voice_engine": stt.engine,
         "residency": stt.residency,
-        "visit_revision": sync_res.visit_revision,
-        "accepted_event_ids": list(sync_res.accepted_event_ids),
-        "copilot_reply": build_copilot_reply(stt.text, missing_slots, language=language),
+        "visit_revision": visit_revision,
+        "accepted_event_ids": accepted_event_ids,
+        "copilot_reply": reply,
         "readiness": readiness.model_dump(mode="json"),
     }
