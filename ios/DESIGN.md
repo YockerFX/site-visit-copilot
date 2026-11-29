@@ -84,6 +84,49 @@ content heading, no bar title.
 - Submitted: icon, title, one summary line, Back to today.
 - Settings: header, account and connection cards, developer options collapsed under Advanced.
 
+## Camera flow
+
+Tapping Take photo opens a full-screen camera (`GuidedCameraView`, cover over the step screen). Top to bottom:
+Close (labelled "Close camera"), a dark card with the step title and one-line instruction, four rounded
+framing corners (`FramingGuideShape`, 70% white, decorative), one status line, and the control deck on an ink
+bar: Auto/Manual pill (left, 52 pt), shutter (centre, 72 pt ring, label "Take photo") and flashlight (right).
+Auto is on by default; the shutter is always there.
+
+Status line (icon + words, mirrors the coach state; `CameraStatusMapper`): "Point at the meter cabinet" /
+"Hold still" / "Clear view, taking photo" / "Photo taken" / "Camera stopped. Tap to try again." (tappable) /
+"Manual mode. Tap the shutter." (Auto off, or the on-device engine is unavailable) / "Camera is off. ...".
+Changes are announced to VoiceOver (`AccessibilityNotification.Announcement`). The pill label reads
+"Automatic photo: on/off". The simulator shows a calm placeholder with a "Simulate auto-snap" button.
+
+Every photo (auto or manual) goes to `GuidedCameraReviewView` first: white flash <= 150 ms (skipped with
+Reduce Motion) and a medium haptic, then the photo, the quality in words ("Sharp and readable" or the retake
+hint), the category badge, up to 3 quick facts ("Meter: Ferraris"), "Use photo" (76 pt) and "Retake photo".
+A photo that fails the quality check makes Retake primary; "Keep this photo" appears from the second try.
+Nothing is saved before "Use photo". Auto-snap runs only while the camera is on screen and no photo waits for
+review; closing the camera stops the camera, drops an unsaved photo and turns auto-snap off. Saving shows
+"Photo saved: <step>" on the step screen for 4 seconds and moves to the next step.
+
+## Category badges
+
+`ReonicCategoryBadge`: capsule, `.footnote` semibold (13 pt, scales), icon + label, hue at 12% as the
+background, dark text. Never colour alone, never solid. Groups (`ReonicTheme.Colors.category*`, hex pairs in
+`ReonicTheme.CategoryHex`):
+
+| Group | Hue | Text | Icon | Maps from |
+|---|---|---|---|---|
+| Electrical | amber #F59E0B | #78350F | bolt.fill | meter cabinet, main fuse, HAK, wallbox |
+| Heating | terracotta #D9622B | #7C2D12 | flame.fill | heat pump, heating, nameplate, outdoor unit |
+| Solar | sky #53BDEB | #0C4A6E | sun.max.fill | roof views, PV |
+| Storage | emerald #10B981 | #065F46 | battery.100.bolt | battery |
+| Safety | red #E5533F | #8F2A1C | exclamationmark.shield.fill | asbestos, hazards (text match) |
+| General | zinc #71717A | #3F3F46 | square.grid.2x2.fill | other |
+
+Text contrast is 6.3:1 or better on the tinted background over white, #F4F4F5 and #FDFDFB (checked in
+`CategoryBadgeTests`, helper `ReonicContrast`). Severity keeps its own solid colours and icons (warning
+triangle, critical octagon); the Safety badge never replaces a severity row, it only labels the topic.
+Used on visit cards and the visit header (job types, max 3 plus "+N"), watch-out rows (inferred from the text,
+omitted when nothing matches), the photo review, and the checklist sheet (slot target).
+
 ## Accessibility checklist
 
 Dynamic Type everywhere (no fixed point sizes in the main flow); icon-only buttons have labels (speaker,

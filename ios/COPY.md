@@ -77,6 +77,13 @@ Rules applied: sentence case; titles 3 to 6 words; instructions about 14 words o
 | Auto capture | (hints) Toggles automatic photo capture when equipment is detected | Turns automatic photos on or off |
 | Auto capture | (hints) Opens photo details to reassign slot or delete | Opens the photo to move or delete it |
 | Auto capture | Retry | Try again |
+| Camera flow | (new) | Point at the meter cabinet / Hold still / Clear view, taking photo / Photo taken |
+| Camera flow | (new) | Manual mode. Tap the shutter. / Camera is off. Turn on camera access in iPhone Settings. |
+| Camera flow | (new) | Auto / Manual (a11y: Automatic photo: on / off / not available), Close (a11y: Close camera) |
+| Camera flow | (new) | Simulate auto-snap (simulator only) |
+| Photo review | (new) | Check the photo / Sharp and readable / For step: Meter cabinet (open) / Use photo / Retake photo / Keep this photo |
+| Photo review | (new) | Photo saved: Meter cabinet (open) (step screen, 4 seconds) |
+| Category badges | (new) | Electrical, Heating, Solar, Storage, Safety, General; job types keep their names; "+N" when more than 3 |
 | Camera banners | Scanning — point at meter cabinet, heat pump, or roof | Point the camera at the meter cabinet, heat pump, or roof |
 | Camera banners | AI Auto-Snap paused — tap shutter to capture | Auto photo paused. Tap the shutter to take a photo. |
 | Camera banners | Saved: Meter cabinet | Photo saved: Meter cabinet |
