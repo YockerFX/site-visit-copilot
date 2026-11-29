@@ -64,6 +64,7 @@
           "fact_keys": [
             "roof.material",
             "roof.obstacles",
+            "roof.existing_systems",
             "roof.asbestos_suspect"
           ],
           "expects_number": false,

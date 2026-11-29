@@ -46,15 +46,15 @@ class D1Intake(BaseModel):
     era_bucket: EraBucket | None = None
     project_scope: list[ProjectScope] = Field(min_length=1)
     building_type: BuildingType = BuildingType.SFH
-    street_address: str | None = None
-    city: str | None = None
+    street_address: str | None = Field(default=None, max_length=256)
+    city: str | None = Field(default=None, max_length=256)
     lat: float | None = Field(default=None, ge=-90.0, le=90.0)
     lon: float | None = Field(default=None, ge=-180.0, le=180.0)
     hp_neighbour_distance_m: float | None = Field(default=None, gt=0.0, le=500.0)
     hp_placement: Literal["free_field", "single_wall", "corner"] = "single_wall"
-    hp_archetype_id: str | None = None
-    checklist_id: str = "reonic_h360_offer_en"
-    visit_label: str | None = None
+    hp_archetype_id: str | None = Field(default=None, max_length=128)
+    checklist_id: str = Field(default="reonic_h360_offer_en", max_length=128)
+    visit_label: str | None = Field(default=None, max_length=256)
 
     @field_validator("project_scope")
     @classmethod
@@ -484,13 +484,13 @@ class ItemPatchRequest(BaseModel):
     expected_item_revision: int = Field(ge=1)
     actor: Literal["consultant", "planner", "homeowner"] = "consultant"
     action: Literal["set_value", "mark_not_applicable", "clear", "unlock", "sign"]
-    part_id: str | None = None
-    text_value: str | None = None
-    selected_part_id: str | None = None
+    part_id: str | None = Field(default=None, max_length=128)
+    text_value: str | None = Field(default=None, max_length=8000)
+    selected_part_id: str | None = Field(default=None, max_length=128)
     checked: bool | None = None
-    attachment_ids: list[str] | None = None
-    signer_name: str | None = None
-    note: str | None = None
+    attachment_ids: list[str] | None = Field(default=None, max_length=50)
+    signer_name: str | None = Field(default=None, max_length=256)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class FlagPatchRequest(BaseModel):
@@ -498,10 +498,10 @@ class FlagPatchRequest(BaseModel):
 
     status: Literal["confirmed", "dismissed", "resolved"]
     actor: Literal["consultant", "planner"] = "consultant"
-    resolution_note: str | None = None
-    override_item_id: str | None = None
-    override_part_id: str | None = None
-    override_value: str | None = None
+    resolution_note: str | None = Field(default=None, max_length=2000)
+    override_item_id: str | None = Field(default=None, max_length=128)
+    override_part_id: str | None = Field(default=None, max_length=128)
+    override_value: str | None = Field(default=None, max_length=2000)
 
 
 class SSEEventPayload(BaseModel):

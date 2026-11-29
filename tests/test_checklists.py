@@ -64,7 +64,7 @@ def test_health_and_auth_guards(isolated_client, monkeypatch: pytest.MonkeyPatch
     assert client.get("/api/checklists/templates", headers={"Authorization": "Bearer wrong"}).status_code == 401
 
     monkeypatch.delenv("API_TOKEN", raising=False)
-    assert client.get("/api/checklists/templates", headers=AUTH_HEADERS).status_code == 503
+    assert client.get("/api/checklists/templates", headers=AUTH_HEADERS).status_code == 401  # app.auth fails closed without API_TOKEN
 
 
 def test_reonic_example_template_loaded_and_filterable(isolated_client):

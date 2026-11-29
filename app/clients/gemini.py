@@ -1,10 +1,13 @@
 """Single entry point to Gemini (generate_content + v1beta decisions.create).
 
-Every live response is cached atomically by SHA-256 hash to preserve quota and
-guarantee deterministic replay. Both live and offline (`MOCK_GEMINI=1`) decision
-calls strictly validate and normalize questions against the exact `v1beta`
-`gemini-decision-1` wire schema so malformed payloads fail fast locally rather
-than returning HTTP 400 in production.
+Every live response is cached atomically by SHA-256 hash and encrypted at rest
+with Fernet (0700 dir, 0600 files; key from `CACHE_KEY`, falling back to
+`GEMINI_API_KEY`) to preserve quota and guarantee deterministic replay without
+storing plaintext homeowner data on disk. Logs never include prompt or input
+text (only short SHA-256 hashes). Both live and offline (`MOCK_GEMINI=1`)
+decision calls strictly validate and normalize questions against the exact
+`v1beta` `gemini-decision-1` wire schema so malformed payloads fail fast locally
+rather than returning HTTP 400 in production.
 """
 
 from __future__ import annotations
@@ -104,23 +107,24 @@ def _reset_clients() -> None:
         _decisions_client = None
 
 
+def _short_hash(text: str) -> str:
+    """Return a short non-reversible SHA-256 prefix for structured logs."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def _fernet() -> Fernet:
-    """Derive a Fernet key from GEMINI_API_KEY for encrypted-at-rest cache entries."""
-    key = os.environ.get("GEMINI_API_KEY", "")
+    """Derive a Fernet key for encrypted-at-rest cache entries.
+
+    Uses `CACHE_KEY` when set, falling back to `GEMINI_API_KEY` only when
+    `CACHE_KEY` is unset or empty.
+    """
+    key = os.environ.get("CACHE_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not key:
-        raise RuntimeError("GEMINI_API_KEY is not set (needed to decrypt the cache)")
-    digest = hashlib.sha256(b"svc-cache:" + key.encode()).digest()
+        raise RuntimeError(
+            "CACHE_KEY (or fallback GEMINI_API_KEY) is not set (needed for encrypted cache)"
+        )
+    digest = hashlib.sha256(b"svc-cache:" + key.encode("utf-8")).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
-
-
-def _cache_read(path: Path) -> dict[str, Any] | None:
-    """Read and decrypt a Fernet-encrypted cache entry; return None on miss or key mismatch."""
-    return _read_cache_json(path, require_decision_shape=False)
-
-
-def _cache_write(path: Path, data: dict[str, Any]) -> None:
-    """Atomically write a Fernet-encrypted cache entry with 0600 permissions."""
-    _atomic_write_json(path, data)
 
 
 def _evict_corrupt_cache(path: Path, reason: str) -> None:
@@ -135,59 +139,68 @@ def _evict_corrupt_cache(path: Path, reason: str) -> None:
         )
 
 
-def _read_cache_json(
+def _cache_read(
     path: Path,
     *,
     require_decision_shape: bool = False,
 ) -> dict[str, Any] | None:
-    """Read, decrypt, and validate a cached JSON file; auto-evict if corrupted or unreadable."""
+    """Read, decrypt, and validate a Fernet-encrypted cache entry.
+
+    Returns None on cache miss, key mismatch, or legacy plaintext entry.
+    """
     try:
-        raw_bytes = path.read_bytes()
+        raw = path.read_bytes()
     except FileNotFoundError:
         return None
 
     try:
-        decrypted = _fernet().decrypt(raw_bytes)
+        fernet = _fernet()
+    except RuntimeError:
+        # no CACHE_KEY / GEMINI_API_KEY (e.g. MOCK_GEMINI=1 on a fresh machine): a miss, not a crash
+        return None
+
+    try:
+        decrypted = fernet.decrypt(raw)
     except InvalidToken:
-        _evict_corrupt_cache(path, "InvalidToken")
+        log.warning(
+            "gemini.cache unreadable path=%s (other key or legacy plaintext), treating as miss",
+            path.name,
+        )
         return None
 
     try:
-        raw = decrypted.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        _evict_corrupt_cache(path, type(exc).__name__)
-        return None
-
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        parsed = json.loads(decrypted.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         _evict_corrupt_cache(path, type(exc).__name__)
         return None
 
     if not isinstance(parsed, dict):
         _evict_corrupt_cache(path, f"unexpected_{type(parsed).__name__}")
         return None
-    if require_decision_shape and not isinstance(parsed.get("answers"), dict):
-        _evict_corrupt_cache(path, "missing_answers_dict")
-        return None
+    if require_decision_shape:
+        answers = parsed.get("answers")
+        if not isinstance(answers, dict) or not answers:
+            _evict_corrupt_cache(path, "missing_or_empty_answers")
+            return None
     return parsed
 
 
-def _atomic_write_json(path: Path, data: Any) -> None:
-    """Encrypt and write JSON atomically (0600) via same-directory temp file + os.replace()."""
+def _cache_write(path: Path, data: dict[str, Any]) -> None:
+    """Atomically write a Fernet-encrypted cache entry (dir 0700, file 0600)."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name != "nt":
         path.parent.chmod(0o700)
-    serialized = json.dumps(data, ensure_ascii=False).encode("utf-8")
-    encrypted = _fernet().encrypt(serialized)
+    token = _fernet().encrypt(json.dumps(data, ensure_ascii=False).encode("utf-8"))
     unique_suffix = f"{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}"
     tmp_path = path.parent / f".{path.name}.{unique_suffix}.tmp"
     replaced = False
     try:
         fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as fh:
-            fh.write(encrypted)
+            fh.write(token)
             fh.flush()
+        if os.name != "nt":
+            os.chmod(tmp_path, 0o600)
 
         for attempt in range(_ATOMIC_REPLACE_RETRIES):
             try:
@@ -198,6 +211,8 @@ def _atomic_write_json(path: Path, data: Any) -> None:
                 if attempt == _ATOMIC_REPLACE_RETRIES - 1:
                     raise
                 time.sleep(0.005 * (2**attempt))
+        if os.name != "nt":
+            path.chmod(0o600)
     finally:
         if not replaced:
             try:
@@ -504,15 +519,15 @@ def _normalize_decision_input(
 
 
 def _summarize_input_for_log(input_content: str | Sequence[Mapping[str, Any]]) -> str:
-    """Summarize decision input for structured logs without logging raw text or media bytes."""
+    """Summarize decision input for structured logs using only lengths and short hashes."""
     if isinstance(input_content, str):
-        return f"text(len={len(input_content)})"
+        return f"text(len={len(input_content)}, sha256={_short_hash(input_content)})"
     parts: list[str] = []
     for item in input_content:
         block_type = str(item.get("type", "unknown"))
         if block_type == "text":
             text_val = str(item.get("text", ""))
-            parts.append(f"text(len={len(text_val)})")
+            parts.append(f"text(len={len(text_val)}, sha256={_short_hash(text_val)})")
         else:
             mime = str(item.get("mime_type", "unknown"))
             data_val = item.get("data")
@@ -726,7 +741,7 @@ def decide(
     cache_path, digest = _decision_cache_path(resolved_model, normalized_input, normalized_questions)
     input_summary = _summarize_input_for_log(normalized_input)
 
-    cached_payload = _read_cache_json(cache_path, require_decision_shape=True)
+    cached_payload = _cache_read(cache_path, require_decision_shape=True)
     if cached_payload is not None:
         cached_payload["cached"] = True
         log.info(
@@ -768,7 +783,8 @@ def decide(
         latency_ms,
     )
 
-    _atomic_write_json(cache_path, payload)
+    if isinstance(payload.get("answers"), dict) and payload["answers"]:
+        _cache_write(cache_path, payload)
     return payload
 
 
@@ -787,7 +803,7 @@ async def decide_async(
     input_summary = _summarize_input_for_log(normalized_input)
 
     cached_payload = await asyncio.to_thread(
-        _read_cache_json, cache_path, require_decision_shape=True
+        _cache_read, cache_path, require_decision_shape=True
     )
     if cached_payload is not None:
         cached_payload["cached"] = True
@@ -837,7 +853,8 @@ async def decide_async(
         payload["latency_ms"],
     )
 
-    await asyncio.to_thread(_atomic_write_json, cache_path, payload)
+    if isinstance(payload.get("answers"), dict) and payload["answers"]:
+        await asyncio.to_thread(_cache_write, cache_path, payload)
     return payload
 
 
@@ -868,7 +885,7 @@ def generate_json(
         h.update(img)
 
     path = CACHE / f"{h.hexdigest()}.json"
-    cached = _read_cache_json(path, require_decision_shape=False)
+    cached = _cache_read(path, require_decision_shape=False)
     if cached is not None:
         return cached
     if _is_mock_mode():
@@ -889,9 +906,9 @@ def generate_json(
     )
     latency_ms = int((time.perf_counter() - t0) * 1000)
     log.info(
-        "gemini.generate_json model=%s prompt_chars=%d attachments=%d mimes=%s latency_ms=%d",
+        "gemini.generate_json model=%s prompt_sha256=%s attachments=%d mimes=%s latency_ms=%d",
         model,
-        len(prompt),
+        _short_hash(prompt),
         len(images),
         resolved_mimes,
         latency_ms,
@@ -899,5 +916,12 @@ def generate_json(
     if not resp.text:
         raise RuntimeError(f"Gemini generate_content returned empty text for model={model}")
     data = json.loads(resp.text)
-    _atomic_write_json(path, data)
+    if isinstance(data, dict):
+        _cache_write(path, data)
+    else:
+        log.warning(
+            "gemini.generate_json non_object_response model=%s type=%s (not cached)",
+            model,
+            type(data).__name__,
+        )
     return data

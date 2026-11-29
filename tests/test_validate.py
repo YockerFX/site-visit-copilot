@@ -179,3 +179,13 @@ def test_heater_photo_asks_for_tank():
     res, _ = run({"slot_id": "heater_photo", "quality_issues": [],
                   "observations": [obs("hot_water.tank_present", value="true")]}, slot="heater_photo")
     assert [f.key for f in res.facts] == ["hot_water.tank_present"]
+
+
+def test_roof_overview_1_existing_systems_prompt_and_parse():
+    res, seen = run({"slot_id": "roof_overview_1", "quality_issues": [],
+                     "observations": [obs("roof.existing_systems", "bare roof", value="none")]},
+                    slot="roof_overview_1")
+    prompt = seen["prompt"]
+    assert 'roof.existing_systems = ["none"]' in prompt
+    assert "only partly visible" in prompt
+    assert [(f.key, f.value) for f in res.facts] == [("roof.existing_systems", ["none"])]

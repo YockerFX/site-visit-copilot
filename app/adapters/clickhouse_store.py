@@ -550,7 +550,8 @@ def _load_dotenv_into_env() -> None:
         k, v = line.split("=", 1)
         key = k.strip()
         val = v.strip().strip('"').strip("'")
-        if key and key not in os.environ:
+        # Only ClickHouse settings: re-importing every key would resurrect env vars tests or ops removed.
+        if key.startswith("CLICKHOUSE_") and key not in os.environ:
             os.environ[key] = val
 
 

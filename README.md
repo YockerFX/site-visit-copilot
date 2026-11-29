@@ -14,6 +14,8 @@ An AI-native site-visit copilot and backoffice data pipeline built for **Big Ber
 6. [FastAPI Server Architecture & Route Reference](#6-fastapi-server-architecture--route-reference)
 7. [Quickstart (Backend, Backoffice & Eval Harness)](#7-quickstart-backend-backoffice--eval-harness)
 8. [Team & Repository Layout](#8-team--repository-layout)
+9. [Known Limitations](#9-known-limitations)
+10. [Image Sources](#10-image-sources)
 
 ---
 
@@ -155,9 +157,14 @@ uv sync --dev
 
 # Copy and configure environment (.env is gitignored — NEVER commit secrets)
 cp .env.example .env
+# Every /api route except GET /api/health needs a bearer token; generate one locally:
+grep -q '^API_TOKEN=.' .env || echo "API_TOKEN=$(openssl rand -hex 24)" >> .env
 
-# Run the FastAPI server on http://127.0.0.1:8000 (Swagger docs at /docs)
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+# Run the FastAPI server on http://127.0.0.1:8000 (Swagger docs only with ENABLE_DOCS=1)
+uv run --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Call it with the token, e.g.
+curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:8000/api/visits
 ```
 
 ### 2. Backoffice UI (React + Vite)
@@ -178,6 +185,11 @@ uv run pytest -q
 
 # Run eval harness (set MOCK_GEMINI=0 to score live against Gemini + ClickHouse Cloud)
 uv run python -m app.pipeline.eval --mock
+
+# End-to-end over HTTP with the real key (10 checks: photos, transcript, bbox, flags, update, export)
+bash scripts/e2e.sh
+# Accuracy A/B on our own visits (photos + full transcript), native vs ai_layer fact source
+CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_fact_source
 ```
 
 ---
@@ -192,3 +204,28 @@ uv run python -m app.pipeline.eval --mock
 - **`backoffice/`** — React/Vite/Tailwind/shadcn Backoffice Review UI
 - **`data_seed/` & `fixtures/`** — Open-data fallback seeds, provenance docs, golden visits & 32-fact gold calibration
 - **`docs/`** — [`FRONTEND_HANDOFF.md`](docs/FRONTEND_HANDOFF.md), [`CHRIS_FIXTURE_HANDOFF.md`](docs/CHRIS_FIXTURE_HANDOFF.md), [`DECISIONS.md`](docs/DECISIONS.md)
+
+---
+
+## 9. Known Limitations
+
+Measured on our own synthetic visits; small sample, not a general accuracy claim.
+
+- **Test set is small.** 2 of our visits (`eval/visits/`, 25 scored facts, photos + full transcripts) plus 2 synthetic fixtures (`fixtures/visits/`). Latest A/B: 23/25 facts correct with our extraction, 0 hallucinated values; each fixture lists its expected failures under `known_failures`.
+- **Latency.** Cold cloud calls take about 6-14 s per photo and about 27 s for a 77-segment transcript (Lindenweg: 132 s end to end). Analysis runs per upload, so in the field it overlaps with capture; numbers with a warm cache are not representative.
+- **Vague answers.** Relative or seasonal phrases ("before summer") are converted with the visit date and can land on the boundary between two timeline options.
+- **Flags.** The asbestos rule can show two cards for one roof (build-year prior and photo finding); a deterministic transcript rule can raise a listed-building conflict against the model's value. Both are visible to the planner, nothing is cleared automatically.
+- **Safety keys are photo-only.** Asbestos, meter board, fuses, cover and main fuse are never taken from speech; without a photo they stay missing on purpose.
+- **Auth is one shared token** (`API_TOKEN`). Fine for a demo device, not for several users; there is no per-device rotation yet.
+- **Not deployed.** The backend runs locally (laptop or hotspot); there is no HTTPS hosting, CI, backup or monitoring yet.
+- **Data retention.** There is no delete route or retention job for visits yet (#47).
+- **On-device model.** Gemma 4 E2B runs only on a real iPhone (2.6 GB model file); the simulator and older phones fall back to Apple Vision OCR.
+
+Open security follow-ups are tracked in issues #45, #46, #47 and #51.
+
+## 10. Image Sources
+
+- **Eval and demo visit photos** (`eval/visits/*/photos/`, `backoffice/public/demo-photos/`): synthetic images generated for this project (generator: to be confirmed by the team). They show no real property, person or customer. EXIF/GPS is not present in the committed files.
+- **Pitch assets** (`docs/pitch-assets/`): created for this project.
+- **No real customer data** is in the repository. The organiser's challenge material under `docs/knowledge-base/01 Challenge/Raw/` is theirs; check redistribution before publishing it.
+- **Open data** used for priors (census, grid operators) is listed with licences in [`data_seed/PROVENANCE.md`](data_seed/PROVENANCE.md).

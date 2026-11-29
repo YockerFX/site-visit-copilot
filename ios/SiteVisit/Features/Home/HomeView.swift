@@ -15,7 +15,8 @@ struct HomeView: View {
     }
 
     private var laterVisits: [VisitSummary] {
-        viewModel.visits.filter { $0.id != currentVisit?.id }
+        // ponytail: "HH:MM – HH:MM" strings sort chronologically; parse if formats diverge.
+        viewModel.visits.filter { $0.id != currentVisit?.id }.sorted { ($0.scheduledWindow ?? "") < ($1.scheduledWindow ?? "") }
     }
 
     var body: some View {

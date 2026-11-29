@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import logging
 from collections.abc import Callable, Iterable
+from datetime import date
 from typing import Any
 
 import numpy as np
@@ -607,13 +608,14 @@ def facts_from_transcript(
     call: Callable[..., dict] = generate_json,
     source_id: str | None = None,
     source_type: str = "transcript",
+    visit_date: date | None = None,
 ) -> list[FactCandidate]:
     """Run the quote-grounded transcript extraction and return canonical fact candidates.
 
     ``source_id`` namespaces the fact ids (D2 uses the event id); a later statement of the same
     speaker on the same canonical key supersedes the earlier one.
     """
-    result = extract_transcript(transcript, call=call)
+    result = extract_transcript(transcript, call=call, visit_date=visit_date)
     segments = transcript.get("segments") or []
     prefix = source_id or str(transcript.get("id") or "transcript")
     stype: Any = source_type if source_type in ("transcript", "voice_note", "chat") else "transcript"

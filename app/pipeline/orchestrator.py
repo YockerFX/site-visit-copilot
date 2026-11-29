@@ -12,12 +12,16 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
+
+pillow_heif.register_heif_opener()
+Image.MAX_IMAGE_PIXELS = 40_000_000
 
 from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
@@ -102,10 +106,11 @@ _ALLOWED_PHOTO_MIMES: frozenset[str] = frozenset(
         "application/pdf",
     }
 )
-_PILLOW_PROCESSABLE_MIMES: dict[str, str] = {
-    "image/jpeg": "JPEG",
-    "image/png": "PNG",
-    "image/webp": "WEBP",
+_PILLOW_PROCESSABLE_MIMES: dict[str, tuple[str, str]] = {
+    "image/jpeg": ("JPEG", "image/jpeg"),
+    "image/png": ("PNG", "image/png"),
+    "image/webp": ("WEBP", "image/webp"),
+    "image/heic": ("JPEG", "image/jpeg"),
 }
 
 
@@ -215,28 +220,55 @@ def _validate_visit_id(visit_id: str) -> str:
     return cleaned
 
 
-def _strip_exif_and_transpose(data: bytes, mime_type: str) -> bytes:
-    """Strip EXIF GPS metadata and normalize orientation via Pillow for images; pass PDFs through."""
-    fmt = _PILLOW_PROCESSABLE_MIMES.get(mime_type)
-    if fmt is None:
-        # PDFs and HEIC pass straight through after magic-byte validation.
-        return data
+def _strip_exif_and_transpose(data: bytes, mime_type: str) -> tuple[bytes, str]:
+    """Strip EXIF/GPS metadata and re-encode images (fail closed); pass PDFs through."""
+    if mime_type == "application/pdf":
+        return data, "application/pdf"
+
+    target = _PILLOW_PROCESSABLE_MIMES.get(mime_type)
+    if target is None:
+        raise UnsupportedMediaTypeError(f"Unsupported image MIME type: {mime_type!r}")
+    fmt, out_mime = target
+    max_pixels = Image.MAX_IMAGE_PIXELS or 40_000_000
+
     try:
         with Image.open(io.BytesIO(data)) as raw_img:
+            width, height = raw_img.size
+            if width * height > max_pixels:
+                raise ValidationDomainError(
+                    f"Image dimensions {width}x{height} exceed maximum allowed pixels ({max_pixels}).",
+                    error_code="PAYLOAD_TOO_LARGE",
+                )
+            raw_img.load()
             transposed = ImageOps.exif_transpose(raw_img)
+            transposed.info.clear()
             out = io.BytesIO()
             if fmt == "JPEG":
-                rgb_img = transposed.convert("RGB") if transposed.mode not in ("RGB", "L") else transposed
+                if transposed.mode in ("RGBA", "LA", "PA"):
+                    rgba = transposed.convert("RGBA")
+                    bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                    bg.paste(rgba, mask=rgba.getchannel("A"))
+                    rgb_img = bg
+                elif transposed.mode not in ("RGB", "L"):
+                    rgb_img = transposed.convert("RGB")
+                else:
+                    rgb_img = transposed
                 rgb_img.save(out, format="JPEG", quality=92)
             elif fmt == "PNG":
                 transposed.save(out, format="PNG")
             else:
                 transposed.save(out, format="WEBP", quality=90)
             cleaned = out.getvalue()
-            return cleaned if cleaned else data
-    except (OSError, ValueError, UnidentifiedImageError):
-        # Allow valid magic-byte synthetic test buffers to proceed cleanly.
-        return data
+            if not cleaned:
+                raise UnsupportedMediaTypeError("Image re-encoding produced empty output.")
+            return cleaned, out_mime
+    except Image.DecompressionBombError as exc:
+        raise ValidationDomainError(
+            "Image exceeds maximum allowed pixel count.",
+            error_code="PAYLOAD_TOO_LARGE",
+        ) from exc
+    except (OSError, ValueError, UnidentifiedImageError, SyntaxError) as exc:
+        raise UnsupportedMediaTypeError("Unable to decode or re-encode uploaded image.") from exc
 
 
 def _build_checklist_from_static_mapping(mapping_path: Path) -> Checklist:
@@ -461,7 +493,11 @@ class VisitPipeline:
                 try:
                     return self.compiler.compile_file(path, checklist_id=DEFAULT_CHECKLIST_ID)
                 except (OSError, ValueError, KeyError, json.JSONDecodeError, ValidationError) as exc:
-                    log.warning("Failed to compile checklist at %s: %s", path, exc)
+                    log.warning(
+                        "Failed to compile checklist %s (%s)",
+                        DEFAULT_CHECKLIST_ID,
+                        type(exc).__name__,
+                    )
 
         fallback_checklist = _build_checklist_from_static_mapping(DEFAULT_STATIC_MAPPING_PATH)
         return self.compiler.compile(fallback_checklist, checklist_id=DEFAULT_CHECKLIST_ID)
@@ -664,7 +700,11 @@ class VisitPipeline:
             )
             return state
         except (OSError, ValueError, KeyError, json.JSONDecodeError, ValidationError) as exc:
-            log.warning("Skipping corrupt visit state file %s: %s", state_file, exc)
+            log.warning(
+                "Skipping corrupt visit state for visit %s (%s)",
+                state_file.parent.name,
+                type(exc).__name__,
+            )
             return None
 
     def _load_persisted_visits(self) -> None:
@@ -812,6 +852,26 @@ class VisitPipeline:
             if safe_id in self._visits:
                 return True
             return self._state_path(safe_id).is_file()
+
+    def has_photo_idempotency_key(self, visit_id: str, key: str | None) -> bool:
+        """True when ``key`` already belongs to an accepted photo of ``visit_id``."""
+        cleaned = key.strip() if key else ""
+        if not cleaned:
+            return False
+        try:
+            with self._lock:
+                return cleaned in self._get_state(visit_id).photo_idempotency
+        except (VisitNotFoundError, ValidationDomainError):
+            return False
+
+    def photo_count(self, visit_id: str) -> int:
+        """Return the number of stored photos for ``visit_id`` (0 if not found)."""
+        try:
+            with self._lock:
+                state = self._get_state(visit_id)
+                return len(state.photos)
+        except (VisitNotFoundError, ValidationDomainError):
+            return 0
 
     def create_visit(
         self,
@@ -1055,7 +1115,10 @@ class VisitPipeline:
         return [], None
 
     def _ai_transcript_candidates(
-        self, envelopes: list[D2EventEnvelope]
+        self,
+        envelopes: list[D2EventEnvelope],
+        *,
+        visit_date: date | None = None,
     ) -> dict[str, list[FactCandidate]]:
         """Run the AI layer transcript extraction per event outside any lock; never raises."""
         out: dict[str, list[FactCandidate]] = {}
@@ -1103,7 +1166,11 @@ class VisitPipeline:
             transcript = {"segments": raw_segments}
             try:
                 out[env.event_id] = ai_layer_bridge.facts_from_transcript(
-                    transcript, source_id=prefix, source_type=stype, **self._ai_kwargs()
+                    transcript,
+                    source_id=prefix,
+                    source_type=stype,
+                    visit_date=visit_date,
+                    **self._ai_kwargs(),
                 )
             except Exception as exc:  # noqa: BLE001 - model step must never break the request
                 log.warning("ai_layer transcript step skipped (%s)", type(exc).__name__)
@@ -1145,24 +1212,39 @@ class VisitPipeline:
                 f"MIME type {mime_type!r} is not allowed on the photo endpoint."
             )
 
+        effective_key = (
+            idempotency_key.strip()
+            if idempotency_key and idempotency_key.strip()
+            else None
+        )
         with self._lock:
             state = self._get_state(visit_id)
-            effective_key = (
-                idempotency_key.strip()
-                if idempotency_key and idempotency_key.strip()
-                else None
-            )
             if effective_key and effective_key in state.photo_idempotency:
                 existing_photo_id = state.photo_idempotency[effective_key]
                 existing = state.photos.get(existing_photo_id)
                 if existing is not None:
                     return existing, True
 
-            clean_bytes = _strip_exif_and_transpose(data, mime_type)
+        # Decode and strip EXIF/GPS outside the global lock so large images do not stall other requests.
+        clean_bytes, stored_mime = _strip_exif_and_transpose(data, mime_type)
+        stored_filename = (
+            Path(filename).with_suffix(".jpg").name
+            if mime_type == "image/heic" and stored_mime == "image/jpeg"
+            else Path(filename).name
+        )
+
+        with self._lock:
+            state = self._get_state(visit_id)
+            if effective_key and effective_key in state.photo_idempotency:
+                existing_photo_id = state.photo_idempotency[effective_key]
+                existing = state.photos.get(existing_photo_id)
+                if existing is not None:
+                    return existing, True
+
             media_dir = self._media_dir(state.visit_id)
             media_dir.mkdir(parents=True, exist_ok=True)
             try:
-                saved_path = safe_upload_path(media_dir, filename)
+                saved_path = safe_upload_path(media_dir, stored_filename)
             except ValueError as exc:
                 raise UnsupportedMediaTypeError(str(exc)) from exc
 
@@ -1172,8 +1254,8 @@ class VisitPipeline:
 
             payload = PhotoCapturePayload(
                 photo_id=photo_id,
-                filename=Path(filename).name,
-                mime_type=mime_type,  # type: ignore[arg-type]
+                filename=stored_filename,
+                mime_type=stored_mime,  # type: ignore[arg-type]
                 sha256=sha256_hex,
                 byte_size=len(clean_bytes),
                 hint_part_id=hint_part_id,
@@ -1200,7 +1282,7 @@ class VisitPipeline:
         # Model call runs without the pipeline lock so other requests are not blocked.
         ai_candidates, ai_vision_obs = self._ai_photo_analysis(
             clean_bytes,
-            mime_type,
+            stored_mime,
             photo_id,
             hint_part_id,
             defer_recompute=defer_recompute,
@@ -1283,13 +1365,16 @@ class VisitPipeline:
         # Model calls run before the lock is taken: peek at the seen keys, extract only for
         # events that are not duplicates, then attach the candidates under the lock.
         with self._lock:
-            peek_seen = set(self._get_state(visit_id).seen_sync_keys)
+            peek_state = self._get_state(visit_id)
+            peek_seen = set(peek_state.seen_sync_keys)
+            visit_date = peek_state.created_at.date()
         ai_by_event = self._ai_transcript_candidates(
             [
                 env
                 for env in req.events
                 if env.visit_id == visit_id and env.idempotency_key not in peek_seen
-            ]
+            ],
+            visit_date=visit_date,
         )
 
         with self._lock:
@@ -1942,5 +2027,10 @@ class VisitPipeline:
             raise ValidationDomainError("checklist_id must be non-empty.")
         compiled = self.compiler.compile(checklist, checklist_id=cleaned_id)
         with self._lock:
+            # check and insert under one lock so two requests cannot both pass the check
+            if cleaned_id == DEFAULT_CHECKLIST_ID or cleaned_id in self._checklists:
+                raise ValidationDomainError(
+                    "Checklist ID already exists.", error_code="CHECKLIST_EXISTS"
+                )
             self._checklists[cleaned_id] = compiled
         return _compiled_stats_dict(compiled)

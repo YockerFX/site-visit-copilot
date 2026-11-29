@@ -336,6 +336,6 @@ class ChecklistBlock(_ReonicBaseModel):
 class Checklist(_ReonicBaseModel):
     """Root Reonic checklist template mirroring checklist.types.ts."""
 
-    name: str | None = None
+    name: str | None = Field(default=None, max_length=128)
     type: ChecklistParentType
     blocks: list[ChecklistBlock]

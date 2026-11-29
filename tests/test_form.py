@@ -156,3 +156,6 @@ def test_reonic_map_covers_checklist_when_available():
                     assert mapped <= texts, (item["title"], mapped - texts)
                 if spec["kind"] == "checkbox":
                     assert set(spec["parts"].values()) <= {p["text"] for p in item["parts"]}, item["title"]
+def test_roof_overview_1_asks_for_existing_systems():
+    slots = {s["id"]: s for s in _slots()}
+    assert "roof.existing_systems" in slots["roof_overview_1"]["fact_keys"]

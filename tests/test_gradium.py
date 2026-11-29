@@ -428,8 +428,8 @@ def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_
         ch_store=ClickHouseStore(force_mode="fallback_json"),
     )
     app = create_app(pipeline=pipeline)
-    client = TestClient(app)
     headers = {"Authorization": "Bearer demo-secret-token"}
+    client = TestClient(app, headers=headers)
 
     health = client.get("/health")
     assert health.status_code == 200
@@ -452,6 +452,7 @@ def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_
     # 1. REST voice note into AI Layer VisitPipeline
     assert client.post(
         f"/api/visits/{visit_id}/voice-note",
+        headers={"Authorization": ""},
         files={"audio": ("n.wav", wav, "audio/wav")},
     ).status_code == 401
     vn = client.post(
@@ -498,12 +499,15 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
 
     monkeypatch.setenv("MOCK_GEMINI", "1")
     monkeypatch.setenv("FACT_SOURCE", "native")
+    monkeypatch.setenv("API_TOKEN", "demo-secret-token")
 
     pipeline = VisitPipeline(
         storage_dir=tmp_path / "visits",
         ch_store=ClickHouseStore(force_mode="fallback_json"),
     )
-    client = TestClient(create_app(pipeline=pipeline))
+    client = TestClient(
+        create_app(pipeline=pipeline), headers={"Authorization": "Bearer demo-secret-token"}
+    )
     created = client.post(
         "/api/visits",
         json={"postal_code": "10115", "construction_year": 1968, "project_scope": ["pv", "heat_pump"]},

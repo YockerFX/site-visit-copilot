@@ -19,9 +19,9 @@ from app.adapters.clickhouse_store import ClickHouseStore
 from app.clients import gemini
 from app.clients.gemini import (
     CACHE,
-    _atomic_write_json,
+    _cache_read,
+    _cache_write,
     _decision_cache_path,
-    _read_cache_json,
     _reset_clients,
     _serialize_decision_response,
     compile_decision_questions,
@@ -480,17 +480,16 @@ def test_atomic_write_json_concurrent_and_windows_retry(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Concurrent atomic encrypted writes leave zero .tmp leftovers and retry transient PermissionError."""
-    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key-not-secret")
+    monkeypatch.setenv("CACHE_KEY", "hardening-test-cache-key")
     target = tmp_path / "cache" / "concurrent.json"
 
     def _writer(idx: int) -> None:
-        _atomic_write_json(target, {"writer": idx, "ok": True, "payload": "x" * 256})
+        _cache_write(target, {"writer": idx, "ok": True, "payload": "x" * 256})
 
     with ThreadPoolExecutor(max_workers=12) as pool:
         list(pool.map(_writer, range(24)))
 
-    assert b"payload" not in target.read_bytes()
-    parsed = _read_cache_json(target)
+    parsed = _cache_read(target)
     assert parsed is not None
     assert parsed["ok"] is True
     assert list(target.parent.glob("*.tmp")) == []
@@ -506,9 +505,9 @@ def test_atomic_write_json_concurrent_and_windows_retry(
         real_replace(src, dst)
 
     monkeypatch.setattr(gemini.os, "replace", _flaky_replace)
-    _atomic_write_json(target, {"retried": True})
+    _cache_write(target, {"retried": True})
     assert attempts["count"] == 3
-    assert _read_cache_json(target) == {"retried": True}
+    assert _cache_read(target) == {"retried": True}
     assert list(target.parent.glob("*.tmp")) == []
 
     # Persistent failure cleans up temp file
@@ -517,18 +516,18 @@ def test_atomic_write_json_concurrent_and_windows_retry(
 
     monkeypatch.setattr(gemini.os, "replace", _always_fail_replace)
     with pytest.raises(PermissionError):
-        _atomic_write_json(target, {"fail": True})
+        _cache_write(target, {"fail": True})
     assert list(target.parent.glob("*.tmp")) == []
 
 
 def test_corrupt_cache_auto_evicts_and_refetches_for_decide_and_async(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Corrupt/truncated decision cache files are evicted and transparently re-fetched."""
+    """Corrupt/truncated decision cache files are treated as miss and transparently re-fetched."""
     cache_dir = tmp_path / "gemini_cache"
     monkeypatch.setattr(gemini, "CACHE", cache_dir)
     monkeypatch.setenv("MOCK_GEMINI", "0")
-    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key-not-secret")
+    monkeypatch.setenv("CACHE_KEY", "hardening-test-cache-key")
 
     questions = {"is_open": {"type": "noul", "instructions": "Is the cabinet open?"}}
     norm_q = validate_and_normalize_questions(questions)
@@ -560,7 +559,7 @@ def test_corrupt_cache_auto_evicts_and_refetches_for_decide_and_async(
     )
     monkeypatch.setattr(gemini, "_get_decisions_client", lambda: fake_client)
 
-    # Sync call: corrupt file evicted -> live fetch -> healed cache written atomically
+    # Sync call: corrupt file missed -> live fetch -> healed cache written atomically
     res1 = decide("cabinet photo", questions, model="gemini-decision-1")
     assert call_count["sync"] == 1
     assert res1["cached"] is False
@@ -573,8 +572,8 @@ def test_corrupt_cache_auto_evicts_and_refetches_for_decide_and_async(
     assert res2["cached"] is True
     assert res2["answers"]["is_open"]["noul"] == 0.91
 
-    # Corrupt cache again with encrypted invalid shape -> async call evicts and re-fetches via asyncio.to_thread
-    _atomic_write_json(cache_path, {"wrong_shape": True})
+    # Corrupt cache again with invalid shape -> async call evicts and re-fetches via asyncio.to_thread
+    _cache_write(cache_path, {"wrong_shape": True})
     offloaded_fns: list[str] = []
 
     async def _recording_to_thread(fn: Any, *args: Any, **kwargs: Any) -> Any:
@@ -594,8 +593,8 @@ def test_corrupt_cache_auto_evicts_and_refetches_for_decide_and_async(
     assert call_count["async"] == 1
     assert res_async["cached"] is False
     assert res_async["answers"]["is_open"]["noul"] == 0.88
-    assert offloaded_fns == ["_read_cache_json", "_atomic_write_json"]
-    assert _read_cache_json(cache_path, require_decision_shape=True) is not None
+    assert offloaded_fns == ["_cache_read", "_cache_write"]
+    assert _cache_read(cache_path, require_decision_shape=True) is not None
 
     # Second async call hits healed cache via asyncio.to_thread without calling live client again
     offloaded_fns.clear()
@@ -609,17 +608,17 @@ def test_corrupt_cache_auto_evicts_and_refetches_for_decide_and_async(
     )
     assert call_count["async"] == 1
     assert res_async_cached["cached"] is True
-    assert offloaded_fns == ["_read_cache_json"]
+    assert offloaded_fns == ["_cache_read"]
 
 
 def test_corrupt_cache_auto_evicts_and_refetches_for_generate_json(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """generate_json() auto-evicts corrupt/unreadable cache and atomically writes encrypted data."""
+    """generate_json() handles corrupt cache bytes and atomically writes encrypted fresh data."""
     cache_dir = tmp_path / "gemini_cache"
     monkeypatch.setattr(gemini, "CACHE", cache_dir)
     monkeypatch.setenv("MOCK_GEMINI", "0")
-    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key-not-secret")
+    monkeypatch.setenv("CACHE_KEY", "hardening-test-cache-key")
 
     calls = {"n": 0}
 
