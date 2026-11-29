@@ -199,21 +199,6 @@ class SiteVisitUITestCase: XCTestCase {
         tab.tap()
     }
 
-    /// Home -> "Open visit" on the Now card (demo-lindenweg).
-    func openCurrentVisit() {
-        tap("home.now.open")
-        waitFor(element("detail.start"))
-    }
-
-    /// Home -> Now card -> Start visit; waits for the guided capture screen.
-    func startCurrentVisitCapture() {
-        openCurrentVisit()
-        let start = button("detail.start")
-        waitForEnabled(start)
-        start.tap()
-        waitFor(element("capture.shutter"))
-    }
-
     func waitForEnabled(_ element: XCUIElement, timeout: TimeInterval? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let predicate = NSPredicate(format: "exists == true AND enabled == true")
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
@@ -221,44 +206,56 @@ class SiteVisitUITestCase: XCTestCase {
         XCTAssertEqual(result, .completed, "Element not enabled: \(element)", file: file, line: line)
     }
 
-    /// Current "x of N" text of the guided capture header.
-    var captureProgressLabel: String {
-        element("capture.progress").label
+    /// Today -> featured visit (demo-lindenweg) -> visit detail.
+    func openCurrentVisit() {
+        tap("home.now.open")
+        waitFor(element("detail.start"))
     }
 
-    /// Takes one guided photo and waits until the flow reacts: next slot, zone check, or "All photos done".
-    func shootGuidedPhoto(file: StaticString = #filePath, line: UInt = #line) {
-        advanceGuided(using: "capture.shutter", file: file, line: line)
+    /// Visit detail -> Start/Continue Walkthrough; waits for the walkthrough camera.
+    func startWalkthrough() {
+        openCurrentVisit()
+        let start = button("detail.start")
+        waitForEnabled(start)
+        start.tap()
+        waitFor(element("walk.shutter"))
     }
 
-    /// Taps Skip/Next and waits until the flow reacts.
-    func skipGuidedSlot(file: StaticString = #filePath, line: UInt = #line) {
-        advanceGuided(using: "capture.skip", file: file, line: line)
+    /// Walkthrough -> checklist mode of the capture screen.
+    func openChecklistMode() {
+        tap("walk.checklist")
+        // The verify button sits at the bottom of a lazy List; the mode picker is always on screen.
+        waitFor(element("capture.modePicker"))
+        waitFor(element("checklist.slot.roof_overview_1"))
     }
 
-    private func advanceGuided(using identifier: String, file: StaticString, line: UInt) {
-        let before = captureProgressLabel
-        tap(identifier, file: file, line: line)
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if element("zoneCheck.title").exists || element("capture.allDone").exists { return }
-            let progress = element("capture.progress")
-            if progress.exists && progress.label != before { return }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+    /// Checklist mode: slot row -> item sheet -> Take Photo -> camera sheet -> shutter -> Use Photo.
+    func captureSlotPhoto(_ slotId: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap("checklist.slot.\(slotId)", file: file, line: line)
+        tap("Take Photo", file: file, line: line)
+        tap("camera.shutter", file: file, line: line)
+        tap("Use Photo", file: file, line: line)
+        waitForDisappearance(element("camera.shutter"), file: file, line: line)
+    }
+
+    /// Walkthrough: take one unassigned photo and wait for the photo counter to move.
+    func shootWalkthroughPhoto(expectedCount: Int, file: StaticString = #filePath, line: UInt = #line) {
+        tap("walk.shutter", file: file, line: line)
+        waitForLabel(element("walk.note"), contains: "\(expectedCount) photos", file: file, line: line)
+    }
+
+    /// Checklist mode -> "Verify & Review Readiness" -> Readiness Check with a result.
+    func verifyFromChecklist(file: StaticString = #filePath, line: UInt = #line) {
+        let verify = element("checklist.verify")
+        // The button is the last row of a lazy List: it only exists once scrolled into view.
+        var swipes = 0
+        while !(verify.exists && verify.isHittable) && swipes < 10 {
+            app.swipeUp(velocity: .fast)
+            swipes += 1
         }
-        XCTFail("Guided capture did not advance from '\(before)' after tapping \(identifier)", file: file, line: line)
-    }
-
-    /// Expects the "x of N" header to show `text`, e.g. "Photo 2 of 8".
-    func assertProgress(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        waitForLabel(element("capture.progress"), contains: text, file: file, line: line)
-    }
-
-    /// Guided capture -> "Finish visit" -> review screen with a verification result.
-    func finishVisitFromGuidedCapture(file: StaticString = #filePath, line: UInt = #line) {
-        let finish = element("capture.finish").exists ? element("capture.finish") : element("capture.allDone.finish")
-        waitForEnabled(finish, file: file, line: line)
-        finish.tap()
-        waitFor(element("review.outcome"), file: file, line: line)
+        waitFor(verify, file: file, line: line)
+        waitForEnabled(verify, file: file, line: line)
+        verify.tap()
+        waitFor(element("review.outcome"), timeout: 20, file: file, line: line)
     }
 }

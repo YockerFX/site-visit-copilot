@@ -27,6 +27,7 @@ struct ObjectDetailView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("detail.sections")
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(ReonicTheme.Colors.card)
@@ -147,6 +148,7 @@ struct ObjectDetailView: View {
                                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
                                 Spacer()
                                 Text("\(done) of \(total) filled")
+                                    .accessibilityIdentifier("detail.progress")
                                     .font(.footnote.weight(.medium).monospacedDigit())
                                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             }
@@ -192,6 +194,7 @@ struct ObjectDetailView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("detail.flag.\(flag.id)")
                     }
                 }
             }
@@ -385,6 +388,7 @@ struct ObjectDetailView: View {
                 isDisabled: !viewModel.canStartAudit,
                 action: onStartWalkthrough
             )
+            .accessibilityIdentifier("detail.start")
 
             Button(action: onOpenReview) {
                 VStack(spacing: 2) {
@@ -406,6 +410,7 @@ struct ObjectDetailView: View {
             }
             .buttonStyle(ReonicTactileButtonStyle())
             .disabled(!viewModel.canStartAudit)
+            .accessibilityIdentifier("detail.review")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -468,6 +473,7 @@ private struct FlagDetailSheet: View {
                         dismiss()
                     } label: {
                         Label("Confirm Finding on Site", systemImage: "checkmark.circle.fill")
+                            .accessibilityIdentifier("flag.confirm")
                             .foregroundStyle(ReonicTheme.Colors.primaryBlue)
                     }
 

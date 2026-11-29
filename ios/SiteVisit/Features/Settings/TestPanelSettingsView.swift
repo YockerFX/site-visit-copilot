@@ -37,6 +37,7 @@ struct TestPanelSettingsView: View {
                     Task { await container.handleBackendModeChanged() }
                 }
             ))
+            .accessibilityIdentifier("settings.mockBackend")
 
             if !container.config.useMockBackend {
                 VStack(alignment: .leading, spacing: 6) {
@@ -50,6 +51,7 @@ struct TestPanelSettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
+                    .accessibilityIdentifier("settings.backendURL")
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -69,6 +71,7 @@ struct TestPanelSettingsView: View {
 
                     HStack(spacing: 8) {
                         SecureField("Paste API_TOKEN", text: $tokenInput)
+                            .accessibilityIdentifier("settings.token")
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
@@ -86,6 +89,7 @@ struct TestPanelSettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
+                            .accessibilityIdentifier("settings.saveToken")
                         }
                     }
                 }
@@ -105,9 +109,11 @@ struct TestPanelSettingsView: View {
                     }
                 }
                 .disabled(isTestingConnection)
+                .accessibilityIdentifier("settings.testConnection")
 
                 if let connectionStatusText {
                     Text(connectionStatusText)
+                        .accessibilityIdentifier("settings.connectionStatus")
                         .font(.footnote)
                         .foregroundStyle(connectionStatusOK == true ? ReonicTheme.Colors.success : ReonicTheme.Colors.danger)
                 }
@@ -140,6 +146,7 @@ struct TestPanelSettingsView: View {
                 get: { container.config.isLocalVisionEnabled },
                 set: { container.config.isLocalVisionEnabled = $0 }
             ))
+            .accessibilityIdentifier("settings.framingAssist")
         } header: {
             Text("Walkthrough & Voice")
         } footer: {
@@ -168,6 +175,7 @@ struct TestPanelSettingsView: View {
                     Task { await container.applyOfflineSimulation(newValue) }
                 }
             ))
+            .accessibilityIdentifier("settings.simulateOffline")
 
             Button {
                 Task {
@@ -185,6 +193,7 @@ struct TestPanelSettingsView: View {
                 }
             }
             .disabled(isFlushingQueue || !container.syncSnapshot.isOnline)
+            .accessibilityIdentifier("settings.syncNow")
 
             Button("Reset Local Cache", role: .destructive) {
                 Task {
@@ -192,9 +201,11 @@ struct TestPanelSettingsView: View {
                     statusBanner = "Local cache cleared and visits reloaded."
                 }
             }
+            .accessibilityIdentifier("settings.reset")
 
             if let statusBanner {
                 Text(statusBanner)
+                    .accessibilityIdentifier("settings.statusBanner")
                     .font(.footnote)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
             }

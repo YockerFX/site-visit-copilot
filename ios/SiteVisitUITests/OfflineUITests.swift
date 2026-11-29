@@ -1,61 +1,53 @@
 import XCTest
 
-/// "Simulate offline" from launch: capture and finish must show the offline message
-/// and keep every photo/note on the device.
+/// "Simulate offline" from launch: capture and verify must show the offline result and keep
+/// every photo/note on the device.
 final class OfflineUITests: SiteVisitUITestCase {
     override var launchEnvironment: [String: String] { ["SITEVISIT_UITEST_OFFLINE": "1"] }
 
-    func testOfflineFinishShowsOfflineMessageAndKeepsData() {
-        startCurrentVisitCapture()
-        shootGuidedPhoto()
-        let speak = element("capture.speak")
-        speak.tap()
-        waitForLabel(speak, contains: "Stop voice note")
-        speak.tap()
-        waitForLabel(speak, contains: "Record voice note")
+    func testOfflineVerifyShowsOfflineResultAndKeepsData() {
+        startWalkthrough()
+        openChecklistMode()
+        captureSlotPhoto("roof_overview_1")
+        verifyFromChecklist()
 
-        finishVisitFromGuidedCapture()
-        waitForLabel(element("review.outcome"), contains: "Offline or server unreachable")
-        XCTAssertEqual(element("review.counts").label, "1 photos • 1 voice notes captured")
+        XCTAssertTrue(button("review.retry").waitForExistence(timeout: timeout), "Offline shows Retry Verification")
         XCTAssertTrue(element("review.error").exists, "The concrete cause is shown, not only 'offline'")
         attachScreenshot(named: "review-offline")
 
         tap("review.retry")
-        waitForLabel(element("review.outcome"), contains: "Offline or server unreachable")
+        waitFor(button("review.retry"))
 
         tap("review.finishAnyway")
         waitFor(button("forcePass.confirm"))
-        XCTAssertTrue(app.staticTexts["Submitting with offline / manual field exception."].exists)
-        toggleOn(element("forcePass.confirmToggle"), above: button("forcePass.confirm"))
-        tap("forcePass.confirm")
+        setToggle(app.switches["forcePass.confirmToggle"], on: true)
+        let confirm = button("forcePass.confirm")
+        scrollIntoView(confirm)
+        waitForEnabled(confirm)
+        confirm.tap()
 
-        waitFor(element("submitted.title"))
-        waitForLabel(element("submitted.sync"), contains: "Saved offline")
-        XCTAssertTrue(app.staticTexts["1 photos and 1 voice notes submitted"].exists)
+        waitFor(element("submitted.title"), timeout: 20)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Queued")).firstMatch.exists,
+                      "Sync status shows queued uploads while offline")
     }
 
-    func testOfflineVoiceNoteIsSavedLocally() {
-        startCurrentVisitCapture()
-        let speak = element("capture.speak")
-        speak.tap()
-        waitForLabel(speak, contains: "Stop voice note")
-        speak.tap()
+    func testTodayShowsOfflineBanner() {
         XCTAssertTrue(
-            app.staticTexts["Offline mode — WAV note saved locally for sync."].waitForExistence(timeout: timeout)
+            app.staticTexts["Offline — captures save locally and sync automatically."].waitForExistence(timeout: timeout)
         )
     }
 }
 
-/// Toggling "Simulate offline" in Settings at runtime has the same effect.
+/// Toggling "Simulate Offline Mode" in Settings at runtime has the same effect.
 final class OfflineToggleUITests: SiteVisitUITestCase {
-    func testSettingsToggleMakesFinishGoOffline() {
+    func testSettingsToggleMakesVerifyGoOffline() {
         selectTab("Settings")
         setToggle(app.switches["settings.simulateOffline"], on: true)
-        selectTab("Home")
-        startCurrentVisitCapture()
-        shootGuidedPhoto()
-        finishVisitFromGuidedCapture()
-        waitForLabel(element("review.outcome"), contains: "Offline or server unreachable")
-        XCTAssertEqual(element("review.counts").label, "1 photos • 0 voice notes captured")
+        selectTab("Today")
+        startWalkthrough()
+        openChecklistMode()
+        captureSlotPhoto("roof_overview_1")
+        verifyFromChecklist()
+        XCTAssertTrue(button("review.retry").waitForExistence(timeout: timeout))
     }
 }

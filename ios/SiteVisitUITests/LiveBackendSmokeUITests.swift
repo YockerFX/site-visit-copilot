@@ -28,22 +28,14 @@ final class LiveBackendSmokeUITests: SiteVisitUITestCase {
     }
 
     func testHomeLoadsVisitsFromLiveBackend() {
-        waitFor(element("home.greeting"))
+        waitFor(app.navigationBars["Today"])
         XCTAssertFalse(element("home.retry").waitForExistence(timeout: 5), "Live backend at \(liveURL ?? "-") failed to load visits")
     }
 
-    func testVoiceCopilotLoadsVisitAndOpensChecklist() {
-        selectTab("Voice AI")
-        XCTAssertFalse(app.staticTexts["Not connected yet"].exists, "Token missing: set TEST_RUNNER_SITEVISIT_UITEST_TOKEN")
-        waitFor(element("copilot.fullChecklist"), timeout: 20)
-        tap("copilot.fullChecklist")
-        XCTAssertTrue(app.staticTexts["Hide list"].waitForExistence(timeout: timeout))
-        if element("copilot.skip").exists {
-            let before = element("copilot.nextTitle").label
-            tap("copilot.skip")
-            waitForLabel(element("copilot.nextTitle"), contains: "")
-            XCTAssertNotEqual(element("copilot.nextTitle").label, before)
-        }
-        XCTAssertTrue(button("copilot.talk").exists)
+    func testOpenFirstLiveVisitShowsDetail() {
+        let open = waitFor(element("home.now.open"), timeout: 20)
+        open.tap()
+        waitFor(element("detail.start"), timeout: 20)
+        waitForEnabled(button("detail.start"), timeout: 20)
     }
 }

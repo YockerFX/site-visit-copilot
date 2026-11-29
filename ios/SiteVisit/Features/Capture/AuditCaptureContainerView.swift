@@ -164,6 +164,7 @@ private struct SlotCameraSheet: View {
                             }
                             .buttonStyle(ReonicTactileButtonStyle())
                             .accessibilityLabel("Capture photo")
+                            .accessibilityIdentifier("camera.shutter")
                         }
                         .padding(.bottom, 32)
                     }

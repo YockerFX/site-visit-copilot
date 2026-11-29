@@ -54,6 +54,7 @@ struct HomeView: View {
                         }
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.bordered)
+                        .accessibilityIdentifier("home.retry")
                     }
                     .padding(.vertical, 4)
                 }
@@ -103,6 +104,7 @@ struct HomeView: View {
                                 CompactVisitRow(visit: visit)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("home.later.\(visit.id)")
                         }
                     }
                 }
@@ -198,6 +200,7 @@ private struct FeaturedVisitTile: View {
                 systemImage: "arrow.right",
                 action: onOpen
             )
+            .accessibilityIdentifier("home.now.open")
             .padding(.top, 2)
         }
     }

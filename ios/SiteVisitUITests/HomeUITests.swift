@@ -1,44 +1,47 @@
 import XCTest
 
 final class HomeUITests: SiteVisitUITestCase {
-    func testGreetingNowCardAndLaterRowsRender() {
-        waitFor(element("home.greeting"))
-        XCTAssertEqual(element("home.greeting").label, "Hello, Uwe")
-        XCTAssertTrue(app.staticTexts["3 visits today"].exists)
-        XCTAssertEqual(element("home.now.label").label.uppercased(), "NOW")
+    func testTodayFeaturedVisitAndLaterRowsRender() {
+        waitFor(app.navigationBars["Today"])
+        let open = waitFor(button("home.now.open"))
+        XCTAssertEqual(open.label, "Continue Visit", "demo-lindenweg is seeded as in progress")
         XCTAssertTrue(app.staticTexts["Lindenweg 7"].exists)
-        XCTAssertTrue(app.staticTexts["Later today"].exists)
+        XCTAssertTrue(app.staticTexts["2 items need review"].exists)
         XCTAssertTrue(element("home.later.demo-sonnenallee").exists)
         XCTAssertTrue(element("home.later.demo-neubauweg").exists)
         attachScreenshot(named: "home")
     }
 
+    func testLaterTodayIsOrderedByTime() {
+        let early = waitFor(element("home.later.demo-sonnenallee"))   // 13:00
+        let late = waitFor(element("home.later.demo-neubauweg"))      // 15:30
+        XCTAssertLessThan(early.frame.minY, late.frame.minY, "13:00 visit must be listed before 15:30")
+    }
+
     func testOpenVisitOpensCurrentVisitAndBackReturns() {
         openCurrentVisit()
-        XCTAssertEqual(element("detail.address").label, "Lindenweg 7")
-        XCTAssertFalse(app.tabBars.firstMatch.isHittable, "Tab bar should be hidden on the visit screen")
-        tap("detail.back")
-        waitFor(element("home.greeting"))
-        XCTAssertTrue(app.tabBars.buttons["Home"].isHittable)
+        XCTAssertTrue(app.navigationBars["Lindenweg 7"].exists)
+        app.navigationBars["Lindenweg 7"].buttons.firstMatch.tap()
+        waitFor(element("home.now.open"))
+        XCTAssertTrue(app.tabBars.buttons["Today"].isHittable)
     }
 
     func testEachLaterRowOpensItsVisit() {
         for (id, address) in [("demo-sonnenallee", "Sonnenallee 12"), ("demo-neubauweg", "Neubauweg 4")] {
             tap("home.later.\(id)")
-            waitFor(element("detail.address"))
-            XCTAssertEqual(element("detail.address").label, address)
-            tap("detail.back")
-            waitFor(element("home.greeting"))
+            let nav = waitFor(app.navigationBars[address])
+            nav.buttons.firstMatch.tap()
+            waitFor(element("home.now.open"))
         }
     }
 
     func testPullToRefreshKeepsVisits() {
         waitFor(element("home.now.open"))
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         start.press(forDuration: 0.1, thenDragTo: end)
         waitFor(element("home.now.open"))
-        XCTAssertTrue(app.staticTexts["3 visits today"].waitForExistence(timeout: timeout))
-        XCTAssertTrue(element("home.later.demo-sonnenallee").exists)
+        XCTAssertTrue(element("home.later.demo-sonnenallee").waitForExistence(timeout: timeout))
+        XCTAssertFalse(element("home.retry").exists, "Mock refresh must not show a connection issue")
     }
 }

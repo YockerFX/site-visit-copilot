@@ -20,6 +20,7 @@ struct AuditSubmittedView: View {
 
                     Text(wasForcePassed ? "Submitted with Exception" : "Visit Submitted")
                         .font(.title2.weight(.bold))
+                        .accessibilityIdentifier("submitted.title")
 
                     Text(visit?.streetAddress ?? "Site Visit")
                         .font(.subheadline)
@@ -54,6 +55,7 @@ struct AuditSubmittedView: View {
         .navigationBarBackButtonHidden(true)
         .safeAreaInset(edge: .bottom) {
             ReonicPrimaryButton(title: "Back to Today", systemImage: "house.fill", action: onReturnHome)
+                .accessibilityIdentifier("submitted.backHome")
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(.bar)
