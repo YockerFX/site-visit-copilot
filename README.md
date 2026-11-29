@@ -163,8 +163,14 @@ grep -q '^API_TOKEN=.' .env || echo "API_TOKEN=$(openssl rand -hex 24)" >> .env
 # Run the FastAPI server on http://127.0.0.1:8000 (Swagger docs only with ENABLE_DOCS=1)
 uv run --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
-# Call it with the token, e.g.
+# Call it with the service token, e.g.
 curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:8000/api/visits
+
+# Create the first accounts (no default accounts; password prompt, twice).
+# Roles: consultant (iPhone app), planner (backoffice), admin. Stored in data/auth/ (gitignored).
+uv run python -m app.auth_admin add lisa --role planner --display-name "Lisa Meier"
+uv run python -m app.auth_admin add uwe --role consultant --display-name "Uwe Berger"
+# Log in: POST /api/auth/login {"username","password"} -> {"token", ...}; use it as the Bearer token.
 ```
 
 ### 2. Backoffice UI (React + Vite)
@@ -216,7 +222,7 @@ Measured on our own synthetic visits; small sample, not a general accuracy claim
 - **Vague answers.** Relative or seasonal phrases ("before summer") are converted with the visit date and can land on the boundary between two timeline options.
 - **Flags.** The asbestos rule can show two cards for one roof (build-year prior and photo finding); a deterministic transcript rule can raise a listed-building conflict against the model's value. Both are visible to the planner, nothing is cleared automatically.
 - **Safety keys are photo-only.** Asbestos, meter board, fuses, cover and main fuse are never taken from speech; without a photo they stay missing on purpose.
-- **Auth is one shared token** (`API_TOKEN`). Fine for a demo device, not for several users; there is no per-device rotation yet.
+- **Auth is accounts with roles** (consultant, planner, admin) with 12 h sessions, plus one shared service token (`API_TOKEN`, admin) for scripts. No self-service password reset, no MFA, no sliding renewal.
 - **Not deployed.** The backend runs locally (laptop or hotspot); there is no HTTPS hosting, CI, backup or monitoring yet.
 - **Data retention.** There is no delete route or retention job for visits yet (#47).
 - **On-device model.** Gemma 4 E2B runs only on a real iPhone (2.6 GB model file); the simulator and older phones fall back to Apple Vision OCR.
