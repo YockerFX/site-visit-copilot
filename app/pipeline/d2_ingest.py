@@ -54,6 +54,7 @@ def _load_part_to_image_key_map() -> dict[str, str]:
 
 
 PART_ID_TO_IMAGE_CANONICAL_KEY: dict[str, str] = _load_part_to_image_key_map()
+_IMAGE_CANONICAL_KEYS: frozenset[str] = frozenset(PART_ID_TO_IMAGE_CANONICAL_KEY.values())
 
 # Map Fact Layer ontology aliases and teammate shorthand keys onto canonical Reonic keys.
 CANONICAL_KEY_ALIASES: dict[str, str] = {
@@ -1120,9 +1121,14 @@ class D2Ingestor:
         emitted_keys: set[str] = set()
         for raw_key, raw_val in obs.extracted_facts.items():
             for canonical_key, norm_val in _expand_vision_fact(raw_key, raw_val):
-                # Defense-in-depth (#46): photo_slot.* attachments come only from detected_slot_part_ids,
+                # Defense-in-depth (#46): image slot attachments come only from detected_slot_part_ids,
                 # store_photo, or validated patch_item, never from arbitrary extracted_facts keys.
-                if norm_val is None or canonical_key in emitted_keys or canonical_key.startswith("photo_slot."):
+                if (
+                    norm_val is None
+                    or canonical_key in emitted_keys
+                    or canonical_key.startswith("photo_slot.")
+                    or canonical_key in _IMAGE_CANONICAL_KEYS
+                ):
                     continue
                 emitted_keys.add(canonical_key)
                 store.add_candidate(

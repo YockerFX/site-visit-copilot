@@ -441,6 +441,9 @@ def test_security_46_unissued_photo_cannot_forge_via_extracted_facts_or_ios_draf
                         "roof.asbestos_suspect": True,
                         "electrical.meter_cabinet_door_closed": True,
                         "photo_slot.842e9534-7f80-452a-b4af-4f8159b44e9a": ["forged-id"],
+                        "pv_grid.service_connection_box_photo": "forged-hak",
+                        "hp.r290_safety_zone_violation": True,
+                        "building.more_info": ["asbestos"],
                     },
                     "quality_scores": {"sharpness": 0.1},
                     "confidence": 0.99,
@@ -472,12 +475,16 @@ def test_security_46_unissued_photo_cannot_forge_via_extracted_facts_or_ios_draf
 
     y = pipeline.get_checklist_y(vid)
     rule_codes = {f.rule_code for f in y.flags if f.rule_code}
-    assert not any("TRGS519" in rc or "ASBESTOS" in rc or "OPENDOOR" in rc for rc in rule_codes)
+    assert not any(
+        "TRGS519" in rc or "ASBESTOS" in rc or "OPENDOOR" in rc or "DIN378" in rc or "R290" in rc
+        for rc in rule_codes
+    )
     for blk in y.blocks:
         for seg in blk.segments:
             for item in seg.items:
                 for part in item.parts:
                     assert "forged-id" not in part.attachment_ids
+                    assert "forged-hak" not in part.attachment_ids
                     assert "forged-ios-photo" not in part.attachment_ids
 
 

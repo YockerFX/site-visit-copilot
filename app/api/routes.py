@@ -606,24 +606,35 @@ _UNBOUND_BLOCKED_FACT_PREFIXES = (
 )
 _UNBOUND_HAZARD_VALUE_RE = re.compile(
     r"(asbest|eternit|wellzement|faserzement|corrugated|bakelit|holztafel|wooden|"
-    r"diazed|neozed|screw|schraub|ferraris|tn-c|open\s+busbar|door\s+closed|closed\s+door)",
+    r"diazed|neozed|screw|schraub|ferraris|tn-c|open\s+busbar|door\s+closed|closed\s+door|"
+    r"r290|propan|lichtschacht|light[- ]?well|kellerschacht|"
+    r"cellar\s+(?:shaft|window|opening)|gully|bodenablauf|abfluss|"
+    r"ignition\s+source|din\s*378|din378)",
     re.IGNORECASE,
 )
 
 
+def _is_image_slot_fact_key(key_l: str) -> bool:
+    """Return True if a fact key targets a Reonic Image slot."""
+    return key_l.startswith("photo_slot.") or key_l.endswith(("_photo", "_photos"))
+
+
 def _sanitize_unbound_extracted_facts(facts: dict[str, Any]) -> dict[str, Any]:
-    """Strip safety, hazard, door-closed, and photo_slot keys from unissued-photo payloads (#46)."""
+    """Strip safety, hazard, door-closed, R290, and image-slot keys from unissued-photo payloads (#46)."""
     clean: dict[str, Any] = {}
     for key, val in facts.items():
         key_l = str(key).strip().lower()
         if (
             key_l.startswith(_UNBOUND_BLOCKED_FACT_PREFIXES)
+            or _is_image_slot_fact_key(key_l)
             or "asbest" in key_l
             or "door_closed" in key_l
             or "photo_open" in key_l
+            or "r290" in key_l
+            or "safety_zone" in key_l
         ):
             continue
-        if isinstance(val, str) and _UNBOUND_HAZARD_VALUE_RE.search(val):
+        if _UNBOUND_HAZARD_VALUE_RE.search(str(val)):
             continue
         clean[key] = val
     return clean
@@ -645,7 +656,7 @@ def _harden_client_events(
                 safe_facts = {
                     k: v
                     for k, v in body.extracted_facts.items()
-                    if not str(k).strip().lower().startswith("photo_slot.")
+                    if not _is_image_slot_fact_key(str(k).strip().lower())
                 }
                 body = body.model_copy(
                     update={
@@ -757,8 +768,8 @@ async def sync_visit_events(
             for fact in ios_batch.draft_facts:
                 raw_pid = (fact.source_photo_id or "").strip()
                 # Security #46: only accept photo-derived draft facts bound to a server-issued photo_id
-                # and never allow client drafts to inject photo_slot.* attachments.
-                if raw_pid not in known_photos or fact.key.startswith("photo_slot."):
+                # and never allow client drafts to inject image-slot attachments.
+                if raw_pid not in known_photos or _is_image_slot_fact_key(fact.key.strip().lower()):
                     continue
                 facts_by_photo.setdefault(raw_pid, {})[fact.key] = fact.value
                 conf_by_photo[raw_pid] = min(
