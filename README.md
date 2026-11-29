@@ -25,7 +25,7 @@ An AI-native site-visit copilot and backoffice data pipeline built for **Big Ber
 flowchart LR
     D1["D1 Intake\n(PLZ + Build Year + Scope)"] --> D3["ClickHouse D3 Engine\n(<5 ms local / <100 ms Cloud CTE)\n4 Open Datasets + 22 DE Rules"]
     D3 --> Batch["CompiledDecisionBatch\n(8-25 Targeted Questions +\nSilent-by-Default Risk Cards)"]
-    D2["Sami Field Copilot\n(VisionObservations +\nPre-Transcribed Text)"] --> Facts["Canonical Fact Layer\n(Source-Priority Fusion +\nB2<->B3 Deduplication)"]
+    D2["iOS Field App + Uploads\n(Photos, VisionObservations,\nTranscripts)"] --> Facts["Canonical Fact Layer\n(Source-Priority Fusion +\nB2<->B3 Deduplication)"]
     Batch --> Adj["gemini-decision-1 (v1beta)\nZero-Output-Token Adjudicator\n(1 Batched Prefill Pass)"]
     Facts --> Rules["Deterministic German Rules\n& ConditionalAction DAG\n(VDE-AR-N 4100 / TA Laerm / TRGS 519)"]
     Rules --> Adj
@@ -39,6 +39,17 @@ flowchart LR
 - **Real Reonic Schema Fidelity:** Compiles all 4 Blocks, 9 Segments, 76 Items, **18 `ImagePart` upload slots**, 7 human-only `Signature` items (never auto-signed), backward-scoped `ConditionalAction` visibility DAG, and **8 exact Block 2 ↔ Block 3 duplicate pairs** automatically mirrored across distinct UUIDs.
 - **Zero-Hallucination & Human-Lock Authority:** Missing or uncertain facts remain `MISSING` or `NEEDS_HUMAN` with explicit `ReviewReason` tags (`CONFLICT`, `HAZARD`, `LOW_CONFIDENCE`, `SIGNATURE_REQUIRED`, `PHOTO_QUALITY`). Human edits (`PATCH /items/{id}`) enforce optimistic concurrency (`409 REVISION_CONFLICT`) and lock against pipeline overwrites.
 - **Silent-by-Default Calibration:** Modern compliant builds (e.g., 2019 PV-only) emit **0 noisy hazard flags**, while pre-1979 homes surface targeted statutory alerts (asbestos TRGS 519, VDE-AR-N 4100 meter cabinet, TA Lärm acoustic margins).
+
+### Pipeline Stages in Code
+
+The four judged pipeline steps are separate modules under `app/pipeline/`, coordinated by `VisitPipeline` in [`orchestrator.py`](app/pipeline/orchestrator.py):
+
+| Stage | Code | What it does |
+| :--- | :--- | :--- |
+| Photo triage | [`ai_layer_bridge.py`](app/pipeline/ai_layer_bridge.py) (`analyze_photo`, using [`validate.py`](app/pipeline/validate.py)) | Gemini vision per photo: slot, quality/retake hint, visual facts with bounding box |
+| Fact extraction | [`transcript.py`](app/pipeline/transcript.py) (`extract_transcript`), [`d2_ingest.py`](app/pipeline/d2_ingest.py) (`D2Ingestor`), [`facts.py`](app/pipeline/facts.py) (`CanonicalFactStore`) | Transcript and vision observations become fact candidates with source quotes; the fact store fuses them by source priority and records conflicts |
+| Grounded fill | [`projector.py`](app/pipeline/projector.py) (`ChecklistProjector`) | Projects facts onto the Reonic checklist; an item is `FILLED` only with non-prior evidence (a ClickHouse D3 prior alone never fills it) |
+| Cross-check | [`rules_dag.py`](app/pipeline/rules_dag.py) (`DeterministicRulesEngine`), [`adjudicator.py`](app/pipeline/adjudicator.py) (`Decision1Adjudicator`) | Deterministic German rules (asbestos, meter cabinet, TA Lärm, ...) raise flags; `gemini-decision-1` adjudicates open questions |
 
 ---
 
@@ -77,16 +88,12 @@ Instead of spending hundreds of output tokens asking a generative LLM to halluci
 - **Dynamic Question Compilation:** ClickHouse `D3` compiles 8–25 site-specific questions per visit (`q_id <= 64` chars, UTF-8 sorted choice options, `"other"` catch-all) instead of running a bloated static prompt.
 - **Calibrated Confidence Fusion:** Fuses `gemini-decision-1` probabilities with deterministic German physics/rules (TA Lärm distance attenuation `L_p = L_WA - 10·log10(4πr²) + 3 dB`, VDE-AR-N 4100 checks) and logs every call to ClickHouse `mv_decision_calibration`.
 
-### Live Verified Benchmark (`python -m app.pipeline.eval`, Tier-3 Gemini + ClickHouse Cloud)
+### `gemini-decision-1` Call Measurements (live runs during the hackathon)
 
-| Metric | Live Measured Result | Target |
+These were measured against the live API with our key and are not reproducible offline. Accuracy results are in [Known Limitations](#9-known-limitations), produced by a command shown there.
+
+| Metric | Measured | Target |
 | :--- | :---: | :---: |
-| **Average Field Accuracy** (golden visits) | **96.7%** (`13/13` hazard house, `14/15` modern baseline) | ≥ 90% |
-| **Critical Flag Recall** | **100.0%** (`5/5` hazards & conflicts caught) | 100% |
-| **False Critical Flags** | **0** | 0 |
-| **Hallucinated / Invented Fields** | **0** (across golden visits + all 3 real ~30-min Reonic transcripts) | 0 |
-| **Zero-Leakage Strict Reonic Export** | **100% valid** (62 strict UUID answers, zero extra keys) | 100% |
-| **Silent-by-Default Modern House** | **PASS** (0 noisy flags on 2019 PV-only) | PASS |
 | **`gemini-decision-1` Output Tokens** | **0 tokens** across 20 compiled questions/photo | 0 |
 | **`gemini-decision-1` Multimodal Latency** | **848–959 ms / photo** (20 questions scored in parallel) | < 1.5 s |
 | **`gemini-decision-1` Text Batch Latency** | **298 ms** (20/20 questions answered in one call) | < 500 ms |
@@ -134,7 +141,8 @@ Full source citations and license audits live in [`data_seed/PROVENANCE.md`](dat
 | `POST` | `/api/visits/batch` | Batch-create up to 50 visits with `D3` compilation |
 | `POST` | `/api/visits/{id}/photos` | Upload site photo / PDF (`multipart/form-data`, magic-byte check, EXIF GPS strip) |
 | `GET` | `/api/visits/{id}/photos/{photo_id}` | Serve stored photo/PDF evidence for click-to-evidence lightbox |
-| `POST` | `/api/visits/{id}/sync` | Idempotent `D2EventEnvelope` batch ingest (Sami's visual observations & transcripts) |
+| `DELETE` | `/api/visits/{id}` | Erase a visit (state, photos, audit log) |
+| `POST` | `/api/visits/{id}/sync` | Idempotent `D2EventEnvelope` batch ingest (on-device observations & transcripts from the iOS app) |
 | `GET` | `/api/visits/{id}/checklist-y` | Full projected `ChecklistYView` read model (blocks, items, flags, D3 cards, traces) |
 | `PATCH` | `/api/visits/{id}/items/{item_id}` | Optimistic-locked human edit (supports both canonical `ItemPatchRequest` & backoffice `{value, resolved_by}`) |
 | `PATCH` | `/api/visits/{id}/flags/{flag_id}` | Confirm/dismiss/resolve flag → triggers live ClickHouse Bayesian flywheel + SSE `d3_update` |
@@ -180,11 +188,17 @@ VITE_API_URL=http://127.0.0.1:8000 npm run dev
 # Lint + Bandit SAST security checks
 uv run ruff check .
 
-# Full test suite (170+ tests)
+# Full test suite
 uv run pytest -q
 
-# Run eval harness (set MOCK_GEMINI=0 to score live against Gemini + ClickHouse Cloud)
-uv run python -m app.pipeline.eval --mock
+# Eval over our 5 test visits (eval/visits/): offline, deterministic, no Gemini
+uv run python eval/eval.py --fast
+# Same eval live against Gemini (needs GEMINI_API_KEY in .env)
+uv run --env-file .env python eval/eval.py
+
+# Calibration tool on the synthetic fixtures (fixtures/visits/): field/flag scores per case,
+# strict-export validity, optional 10-bin ECE with --gold-file and ClickHouse write-back
+MOCK_GEMINI=1 CLICKHOUSE_MODE=fallback uv run python -m app.pipeline.eval --fixtures-dir fixtures/visits
 
 # End-to-end over HTTP with the real key (10 checks: photos, transcript, bbox, flags, update, export)
 bash scripts/e2e.sh
@@ -197,8 +211,10 @@ CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_
 ## 8. Team & Repository Layout
 
 - **`app/contracts/`** — Frozen v1.0 Pydantic v2 contracts (`reonic_schema`, `ui_views`, `d2_ingest`, `canonical_keys`, `eval_fixture`)
-- **`app/pipeline/`** — `checklist_compiler`, `d3_engine`, `d2_ingest`, `facts`, `rules_dag`, `adjudicator`, `projector`, `orchestrator`, `eval`
-- **`app/adapters/`** — `clickhouse_store`, `visit_store`, `stub_ui_sse`, `live_copilot_bridge`, `protocols`
+- **`app/pipeline/`** — `checklist_compiler`, `d3_engine`, `ai_layer_bridge`, `validate`, `transcript`, `d2_ingest`, `facts`, `rules_dag`, `adjudicator`, `projector`, `orchestrator`, `eval` (calibration tool)
+- **`app/adapters/`** — `clickhouse_store`, `visit_store`, `event_bus` (in-memory SSE bus), `protocols`
+- **`app/checklists/`, `app/voice.py`, `app/clients/gradium.py`** — modular checklist registry and the live voice copilot (Gradium STT/TTS)
+- **`eval/`** — `eval.py` (gate eval over `eval/visits/`), `ab_fact_source.py` (fact-source A/B), shared helpers in `common.py`
 - **`app/api/` & `app/main.py`** — FastAPI router, SSE streaming, exception mapping & ASGI entrypoint
 - **`app/clients/gemini.py`** — `gemini-decision-1` (`v1beta`) & `gemini-3.8-flash` client with encrypted cache
 - **`backoffice/`** — React/Vite/Tailwind/shadcn Backoffice Review UI
@@ -209,19 +225,39 @@ CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_
 
 ## 9. Known Limitations
 
-Measured on our own synthetic visits; small sample, not a general accuracy claim.
+### Eval results
 
-- **Test set is small.** 2 of our visits (`eval/visits/`, 25 scored facts, photos + full transcripts) plus 3 synthetic fixtures (`fixtures/visits/`). Offline (mock Gemini): fixtures 01/02 score 100 % field accuracy, but they were used to tune the extractors. Fixture 03 was written afterwards with paraphrased wording: 2/7 items filled (29 %), 4 more carry the correct value but go to `needs_human` because they have a single transcript source, 1 is missed ("No, none" as the answer to a solar-thermal question); 0 hallucinated values, 0 false flags. Latest A/B: 23/25 facts correct with our extraction, 0 hallucinated values; each fixture lists its expected failures under `known_failures`.
+Measured on our own 5 fictional test visits (`eval/visits/`); small sample, not a general accuracy claim. Run on 2026-11-29 in **offline mock mode (`MOCK_GEMINI=1`, no Gemini)** with:
+
+```bash
+uv run python eval/eval.py --fast
+```
+
+| Visit | Fields correct | Flags found | False critical flags | Invented answers |
+| :--- | :---: | :---: | :---: | :---: |
+| dark-basement | 8/13 | 0/1 | 0 | 0 |
+| demo-lindenweg | 11/26 | 1/6 | 0 | 0 |
+| listed-neighbour | 9/13 | 0/3 | 0 | 0 |
+| missing-photos | 16/19 | 3/4 | 1 | 0 |
+| new-build-clean | 4/14 | 0/0 | 0 | 0 |
+| **Total** | **48/85 (56 %)** | **4/14** | **1** | **0** |
+
+Of the 85 scored items, 13/46 expected filled/conflict items and 35/39 expected empty (missing/needs_human) items are correct. Offline mode runs no photo triage and no LLM extraction (only the offline transcript parser, rules and D3 priors), so empty items score well and filled items poorly by construction. Each visit lists its expected failures under `known_failures` in its `expected.json`; the eval prints them. Live numbers depend on the Gemini models and are not stated here.
+
+### Limitations
+
+- **Two visit stores.** The backoffice and the iOS audit flow use `VisitPipeline` ([`app/pipeline/orchestrator.py`](app/pipeline/orchestrator.py), routes under `/api/visits`); the iOS voice copilot tab uses the checklist registry ([`app/checklists/registry.py`](app/checklists/registry.py), routes under `/api/checklists`). They keep separate state: live voice utterances are also forwarded into `VisitPipeline` when the visit id exists there, but a registry visit does not appear in the backoffice list. Voice-note upload, Reonic export and item `PATCH` exist on both routers with separate implementations.
+- **Test set is small.** 5 fictional visits in `eval/visits/` plus 3 synthetic fixtures in `fixtures/visits/` (used by `app/pipeline/eval.py`); some fixtures were used to tune the extractors.
 - **Latency.** Cold cloud calls take about 6-14 s per photo and about 27 s for a 77-segment transcript (Lindenweg: 132 s end to end). Analysis runs per upload, so in the field it overlaps with capture; numbers with a warm cache are not representative.
 - **Vague answers.** Relative or seasonal phrases ("before summer") are converted with the visit date and can land on the boundary between two timeline options.
 - **Flags.** A deterministic transcript rule can raise a listed-building conflict against the model's value. Both are visible to the planner, nothing is cleared automatically.
 - **Safety keys are photo-only.** Asbestos, meter board, fuses, cover and main fuse are never taken from speech; without a photo they stay missing on purpose.
 - **Auth is one shared token** (`API_TOKEN`). Fine for a demo device, not for several users; there is no per-device rotation yet.
 - **Not deployed.** The backend runs locally (laptop or hotspot); there is no HTTPS hosting, CI, backup or monitoring yet.
-- **Data retention.** There is no delete route or retention job for visits yet (#47).
+- **Data retention.** `DELETE /api/visits/{id}` erases a pipeline visit and `VISIT_RETENTION_DAYS` erases old visits on startup; ClickHouse flag-vote rows (pseudonymous visit id, rule code, PLZ) and voice copilot registry visits are not erased.
 - **On-device model.** Gemma 4 E2B runs only on a real iPhone (2.6 GB model file); the simulator and older phones fall back to Apple Vision OCR.
 
-Open security follow-ups are tracked in issues #45, #46, #47 and #51.
+Security findings from the review are tracked in issues #45, #46, #47 and #51 (all closed).
 
 ## 10. Image Sources
 
