@@ -270,19 +270,20 @@ uv run --env-file .env python eval/eval.py
 | Visit | Fields correct | Flags found | False critical flags | Invented answers |
 | :--- | :---: | :---: | :---: | :---: |
 | dark-basement | 12/13 | 1/1 | 0 | 1 |
-| demo-lindenweg | 25/26 | 6/6 | 2 | 0 |
+| demo-lindenweg | 25/26 | 7/7 | 0 | 0 |
 | listed-neighbour | 13/13 | 1/3 | 0 | 0 |
 | missing-photos | 19/19 | 4/4 | 1 | 0 |
 | new-build-clean | 13/14 | 0/0 | 0 | 0 |
-| **Total** | **82/85 (96 %)** | **12/14** | **3** | **1** |
+| **Total** | **82/85 (96 %)** | **13/15** | **1** | **1** |
 
 Misses in this run, unedited:
 - Invented answer: `hot_water.tank_present` on dark-basement, read as "Hot water storage tank" where the expected answer is needs_human.
 - Wrong: timeline "In 6-12 months" instead of "In 4-6 months", and meter type `digital_mme` instead of `smart_imsys`.
 - Missed flags: the listed building and the missing heat pump spot photo (listed-neighbour).
-- False critical flags: `TALAERM-WA-40DB` and `VDE4100-SCREW-FUSE` (demo-lindenweg), `EEG9-SOLARSPITZEN` (missing-photos).
+- False critical flag: `EEG9-SOLARSPITZEN` (missing-photos).
+- After the domain check we corrected two expectations on demo-lindenweg instead of the pipeline: the TA Laerm flag is right (59 dB(A) + 6 dB wall reflection at 3 m gives 44.5 dB(A) at night against the 40 dB(A) WA limit, still 42 dB(A) at 4 m), and the photo-proven Diazed screw fuses are a critical cabinet upgrade under VDE-AR-N 4100, not a medium hint. Before the correction the run counted 12/14 flags and 3 false critical flags.
 
-Same live run with `GEMINI_THINKING_LEVEL=low`: 80/85 (94 %), 12/14 flags, 4 false critical flags, 3 invented answers. That is worse, so the switch stays off.
+Same live run with `GEMINI_THINKING_LEVEL=low` (scored before the correction): 80/85 (94 %), 12/14 flags, 4 false critical flags, 3 invented answers. That is worse, so the switch stays off.
 
 **Offline run** (2026-11-29, mock mode `MOCK_GEMINI=1`, no Gemini):
 
@@ -293,11 +294,11 @@ uv run python eval/eval.py --fast
 | Visit | Fields correct | Flags found | False critical flags | Invented answers |
 | :--- | :---: | :---: | :---: | :---: |
 | dark-basement | 9/13 | 0/1 | 0 | 0 |
-| demo-lindenweg | 12/26 | 2/6 | 0 | 0 |
+| demo-lindenweg | 12/26 | 2/7 | 0 | 0 |
 | listed-neighbour | 9/13 | 0/3 | 0 | 0 |
 | missing-photos | 17/19 | 4/4 | 1 | 0 |
 | new-build-clean | 5/14 | 0/0 | 0 | 0 |
-| **Total** | **52/85 (61 %)** | **6/14** | **1** | **0** |
+| **Total** | **52/85 (61 %)** | **6/15** | **1** | **0** |
 
 Of the 85 scored items, 17/46 expected filled/conflict items and 35/39 expected empty (missing/needs_human) items are correct. Offline mode runs no photo triage and no LLM extraction (only the offline transcript parser, rules and D3 priors), so empty items score well and filled items poorly by construction. Each visit lists its expected failures under `known_failures` in its `expected.json`; the eval prints them. Live numbers depend on the Gemini models; see the live run above.
 

@@ -152,7 +152,11 @@
       "contains": "hot_water.tank_present"
     },
     {
-      "level": "medium",
+      "level": "high",
+      "contains": "noise"
+    },
+    {
+      "level": "high",
       "contains": "Screw-in fuses"
     },
     {
@@ -177,6 +181,7 @@
     "customer.timeline: 'before summer' is a vague phrase, the bucket (4_6_months) is a judgement call",
     "customer.wants: the E-car hypothetical must not become a fact; models often extract it anyway",
     "customer.smart_energy: the consultant's recommendation is not a customer fact; models may extract it anyway",
-    "heating.age: the nameplate slot only has a blurry photo, so the value must stay empty; a vision model may guess from the boiler look"
+    "heating.age: the nameplate slot only has a blurry photo, so the value must stay empty; a vision model may guess from the boiler look",
+    "noise flag (fast mode): TA Laerm needs the spoken distance 'drei, vier Meter', which only the LLM path extracts; offline the flag cannot fire"
   ]
 }
