@@ -37,6 +37,38 @@ enum ReonicTheme {
         static let primaryBluePressed = Color(hex: 0x33363B)
         static let accentIndigo = textBody
         static let accentIndigoTint = secondarySurface
+
+        // Category hues. Subtle tinted badges only (see ReonicCategoryBadge); never a status colour.
+        // Each hue is drawn at `CategoryTint.backgroundOpacity` behind the matching dark text colour.
+        static let categoryElectrical = Color(hex: ReonicTheme.CategoryHex.electrical.hue)
+        static let categoryElectricalText = Color(hex: ReonicTheme.CategoryHex.electrical.text)
+        static let categoryHeating = Color(hex: ReonicTheme.CategoryHex.heating.hue)
+        static let categoryHeatingText = Color(hex: ReonicTheme.CategoryHex.heating.text)
+        static let categorySolar = Color(hex: ReonicTheme.CategoryHex.solar.hue)
+        static let categorySolarText = Color(hex: ReonicTheme.CategoryHex.solar.text)
+        static let categoryStorage = Color(hex: ReonicTheme.CategoryHex.storage.hue)
+        static let categoryStorageText = Color(hex: ReonicTheme.CategoryHex.storage.text)
+        static let categorySafety = Color(hex: ReonicTheme.CategoryHex.safety.hue)
+        static let categorySafetyText = Color(hex: ReonicTheme.CategoryHex.safety.text)
+        static let categoryGeneral = Color(hex: ReonicTheme.CategoryHex.general.hue)
+        static let categoryGeneralText = Color(hex: ReonicTheme.CategoryHex.general.text)
+    }
+
+    /// Raw hex pairs (hue, dark text) for the category badges. Kept as numbers so tests can
+    /// compute the contrast of the text against the tinted background.
+    enum CategoryHex {
+        typealias Pair = (hue: UInt, text: UInt)
+        static let electrical: Pair = (0xF59E0B, 0x78350F)
+        static let heating: Pair = (0xD9622B, 0x7C2D12)
+        static let solar: Pair = (0x53BDEB, 0x0C4A6E)
+        static let storage: Pair = (0x10B981, 0x065F46)
+        static let safety: Pair = (0xE5533F, 0x8F2A1C)
+        static let general: Pair = (0x71717A, 0x3F3F46)
+    }
+
+    enum CategoryTint {
+        /// Share of the hue drawn over the surface behind a badge.
+        static let backgroundOpacity: Double = 0.12
     }
 
     /// Spacing scale. Use these instead of ad-hoc numbers.

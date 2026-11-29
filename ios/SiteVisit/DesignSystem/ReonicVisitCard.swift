@@ -36,7 +36,7 @@ extension VisitSummary {
 }
 
 /// One card language for Home and Schedule: address, time and customer, scope, one status line.
-/// The whole card is the tap target; no chips.
+/// The whole card is the tap target; scope shows as small tinted category badges.
 struct ReonicVisitCard: View {
     let visit: VisitSummary
 
@@ -56,11 +56,8 @@ struct ReonicVisitCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if !visit.scopeLine.isEmpty {
-                        Text(visit.scopeLine)
-                            .font(ReonicTheme.Typography.caption)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    if !visit.jobTypes.isEmpty {
+                        ReonicBadgeRow(items: visit.jobTypes.map { ReonicBadgeItem(jobType: $0) })
                     }
 
                     Text(visit.statusLine)

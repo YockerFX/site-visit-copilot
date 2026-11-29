@@ -38,7 +38,6 @@ struct ObjectDetailView: View {
     private var headerSection: some View {
         let visit = viewModel.visit
         let jobTypes = viewModel.brief?.jobTypes ?? visit.jobTypes
-        let scope = jobTypes.map(\.displayName).joined(separator: " \u{00B7} ")
         return VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xxs) {
             Text(visit.streetAddress)
                 .reonicHeadline()
@@ -48,11 +47,9 @@ struct ObjectDetailView: View {
             Text(visit.fullAddressLine)
                 .font(ReonicTheme.Typography.body)
                 .foregroundStyle(ReonicTheme.Colors.textBody)
-            if !scope.isEmpty {
-                Text(scope)
-                    .font(ReonicTheme.Typography.caption)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !jobTypes.isEmpty {
+                ReonicBadgeRow(items: jobTypes.map { ReonicBadgeItem(jobType: $0) })
+                    .padding(.top, ReonicTheme.Spacing.xxs)
             }
             Text(visit.status.quietLabel)
                 .font(ReonicTheme.Typography.label)
@@ -104,7 +101,12 @@ struct ObjectDetailView: View {
             title: hint.title,
             detail: hint.detail,
             extraDetail: hint.costDeltaLabel
-        )
+        ) {
+            if let category = ReonicCategory.infer(from: "\(hint.title) \(hint.detail)") {
+                ReonicCategoryBadge(category)
+                    .padding(.top, ReonicTheme.Spacing.xxs)
+            }
+        }
         .padding(ReonicTheme.Spacing.md)
         .accessibilityElement(children: .combine)
     }
