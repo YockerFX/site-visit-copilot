@@ -1,40 +1,51 @@
 import { useState, useRef, useEffect } from 'react'
 import {
-  AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
   ChevronDown,
-  CircleDashed,
-  Clock,
-  GitCompareArrows,
+  ChevronRight,
+  Circle,
   Loader2,
   Send,
-  ShieldAlert,
-  ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { EvidenceItem, VisitFlag, VisitRecord, VisitReviewStatus } from '@/types/visit'
+import { TEAM_OWNERS } from '@/data/demoVisits'
+import type {
+  EvidenceItem,
+  VisitFlag,
+  VisitRecord,
+  VisitReviewStatus,
+  WorkflowStageId,
+} from '@/types/visit'
 
 interface StatusAndFlagsCardProps {
   visit: VisitRecord
   hasHakPhoto: boolean
   isRerunning: boolean
   onChangeReviewStatus: (status: VisitReviewStatus) => void
+  onChangeOwner: (ownerId: string) => void
+  onChangeWorkflowStage: (stage: WorkflowStageId) => void
   onResolveHotWaterWithPhoto: () => void
   onSimulateHakPhoto: () => void
   onRequestRetake: (flag: VisitFlag) => void
-  onToggleFlagResolved: (flagId: string) => void
+  onPatchFlagStatus: (
+    flagId: string,
+    status: 'confirmed' | 'dismissed' | 'resolved',
+    note?: string,
+  ) => void
   onInspectEvidence: (evidence: EvidenceItem, title: string, secondary?: EvidenceItem) => void
   onJumpToItem: (itemId: string) => void
 }
 
-const STEP_LABELS: Array<{ key: keyof VisitRecord['progress']; label: string }> = [
-  { key: 'triage', label: '1. Foto-Triage' },
-  { key: 'facts', label: '2. Fakten (Sprache)' },
-  { key: 'fill', label: '3. Checkliste + Belege' },
-  { key: 'crosscheck', label: '4. Cross-Check' },
+const STAGES: Array<{ id: WorkflowStageId; label: string }> = [
+  { id: 'onsite_capture', label: 'Vor-Ort' },
+  { id: 'ai_check', label: 'KI-Check' },
+  { id: 'cs_clarification', label: 'Klärung' },
+  { id: 'planner_review', label: 'Planung' },
+  { id: 'offer_ready', label: 'Angebot' },
 ]
 
 export function StatusAndFlagsCard({
@@ -42,14 +53,17 @@ export function StatusAndFlagsCard({
   hasHakPhoto,
   isRerunning,
   onChangeReviewStatus,
+  onChangeOwner,
+  onChangeWorkflowStage,
   onResolveHotWaterWithPhoto,
   onSimulateHakPhoto,
   onRequestRetake,
-  onToggleFlagResolved,
+  onPatchFlagStatus,
   onInspectEvidence,
   onJumpToItem,
 }: StatusAndFlagsCardProps) {
   const [ctaMenuOpen, setCtaMenuOpen] = useState(false)
+  const [showSecondaryFlags, setShowSecondaryFlags] = useState(false)
   const ctaRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -62,48 +76,128 @@ export function StatusAndFlagsCard({
     return () => document.removeEventListener('mousedown', onOutside)
   }, [])
 
-  const openFlags = visit.flags.filter((f) => !f.resolved)
-  const highCount = openFlags.filter((f) => f.level === 'high').length
+  const currentStageIdx = STAGES.findIndex((s) => s.id === visit.workflowStage)
+  const primaryFlags = visit.flags.filter((f) => !f.resolved && f.level !== 'info')
+  const secondaryFlags = visit.flags.filter((f) => f.resolved || f.level === 'info')
   const isApproved = visit.reviewStatus === 'approved'
 
   return (
-    <section className="space-y-3">
-      {/* Shopify-style section action bar: status badge left, black pill CTA right */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          {isApproved ? (
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#DCFCE7] text-[#15803D]">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-          ) : (
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFE867] text-[#5C4500]">
-              <AlertTriangle className="h-4 w-4" />
+    <section className="space-y-4">
+      {/* Ultra-calm 1-row workflow progress + owner bar */}
+      <div className="shopify-card px-5 py-4 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Minimal 5-step stepper */}
+          <nav className="flex flex-wrap items-center gap-1.5" aria-label="Bearbeitungsstand">
+            {STAGES.map((stage, idx) => {
+              const isSkipped =
+                stage.id === 'cs_clarification' &&
+                visit.submissionCompleteness === 'complete' &&
+                currentStageIdx > idx
+              const isDone = idx < currentStageIdx && !isSkipped
+              const isCurrent = idx === currentStageIdx
+
+              return (
+                <div key={stage.id} className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChangeWorkflowStage(stage.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] transition-colors cursor-pointer',
+                      isCurrent && 'bg-[#EEF5FF] font-semibold text-[#1C71EF]',
+                      isDone && 'font-medium text-[#1B1D20] hover:bg-[#F7F5EF]',
+                      isSkipped && 'text-[#A1A1AA] line-through',
+                      !isCurrent && !isDone && !isSkipped && 'text-[#8A8A8A] hover:bg-[#F7F5EF]',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 rounded-full',
+                        isCurrent && 'bg-[#1C71EF]',
+                        isDone && 'bg-[#10B981]',
+                        !isCurrent && !isDone && 'bg-[#D4D4D8]',
+                      )}
+                    />
+                    <span>{stage.label}</span>
+                  </button>
+                  {idx < STAGES.length - 1 && (
+                    <ChevronRight className="h-3 w-3 text-[#D4D1C9]" aria-hidden="true" />
+                  )}
+                </div>
+              )
+            })}
+          </nav>
+
+          {/* Quiet owner selector */}
+          <div className="flex items-center gap-2 text-[12.5px]">
+            <span className="text-[#71717A]">Zuständig:</span>
+            <select
+              value={visit.currentOwnerId}
+              onChange={(e) => onChangeOwner(e.target.value)}
+              aria-label="Zuständige Person"
+              className="rounded-full border border-[#E6E3DC] bg-[#FBFAF7] px-3 py-1 text-[12.5px] font-medium text-[#1B1D20] focus:border-[#1C71EF] focus:outline-none cursor-pointer"
+            >
+              {TEAM_OWNERS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} ({o.roleLabel})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Single calm line explaining current status / exception */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EDE6] pt-3 text-[13px] text-[#52525B]">
+          <p className="min-w-0">
+            {visit.submissionCompleteness === 'exception' && visit.exceptionReason ? (
+              <>
+                <span className="font-medium text-[#92400E]">Praxis-Ausnahme:</span>{' '}
+                {visit.exceptionReason}
+              </>
+            ) : (
+              visit.nextActionSummary
+            )}
+          </p>
+          {isRerunning && (
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#1C71EF]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Aktualisiere Belege…
             </span>
           )}
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1A1A1A]">
+        </div>
+      </div>
+
+      {/* Shopify-style action row: calm heading left, single Reonic primary pill right */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={cn(
+              'h-2.5 w-2.5 rounded-full',
+              isApproved
+                ? 'bg-[#10B981]'
+                : primaryFlags.length > 0
+                  ? 'bg-[#F59E0B]'
+                  : 'bg-[#1C71EF]',
+            )}
+          />
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
             {isApproved
-              ? 'Geprüft & für Planung freigegeben'
-              : highCount > 0
-                ? `Prüfung erforderlich (${openFlags.length} Hinweise · ${highCount} kritisch)`
-                : openFlags.length > 0
-                  ? `Prüfung offen (${openFlags.length} Hinweise)`
-                  : 'Alle Risiken geklärt — bereit zur Freigabe'}
+              ? 'Geprüft & freigegeben'
+              : primaryFlags.length > 0
+                ? `${primaryFlags.length} offene Punkte vor Angebot`
+                : 'Alles geklärt — bereit zur Freigabe'}
           </h2>
         </div>
 
-        {/* Black split pill CTA mirroring Shopify's 'Als „ausgeführt“ markieren ▾' */}
         <div className="relative flex items-center" ref={ctaRef}>
           <button
             type="button"
-            onClick={() =>
-              onChangeReviewStatus(isApproved ? 'needs_review' : 'approved')
-            }
+            onClick={() => onChangeReviewStatus(isApproved ? 'needs_review' : 'approved')}
             className="shopify-primary-pill rounded-r-none pr-3"
           >
             {isApproved ? (
               <>
                 <Check className="h-3.5 w-3.5" />
-                <span>Geprüft (Zurücksetzen)</span>
+                <span>Freigegeben</span>
               </>
             ) : (
               <span>Als „geprüft“ markieren</span>
@@ -112,24 +206,24 @@ export function StatusAndFlagsCard({
           <button
             type="button"
             onClick={() => setCtaMenuOpen((p) => !p)}
-            className="shopify-primary-pill rounded-l-none border-l border-white/15 pl-2.5 pr-3"
-            aria-label="Status-Optionen öffnen"
+            className="shopify-primary-pill rounded-l-none border-l border-white/20 pl-2.5 pr-3"
+            aria-label="Weitere Status-Optionen"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
 
           {ctaMenuOpen && (
-            <div className="absolute right-0 top-full z-20 mt-2 w-60 rounded-2xl border border-[#E5E5E5] bg-white p-1.5 shadow-lg shadow-black/10">
+            <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg shadow-black/8">
               <button
                 type="button"
                 onClick={() => {
                   onChangeReviewStatus('approved')
                   setCtaMenuOpen(false)
                 }}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1B1D20] hover:bg-[#F7F5EF] cursor-pointer"
               >
-                <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-                <span>Als „geprüft“ freigeben</span>
+                <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
+                <span>Für Angebot freigeben</span>
               </button>
               <button
                 type="button"
@@ -137,10 +231,10 @@ export function StatusAndFlagsCard({
                   onChangeReviewStatus('in_clarification')
                   setCtaMenuOpen(false)
                 }}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1B1D20] hover:bg-[#F7F5EF] cursor-pointer"
               >
-                <Clock className="h-4 w-4 text-[#B45309]" />
-                <span>Status: In Rückfrage mit Uwe</span>
+                <Circle className="h-3.5 w-3.5 text-[#1C71EF]" />
+                <span>An Customer Support</span>
               </button>
               <button
                 type="button"
@@ -148,232 +242,201 @@ export function StatusAndFlagsCard({
                   onChangeReviewStatus('needs_review')
                   setCtaMenuOpen(false)
                 }}
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#52525B] hover:bg-[#F7F5EF] cursor-pointer"
               >
-                <CircleDashed className="h-4 w-4 text-[#616161]" />
-                <span>Wieder auf „Prüfung offen“</span>
+                <Circle className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                <span>Auf „Offen“ setzen</span>
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Main white card mirroring Shopify fulfillment box with Reonic warmth */}
+      {/* Calm, airy list of open items (1 thumbnail, 1 title, 1 line, contract actions) */}
       <div className="shopify-card overflow-hidden">
-        {/* Top subtle bar: 4-step pipeline status */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            <Sparkles className="mr-1 h-3.5 w-3.5 text-[#1C71EF]" />
-            {STEP_LABELS.map((step, idx) => {
-              const state = visit.progress[step.key]
-              return (
-                <div key={step.key} className="inline-flex items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium transition-colors',
-                      state === 'done' && 'bg-white text-[#1B1D20] border border-[#E6E3DC]',
-                      state === 'running' && 'bg-[#EEF5FF] text-[#1C71EF] border border-[#BFDBFE]',
-                      state === 'pending' && 'text-[#8A8A8A]',
-                    )}
-                  >
-                    {state === 'done' && <Check className="h-3 w-3 text-[#10B981]" />}
-                    {state === 'running' && <Loader2 className="h-3 w-3 animate-spin text-[#1C71EF]" />}
-                    <span>{step.label}</span>
-                  </span>
-                  {idx < STEP_LABELS.length - 1 && (
-                    <span className="text-[#C8C4BC]" aria-hidden="true">
-                      →
-                    </span>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-          <span className="text-[11px] font-medium text-[#71717A]">
-            {isRerunning ? 'Inkrementeller Re-Run läuft…' : 'Gemini Vision + Regelwerk DE'}
-          </span>
-        </div>
-
-        {/* Flags list */}
-        {visit.flags.length === 0 ? (
-          <div className="flex items-center gap-3 px-5 py-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-[#15803D]">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[14px] font-semibold text-[#1A1A1A]">
-                Keine Risiken, Konflikte oder fehlenden Pflichtfotos erkannt
-              </p>
-              <p className="text-[13px] text-[#616161]">
-                Alle Pflichtfelder sind belegt (100 % Grounding) und entsprechen den VDE-/TA-Lärm-Regeln.
-              </p>
-            </div>
+        {primaryFlags.length === 0 ? (
+          <div className="flex items-center gap-3 px-5 py-5 text-[13.5px] text-[#52525B]">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#10B981]" />
+            <span>
+              Keine offenen Blocker. Alle Pflichtangaben sind mit Fotos oder Gespräch belegt.
+            </span>
           </div>
         ) : (
-          <ul className="divide-y divide-[#EFEFEF]">
-            {visit.flags.map((flag) => {
+          <ul className="divide-y divide-[#F0EDE6]">
+            {primaryFlags.map((flag) => {
               const photoEv = flag.evidence.find((e) => e.type === 'photo')
               const transcriptEv = flag.evidence.find((e) => e.type === 'transcript')
+              const isFlywheelLinked = Boolean(
+                flag.d3FactId || flag.id === 'flag_meter_cabinet' || flag.id === 'flag_asbestos',
+              )
 
               return (
                 <li
                   key={flag.id}
-                  className={cn(
-                    'flex flex-col gap-3 px-4 py-3.5 transition-colors sm:flex-row sm:items-start sm:justify-between',
-                    flag.resolved ? 'bg-[#FAFAFA]/70 opacity-65' : 'hover:bg-[#FCFCFC]',
-                  )}
+                  className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#FDFCF9] sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    {/* Thumbnail or icon box with Reonic rounded-[14px] frame */}
+                  <div className="flex items-center gap-3.5 min-w-0">
                     {photoEv?.url ? (
                       <button
                         type="button"
                         onClick={() => onInspectEvidence(photoEv, flag.title, transcriptEv)}
-                        className="group relative h-13 w-13 shrink-0 overflow-hidden rounded-[14px] border border-[#E6E3DC] bg-[#F7F5EF] ring-1 ring-black/5 cursor-pointer"
-                        title="Belegfoto vergrößern"
+                        className="group h-12 w-12 shrink-0 overflow-hidden rounded-[14px] bg-[#F7F5EF] ring-1 ring-black/6 cursor-pointer"
+                        title="Belegfoto öffnen"
                       >
                         <img
                           src={photoEv.url}
                           alt={flag.title}
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-106"
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                         />
                       </button>
                     ) : (
-                      <div
-                        className={cn(
-                          'flex h-13 w-13 shrink-0 items-center justify-center rounded-[14px] border',
-                          flag.kind === 'missing'
-                            ? 'border-dashed border-[#D5D1C8] bg-[#FBFAF7] text-[#1C71EF]'
-                            : 'border-[#FEE2E2] bg-[#FEF2F2] text-[#B91C1C]',
-                        )}
-                      >
-                        {flag.kind === 'missing' ? (
-                          <Camera className="h-5 w-5" />
-                        ) : (
-                          <ShieldAlert className="h-5 w-5" />
-                        )}
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] border border-dashed border-[#D5D1C8] bg-[#FBFAF7] text-[#71717A]">
+                        <Camera className="h-4 w-4" />
                       </div>
                     )}
 
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            'h-2 w-2 shrink-0 rounded-full',
+                            flag.level === 'high' ? 'bg-[#E11D48]' : 'bg-[#F59E0B]',
+                          )}
+                        />
                         <button
                           type="button"
-                          onClick={() => onJumpToItem(flag.itemId)}
-                          className={cn(
-                            'text-left text-[14px] font-semibold text-[#1A1A1A] hover:underline cursor-pointer',
-                            flag.resolved && 'line-through text-[#616161]',
-                          )}
+                          onClick={() => flag.itemId && onJumpToItem(flag.itemId)}
+                          className="truncate text-left text-[14px] font-medium text-[#1B1D20] hover:text-[#1C71EF] cursor-pointer"
                         >
                           {flag.title}
                         </button>
-
-                        {flag.resolved ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                            <Check className="h-3 w-3" />
-                            Geklärt
-                          </span>
-                        ) : (
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                              flag.level === 'high' && 'bg-[#FEE2E2] text-[#B91C1C]',
-                              flag.level === 'medium' && 'bg-[#FEF3C7] text-[#92400E]',
-                              flag.level === 'info' && 'bg-[#EFF6FF] text-[#1D4ED8]',
-                            )}
-                          >
-                            {flag.kind === 'conflict' && <GitCompareArrows className="h-3 w-3" />}
-                            {flag.kind === 'conflict'
-                              ? 'Konflikt'
-                              : flag.kind === 'missing'
-                                ? 'Fehlt'
-                                : flag.kind === 'quality'
-                                  ? 'Qualität'
-                                  : flag.level === 'high'
-                                    ? 'Hohes Risiko'
-                                    : 'Hinweis'}
+                        {isFlywheelLinked && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            Flywheel
                           </span>
                         )}
                       </div>
-
-                      <p className="text-[13px] leading-snug text-[#4A4A4A]">{flag.text}</p>
-
-                      {/* Indented structured metadata mimicking Shopify line-item properties */}
-                      <div className="mt-1.5 border-l-2 border-[#EAEAEA] pl-3 text-[12px] text-[#616161] space-y-0.5">
-                        <p>
-                          <span className="font-medium text-[#1A1A1A]">Empfehlung:</span>{' '}
-                          {flag.recommendedAction}
-                        </p>
-                        {flag.estimatedImpact && (
-                          <p>
-                            <span className="font-medium text-[#1A1A1A]">Auswirkung:</span>{' '}
-                            {flag.estimatedImpact}
-                          </p>
-                        )}
-                      </div>
+                      <p className="mt-0.5 text-[12.5px] text-[#71717A]">
+                        {flag.recommendedAction}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Right-aligned inline action buttons */}
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
-                    {!flag.resolved && flag.id === 'flag_hot_water' && (
+                  {/* Contract-compliant disposition actions */}
+                  <div className="flex shrink-0 items-center gap-1.5 pl-15 sm:pl-0">
+                    {flag.id === 'flag_hot_water' ? (
                       <button
                         type="button"
                         onClick={onResolveHotWaterWithPhoto}
-                        className="shopify-primary-pill px-3 py-1.5 text-[12px]"
+                        className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        <span>Foto vertrauen (Speicher)</span>
+                        <span>Foto übernehmen</span>
                       </button>
-                    )}
-
-                    {!flag.resolved && flag.id === 'flag_hak_missing' && !hasHakPhoto && (
+                    ) : flag.id === 'flag_hak_missing' && !hasHakPhoto ? (
                       <button
                         type="button"
                         onClick={onSimulateHakPhoto}
-                        className="shopify-primary-pill px-3 py-1.5 text-[12px]"
+                        className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
                       >
                         <Camera className="h-3.5 w-3.5" />
-                        <span>Demo: HAK-Foto empfangen</span>
+                        <span>Demo: HAK-Foto</span>
                       </button>
-                    )}
-
-                    {!flag.resolved && flag.kind === 'quality' && (
+                    ) : flag.kind === 'quality' ? (
                       <button
                         type="button"
                         onClick={() => onRequestRetake(flag)}
-                        className="shopify-pill-btn px-3 py-1 text-[12px]"
+                        className="shopify-pill-btn text-[12px]"
                       >
-                        <Send className="h-3 w-3" />
-                        <span>Neuaufnahme anfordern</span>
+                        <Send className="h-3 w-3 text-[#71717A]" />
+                        <span>Neu anfordern</span>
                       </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPatchFlagStatus(
+                              flag.id,
+                              'confirmed',
+                              `Bestätigt durch Planung (${flag.title}).`,
+                            )
+                          }
+                          className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
+                          title="Befund bestätigen & ClickHouse Bayesian Flywheel aktualisieren"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Bestätigen</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPatchFlagStatus(flag.id, 'dismissed')}
+                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#71717A] hover:bg-[#F7F5EF] hover:text-[#1B1D20] cursor-pointer"
+                          title="Flag verwerfen (dismissed)"
+                          aria-label="Verwerfen"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </>
                     )}
-
-                    <div className="flex items-center gap-1.5">
-                      {photoEv && (
-                        <button
-                          type="button"
-                          onClick={() => onInspectEvidence(photoEv, flag.title, transcriptEv)}
-                          className="rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
-                        >
-                          Beleg prüfen
-                        </button>
-                      )}
-                      {flag.id !== 'flag_hot_water' && flag.id !== 'flag_hak_missing' && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleFlagResolved(flag.id)}
-                          className="rounded-full border border-[#E5E5E5] bg-white px-2.5 py-1 text-[12px] font-medium text-[#4A4A4A] hover:bg-[#F5F5F5] cursor-pointer"
-                        >
-                          {flag.resolved ? 'Wieder öffnen' : 'Abhaken'}
-                        </button>
-                      )}
-                    </div>
                   </div>
                 </li>
               )
             })}
           </ul>
+        )}
+
+        {/* Quiet disclosure for resolved / info items */}
+        {secondaryFlags.length > 0 && (
+          <div className="border-t border-[#F0EDE6] bg-[#FBFAF7] px-5 py-2.5">
+            <button
+              type="button"
+              onClick={() => setShowSecondaryFlags((p) => !p)}
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#71717A] hover:text-[#1B1D20] cursor-pointer"
+            >
+              <span>
+                {showSecondaryFlags
+                  ? 'Weitere Hinweise ausblenden'
+                  : `${secondaryFlags.length} weitere / erledigte Hinweise anzeigen`}
+              </span>
+              <ChevronDown
+                className={cn(
+                  'h-3.5 w-3.5 transition-transform',
+                  showSecondaryFlags && 'rotate-180',
+                )}
+              />
+            </button>
+
+            {showSecondaryFlags && (
+              <ul className="mt-2.5 space-y-2 border-t border-[#ECE9E1] pt-2.5">
+                {secondaryFlags.map((flag) => (
+                  <li
+                    key={flag.id}
+                    className="flex items-center justify-between gap-2 text-[12.5px] text-[#52525B]"
+                  >
+                    <span className={cn(flag.resolved && 'line-through text-[#A1A1AA]')}>
+                      {flag.title} — {flag.recommendedAction}
+                      {flag.flagStatus && flag.flagStatus !== 'open' && (
+                        <span className="ml-1.5 rounded-full bg-[#ECE9E1] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[#52525B] no-underline">
+                          {flag.flagStatus}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPatchFlagStatus(flag.id, flag.resolved ? 'resolved' : 'confirmed')
+                      }
+                      className="shrink-0 text-[12px] font-medium text-[#1C71EF] hover:underline cursor-pointer"
+                    >
+                      {flag.resolved ? 'Erledigt' : 'Bestätigen'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </div>
     </section>
