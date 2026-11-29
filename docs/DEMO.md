@@ -1,7 +1,7 @@
 # Demo concept — Site Visit Copilot
 
 > Anchor for the demo path (CLAUDE.md header). Anything not here is a bonus.
-> The jury judges what it sees; 2 min live, no slides. The pipeline's wait time is our explanation time.
+> The jury judges what it sees; 5 min finalist pitch, live demo first (the Loom video is separate, 2 min). The pipeline's wait time is our explanation time.
 
 ## One sentence
 
@@ -26,17 +26,17 @@ and by the time he is back in the van the planner has a filled Reonic checklist 
 | Blurry basement photo | photo | quality flag, app asks for a retake |
 | Customer: "ideally before summer" | voice | timeline field filled, quote as evidence |
 
-## Run of show (2 min)
+## Run of show (5 min)
 
 | Time | iPhone (mirrored via QuickTime) | Laptop backoffice | What we say |
 |---|---|---|---|
 | 0:00 | Home: today's visit "Lindenweg 7", one big button | – | "This is Uwe, 60. One button." |
-| 0:10 | Guided capture: "Next: meter cabinet" with outline overlay, torch button; snap 2 photos (demo set) | visit appears live, photos drop into slots | "The app knows the Reonic checklist and walks him through it." |
-| 0:30 | Push-to-talk: "Customer wants a heat pump, hot water from a small heater." Copilot voice: "Noted. Still missing: house connection box." | transcript + facts appear in the timeline | "Gradium for voice, Gemini for understanding." |
-| 0:50 | – | pipeline bar: triage → facts → fill → cross-check | "Four separate steps. No answer without evidence." |
-| 1:05 | – | visit page: checklist with evidence (click → photo / quote), flags: asbestos, meter cabinet, hot-water conflict | "Exactly what otherwise surfaces on installation day." |
-| 1:30 | Uwe adds the missing house-connection-box photo | planner clicks "photo is right" on the conflict; both update live, flags disappear | "Correct or add: only the affected steps rerun." |
-| 1:50 | – | eval bar (from ClickHouse): 5 test visits, field accuracy, flag recall, known failures | "Our own test cases, including where it still fails." |
+| 0:25 | Guided capture: "Next: meter cabinet" with outline overlay, torch button; snap 2 photos (demo set) | visit appears live, photos drop into slots | "The app knows the Reonic checklist and walks him through it." |
+| 1:10 | Push-to-talk: "Customer wants a heat pump, hot water from a small heater." Copilot voice: "Noted. Still missing: house connection box." | transcript + facts appear in the timeline | "Gradium for voice, Gemini for understanding." |
+| 1:50 | – | pipeline bar: triage → facts → fill → cross-check | "Four separate steps. No answer without evidence." |
+| 2:20 | – | visit page: checklist with evidence (click → photo / quote), flags: asbestos, meter cabinet, hot-water conflict | "Exactly what otherwise surfaces on installation day." |
+| 3:20 | Uwe adds the missing house-connection-box photo | planner clicks "photo is right" on the conflict; both update live, flags disappear | "Correct or add: only the affected steps rerun." |
+| 4:15 | – | eval bar (from ClickHouse): 5 test visits, field accuracy, flag recall, known failures | "Our own test cases, including where it still fails." |
 
 Fallbacks: demo photo set bundled in the app (no real roof on stage); `MOCK_GEMINI=1` replays cached answers; recorded video of exactly this run.
 
