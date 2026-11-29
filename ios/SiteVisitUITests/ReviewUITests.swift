@@ -117,7 +117,6 @@ final class ReviewUITests: SiteVisitUITestCase {
     }
 
     func testStandardSubmitAfterRequiredPhotosAndConfirmedConflict() throws {
-        throw XCTSkip("flaky: 'Submit Visit to Office' never appears after 4 slot photos + confirmed conflict; app vs test cause not yet diagnosed")
         startWalkthrough()
         openChecklistMode()
         for slot in ["roof_overview_1", "roof_edge_closeup", "meter_cabinet_open", "hak_photo"] {
@@ -127,9 +126,13 @@ final class ReviewUITests: SiteVisitUITestCase {
             captureSlotPhoto(slot)
         }
         verifyFromChecklist()
-        let resolve = element("review.issue.conflict-hot-water.resolve")
-        reveal(resolve, above: button("review.backToCapture"))
-        resolve.tap()
+        // The mock backend returns a fixed issue list (asbestos is blocking), so confirm each one on site.
+        let resolvers = app.descendants(matching: .any).matching(NSPredicate(format: "identifier ENDSWITH '.resolve'"))
+        while resolvers.firstMatch.waitForExistence(timeout: 3) {
+            let resolve = resolvers.firstMatch
+            reveal(resolve, above: button("review.backToCapture"))
+            resolve.tap()
+        }
 
         let submit = waitFor(button("review.submit"))
         submit.tap()
