@@ -7,7 +7,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xl) {
                 headerSection
 
                 if viewModel.isLoading && viewModel.visits.isEmpty {
@@ -23,14 +23,14 @@ struct HomeView: View {
                     visitCardsSection
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.top, ReonicTheme.Spacing.md)
             // Keeps the last card clear of the floating tab bar.
-            .padding(.bottom, 40)
+            .padding(.bottom, ReonicTheme.Metrics.tabBarClearance)
         }
         .background(ReonicTheme.Colors.canvas)
-        .navigationTitle("Home")
-        .navigationBarTitleDisplayMode(.inline)
+        // The greeting is the screen title; the tab bar already names the tab.
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable {
             await viewModel.refresh()
         }
@@ -42,17 +42,14 @@ struct HomeView: View {
     private var headerSection: some View {
         let visitCount = viewModel.visits.count
         let uploadCount = PendingUploads.count(in: syncSnapshot)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Good morning, Uwe")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("\(visitCount) \(visitCount == 1 ? "visit" : "visits") today")
-                .font(ReonicTheme.Typography.body)
-                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+        return VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
+            ReonicScreenHeader(
+                title: "Good morning, Uwe",
+                subtitle: "\(visitCount) \(visitCount == 1 ? "visit" : "visits") today"
+            )
 
             if uploadCount > 0 {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.xs) {
                     Image(systemName: "icloud.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
                         .accessibilityHidden(true)
@@ -61,46 +58,46 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(ReonicTheme.Colors.warning)
-                .padding(.top, 2)
                 .accessibilityElement(children: .combine)
             }
         }
     }
 
     private var visitCardsSection: some View {
-        LazyVStack(spacing: 16) {
+        LazyVStack(spacing: ReonicTheme.Spacing.md) {
             ForEach(viewModel.visits) { visit in
                 Button {
                     onSelectVisit(visit)
                 } label: {
                     ReonicVisitCard(visit: visit)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
             }
         }
     }
 
     private var loadingSection: some View {
-        ReonicAccentCard {
-            HStack(spacing: 12) {
+        ReonicCard {
+            HStack(spacing: ReonicTheme.Spacing.sm) {
                 ProgressView()
-                Text("Loading today's visits...")
-                    .font(.body.weight(.medium))
+                Text("Loading today\u{2019}s visits\u{2026}")
+                    .font(ReonicTheme.Typography.body)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
             }
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func errorSection(message: String) -> some View {
-        ReonicAccentCard(accentColor: ReonicTheme.Colors.danger) {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Could not load visits", systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.danger)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+        ReonicCard {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
+                ReonicFlagRow(
+                    systemImage: "exclamationmark.triangle.fill",
+                    tint: ReonicTheme.Colors.danger,
+                    title: "Could not load visits",
+                    detail: message
+                )
                 ReonicPrimaryButton(title: "Retry", systemImage: "arrow.clockwise") {
                     Task { await viewModel.loadVisits() }
                 }
@@ -109,39 +106,29 @@ struct HomeView: View {
     }
 
     private func inlineErrorBanner(message: String) -> some View {
-        ReonicAccentCard(accentColor: ReonicTheme.Colors.warning, backgroundColor: ReonicTheme.Colors.warningTint) {
-            HStack(spacing: 10) {
+        ReonicCard {
+            HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.sm) {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(ReonicTheme.Colors.warning)
+                    .accessibilityHidden(true)
                 Text(message)
-                    .font(.footnote.weight(.medium))
+                    .font(ReonicTheme.Typography.caption)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: ReonicTheme.Spacing.xs)
                 Button("Retry") {
                     Task { await viewModel.refresh() }
                 }
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(ReonicTheme.Colors.primaryBlue)
+                .font(ReonicTheme.Typography.label)
+                .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                .frame(minWidth: ReonicTheme.Metrics.minTouchTarget, minHeight: ReonicTheme.Metrics.minTouchTarget)
+                .buttonStyle(.reonicPressable)
             }
         }
     }
 
     private var emptySection: some View {
-        ReonicAccentCard {
-            VStack(spacing: 12) {
-                Image(systemName: "house")
-                    .font(.largeTitle)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                Text("No Visits Scheduled")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Text("Pull down to refresh, or check the connection in Settings.")
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
-        }
+        ReonicEmptyState(systemImage: "calendar", title: "No visits today")
     }
 }

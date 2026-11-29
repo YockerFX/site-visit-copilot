@@ -14,6 +14,8 @@ struct SignInView: View {
     @State private var password = ""
     @State private var isSigningIn = false
     @State private var errorMessage: String?
+    /// True when the server rejected the credentials: the message then belongs under the password field.
+    @State private var errorIsFieldLevel = false
     @State private var showsServerSettings = false
     @FocusState private var focusedField: Field?
 
@@ -23,44 +25,47 @@ struct SignInView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xl) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
                     Text("Site Visit")
-                        .reonicEyebrow()
+                        .font(ReonicTheme.Typography.label)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    Text("Sign in")
-                        .reonicHeadline()
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    Text("Use the account from your office.")
-                        .font(.system(size: 20))
-                        .foregroundStyle(ReonicTheme.Colors.textBody)
+                    ReonicScreenHeader(title: "Sign in", subtitle: "Use the account from your office.")
                 }
 
                 if let notice = container.config.sessionNotice {
                     messageRow(text: notice, systemImage: "info.circle.fill", color: ReonicTheme.Colors.textBody)
                 }
 
-                VStack(alignment: .leading, spacing: 16) {
-                    fieldLabel("Username")
-                    TextField("Username", text: $username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.next)
-                        .focused($focusedField, equals: .username)
-                        .onSubmit { focusedField = .password }
-                        .modifier(SignInFieldStyle())
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
+                    VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
+                        fieldLabel("Username")
+                        TextField("Username", text: $username)
+                            .textContentType(.username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .focused($focusedField, equals: .username)
+                            .onSubmit { focusedField = .password }
+                            .modifier(SignInFieldStyle(hasError: fieldHasError))
+                    }
 
-                    fieldLabel("Password")
-                    SecureField("Password", text: $password)
-                        .textContentType(.password)
-                        .submitLabel(.go)
-                        .focused($focusedField, equals: .password)
-                        .onSubmit { startSignIn() }
-                        .modifier(SignInFieldStyle())
+                    VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
+                        fieldLabel("Password")
+                        SecureField("Password", text: $password)
+                            .textContentType(.password)
+                            .submitLabel(.go)
+                            .focused($focusedField, equals: .password)
+                            .onSubmit { startSignIn() }
+                            .modifier(SignInFieldStyle(hasError: fieldHasError))
+
+                        if let errorMessage, errorIsFieldLevel {
+                            inlineFieldError(errorMessage)
+                        }
+                    }
                 }
 
-                if let errorMessage {
+                if let errorMessage, !errorIsFieldLevel {
                     messageRow(
                         text: errorMessage,
                         systemImage: "exclamationmark.triangle.fill",
@@ -81,35 +86,61 @@ struct SignInView: View {
                     showsServerSettings = true
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 32)
+            .padding(.horizontal, ReonicTheme.Spacing.xl)
+            .padding(.vertical, ReonicTheme.Spacing.xxl)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(ReonicTheme.Colors.canvas.ignoresSafeArea())
+        .onChange(of: username) { _, _ in clearError() }
+        .onChange(of: password) { _, _ in clearError() }
         .sheet(isPresented: $showsServerSettings) {
             ServerSettingsSheet(config: container.config)
         }
     }
 
+    private var fieldHasError: Bool {
+        errorMessage != nil && errorIsFieldLevel
+    }
+
+    private func clearError() {
+        if errorMessage != nil {
+            errorMessage = nil
+            errorIsFieldLevel = false
+        }
+    }
+
     private func fieldLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 17, weight: .semibold))
+            .font(ReonicTheme.Typography.bodyStrong)
             .foregroundStyle(ReonicTheme.Colors.textBody)
-            .padding(.bottom, -8)
+    }
+
+    /// Error text sits directly under the field it is about, with an icon so colour is not the only cue.
+    private func inlineFieldError(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.xs) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.body.weight(.semibold))
+                .accessibilityHidden(true)
+            Text(text)
+                .font(ReonicTheme.Typography.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(ReonicTheme.Colors.danger)
+        .accessibilityElement(children: .combine)
     }
 
     private func messageRow(text: String, systemImage: String, color: Color) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.sm) {
             Image(systemName: systemImage)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.system(size: 20))
+                .font(ReonicTheme.Typography.body)
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
+        .padding(ReonicTheme.Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ReonicTheme.Colors.secondarySurface)
         .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
@@ -120,6 +151,7 @@ struct SignInView: View {
         guard canSubmit else { return }
         focusedField = nil
         errorMessage = nil
+        errorIsFieldLevel = false
         isSigningIn = true
         let enteredUsername = username
         let enteredPassword = password
@@ -128,7 +160,9 @@ struct SignInView: View {
                 try await container.signIn(username: enteredUsername, password: enteredPassword)
                 password = ""
             } catch {
-                errorMessage = SignInError.map(error).message
+                let mapped = SignInError.map(error)
+                errorMessage = mapped.message
+                errorIsFieldLevel = (mapped == .wrongCredentials || mapped == .missingFields)
             }
             isSigningIn = false
         }
@@ -136,17 +170,22 @@ struct SignInView: View {
 }
 
 private struct SignInFieldStyle: ViewModifier {
+    var hasError: Bool = false
+
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 20))
+            .font(ReonicTheme.Typography.instruction)
             .foregroundStyle(ReonicTheme.Colors.textPrimary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, ReonicTheme.Spacing.md)
             .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
             .background(ReonicTheme.Colors.card)
             .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                    .stroke(ReonicTheme.Colors.border, lineWidth: ReonicTheme.Metrics.borderWidth)
+                    .stroke(
+                        hasError ? ReonicTheme.Colors.danger : ReonicTheme.Colors.border,
+                        lineWidth: hasError ? 1.5 : ReonicTheme.Metrics.borderWidth
+                    )
             )
     }
 }
@@ -159,9 +198,10 @@ private struct ServerSettingsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
+                    ReonicScreenHeader(title: "Server settings")
                     Text("Server address")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(ReonicTheme.Typography.bodyStrong)
                         .foregroundStyle(ReonicTheme.Colors.textBody)
                     TextField("http://localhost:8000", text: $config.backendBaseURLString)
                         .keyboardType(.URL)
@@ -170,7 +210,7 @@ private struct ServerSettingsSheet: View {
                         .autocorrectionDisabled()
                         .modifier(SignInFieldStyle())
                     Text("Ask your office for the address of the Site Visit server.")
-                        .font(.system(size: 17))
+                        .font(ReonicTheme.Typography.body)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     ReonicPrimaryButton(title: "Done", minHeight: ReonicTheme.Metrics.minButtonHeight) {
                         dismiss()
@@ -179,8 +219,8 @@ private struct ServerSettingsSheet: View {
                 .padding(24)
             }
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Server settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
         }
+        .presentationDragIndicator(.visible)
     }
 }

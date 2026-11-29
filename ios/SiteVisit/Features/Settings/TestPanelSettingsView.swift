@@ -16,19 +16,19 @@ struct TestPanelSettingsView: View {
 
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xl) {
+                    ReonicScreenHeader(title: "Settings")
                     accountCard
                     backendCard(config: $config)
                     advancedSection(config: $config)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                .padding(.top, ReonicTheme.Spacing.md)
                 // Keeps the last card clear of the floating tab bar.
-                .padding(.bottom, 40)
+                .padding(.bottom, ReonicTheme.Metrics.tabBarClearance)
             }
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
@@ -426,7 +426,7 @@ struct TestPanelSettingsView: View {
                                         .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.canvas)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.reonicPressable)
                         }
                     }
                 }
@@ -496,7 +496,7 @@ struct TestPanelSettingsView: View {
                                 .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.canvas)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.reonicPressable)
                 }
             }
         }

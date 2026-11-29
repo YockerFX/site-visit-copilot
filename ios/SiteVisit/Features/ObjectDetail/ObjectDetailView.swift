@@ -5,10 +5,11 @@ struct ObjectDetailView: View {
     let onStartAudit: () -> Void
 
     @State private var showsDetails = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xl) {
                 if let storageWarning = viewModel.lowStorageWarning {
                     storageWarningCard(message: storageWarning)
                 }
@@ -17,12 +18,12 @@ struct ObjectDetailView: View {
                 detailsSection
                 checklistErrorSection
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.top, ReonicTheme.Spacing.xs)
+            .padding(.bottom, ReonicTheme.Spacing.xxl)
         }
         .background(ReonicTheme.Colors.canvas)
-        .navigationTitle("Visit")
+        // The address below is the screen title; the inline bar only carries the back button.
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             stickyBottomBar
@@ -38,11 +39,12 @@ struct ObjectDetailView: View {
         let visit = viewModel.visit
         let jobTypes = viewModel.brief?.jobTypes ?? visit.jobTypes
         let scope = jobTypes.map(\.displayName).joined(separator: " \u{00B7} ")
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xxs) {
             Text(visit.streetAddress)
                 .reonicHeadline()
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(visit.fullAddressLine)
                 .font(ReonicTheme.Typography.body)
                 .foregroundStyle(ReonicTheme.Colors.textBody)
@@ -55,7 +57,7 @@ struct ObjectDetailView: View {
             Text(visit.status.quietLabel)
                 .font(ReonicTheme.Typography.label)
                 .foregroundStyle(statusColor(for: visit.status))
-                .padding(.top, 2)
+                .padding(.top, ReonicTheme.Spacing.xxs)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -75,16 +77,17 @@ struct ObjectDetailView: View {
     private var watchOutsSection: some View {
         let hints = viewModel.brief?.priorRiskHints ?? []
         if !hints.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.sm) {
                 Text("Watch-outs")
                     .reonicTitle()
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
 
                 ReonicCard(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(Array(hints.enumerated()), id: \.element.id) { index, hint in
                             if index > 0 {
-                                Divider().padding(.leading, 52)
+                                Divider().padding(.leading, ReonicTheme.Spacing.md)
                             }
                             watchOutRow(hint)
                         }
@@ -95,31 +98,14 @@ struct ObjectDetailView: View {
     }
 
     private func watchOutRow(_ hint: PriorRiskHint) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: hint.severity.systemImage)
-                .font(.title3)
-                .foregroundStyle(severityColor(hint.severity))
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(hint.title)
-                    .font(ReonicTheme.Typography.bodyStrong)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(hint.detail)
-                    .font(ReonicTheme.Typography.caption)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let cost = hint.costDeltaLabel, !cost.isEmpty {
-                    Text(cost)
-                        .font(ReonicTheme.Typography.caption)
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
+        ReonicFlagRow(
+            systemImage: hint.severity.systemImage,
+            tint: severityColor(hint.severity),
+            title: hint.title,
+            detail: hint.detail,
+            extraDetail: hint.costDeltaLabel
+        )
+        .padding(ReonicTheme.Spacing.md)
         .accessibilityElement(children: .combine)
     }
 
@@ -134,38 +120,58 @@ struct ObjectDetailView: View {
     // MARK: - Details (collapsed)
 
     private var detailsSection: some View {
-        ReonicCard(padding: 18) {
-            DisclosureGroup(isExpanded: $showsDetails) {
-                VStack(alignment: .leading, spacing: 14) {
-                    detailBlock(
-                        title: "Job",
-                        text: viewModel.brief?.jobDescription ?? viewModel.visit.jobDescription
-                    )
-
-                    if let houseLine = houseLine {
-                        detailBlock(title: "House", text: houseLine)
+        ReonicCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                        showsDetails.toggle()
                     }
-
-                    if let summary = viewModel.brief?.objectSummary, !summary.isEmpty {
-                        Text(summary)
-                            .font(ReonicTheme.Typography.body)
-                            .foregroundStyle(ReonicTheme.Colors.textBody)
-                            .fixedSize(horizontal: false, vertical: true)
+                } label: {
+                    HStack {
+                        Text("Details")
+                            .font(ReonicTheme.Typography.bodyStrong)
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        Spacer(minLength: ReonicTheme.Spacing.xs)
+                        Image(systemName: showsDetails ? "chevron.up" : "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ReonicTheme.Colors.chevron)
+                            .accessibilityHidden(true)
                     }
-
-                    if let notes = viewModel.brief?.collectedNotes, !notes.isEmpty {
-                        detailBlock(title: "Notes", text: notes.joined(separator: "\n"))
-                    }
+                    .padding(.horizontal, ReonicTheme.Spacing.md)
+                    .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 14)
-            } label: {
-                Text("Details")
-                    .font(ReonicTheme.Typography.bodyStrong)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .buttonStyle(.reonicPressable)
+                .accessibilityValue(showsDetails ? "Expanded" : "Collapsed")
+                .accessibilityHint(showsDetails ? "Hides the visit details" : "Shows the visit details")
+
+                if showsDetails {
+                    VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
+                        detailBlock(
+                            title: "Job",
+                            text: viewModel.brief?.jobDescription ?? viewModel.visit.jobDescription
+                        )
+
+                        if let houseLine = houseLine {
+                            detailBlock(title: "House", text: houseLine)
+                        }
+
+                        if let summary = viewModel.brief?.objectSummary, !summary.isEmpty {
+                            Text(summary)
+                                .font(ReonicTheme.Typography.body)
+                                .foregroundStyle(ReonicTheme.Colors.textBody)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        if let notes = viewModel.brief?.collectedNotes, !notes.isEmpty {
+                            detailBlock(title: "Notes", text: notes.joined(separator: "\n"))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ReonicTheme.Spacing.md)
+                    .padding(.bottom, ReonicTheme.Spacing.md)
+                }
             }
-            .tint(ReonicTheme.Colors.textBody)
         }
     }
 
@@ -211,10 +217,10 @@ struct ObjectDetailView: View {
     }
 
     private func storageWarningCard(message: String) -> some View {
-        ReonicCard(padding: 18) {
-            HStack(alignment: .top, spacing: 12) {
+        ReonicCard(padding: ReonicTheme.Spacing.md) {
+            HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.sm) {
                 Image(systemName: "externaldrive.badge.exclamationmark")
-                    .font(.title3)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(ReonicTheme.Colors.danger)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -243,9 +249,9 @@ struct ObjectDetailView: View {
                 isDisabled: !viewModel.canStartAudit,
                 action: onStartAudit
             )
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.top, ReonicTheme.Spacing.sm)
+            .padding(.bottom, ReonicTheme.Spacing.xs)
         }
         .background(ReonicTheme.Colors.canvas)
     }

@@ -18,7 +18,7 @@ struct AuditReviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xl) {
                 switch viewModel.phase {
                 case .idle, .submitting:
                     submittingCard
@@ -31,12 +31,12 @@ struct AuditReviewView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.top, ReonicTheme.Spacing.xs)
+            .padding(.bottom, ReonicTheme.Spacing.xxl)
         }
         .background(ReonicTheme.Colors.canvas)
-        .navigationTitle("Finish visit")
+        // The heading below is the screen title; the inline bar only carries the back button.
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .simultaneousGesture(
@@ -91,17 +91,18 @@ struct AuditReviewView: View {
         }
 
         return ReonicCard {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
+                HStack(spacing: ReonicTheme.Spacing.sm) {
                     ProgressView()
                     Text("Checking your visit")
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 ForEach(Array(submissionSteps.enumerated()), id: \.offset) { index, title in
-                    HStack(spacing: 10) {
+                    HStack(spacing: ReonicTheme.Spacing.sm) {
                         if index < currentStep {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(ReonicTheme.Colors.success)
@@ -112,7 +113,7 @@ struct AuditReviewView: View {
                                 .accessibilityLabel("In progress")
                         } else {
                             Image(systemName: "circle")
-                                .foregroundStyle(ReonicTheme.Colors.ring)
+                                .foregroundStyle(ReonicTheme.Colors.chevron)
                                 .accessibilityLabel("Waiting")
                         }
                         Text(title)
@@ -166,17 +167,12 @@ struct AuditReviewView: View {
             iconColor = ReonicTheme.Colors.warning
         }
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Text(items.isEmpty && !isOffline ? "Ready to finish" : "Before you leave")
-                    .reonicHeadline()
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
+        return VStack(alignment: .leading, spacing: ReonicTheme.Spacing.sm) {
+            ReonicScreenHeader(title: items.isEmpty && !isOffline ? "Ready to finish" : "Before you leave") {
                 voiceButton
             }
 
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.xs) {
                 Image(systemName: icon)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(iconColor)
@@ -200,7 +196,7 @@ struct AuditReviewView: View {
                 .frame(minWidth: 48, minHeight: 48)
                 .background(Circle().fill(ReonicTheme.Colors.secondarySurface))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute voice guidance" : "Mute voice guidance")
     }
 
@@ -214,7 +210,7 @@ struct AuditReviewView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if index > 0 {
-                            Divider().padding(.leading, 56)
+                            Divider().padding(.leading, ReonicTheme.Spacing.md)
                         }
                         gateRow(item)
                     }
@@ -233,11 +229,16 @@ struct AuditReviewView: View {
 
     @ViewBuilder
     private func gateRow(_ item: GateItem) -> some View {
+        let detail = item.reason.isEmpty ? item.statusWord : item.reason
         if item.isConflict {
-            // A conflict needs a decision, not a retake, so the choices stay as buttons.
-            VStack(alignment: .leading, spacing: 12) {
-                gateRowContent(item, showsChevron: false)
-                VStack(spacing: 8) {
+            // A conflict needs a decision, not a retake, so the choices stay as buttons under the text.
+            ReonicFlagRow(
+                systemImage: item.systemImage,
+                tint: iconColor(for: item.tone),
+                title: item.title,
+                detail: detail
+            ) {
+                VStack(spacing: ReonicTheme.Spacing.xs) {
                     ForEach(item.choices, id: \.self) { choice in
                         ReonicSecondaryButton(title: choice) {
                             viewModel.resolveConflictChoice(issueId: item.id, choice: choice)
@@ -245,58 +246,30 @@ struct AuditReviewView: View {
                         }
                     }
                 }
-                .padding(.leading, 44)
+                .padding(.top, ReonicTheme.Spacing.xs)
             }
-            .padding(16)
+            .padding(ReonicTheme.Spacing.md)
             .accessibilityElement(children: .contain)
         } else {
             Button {
                 viewModel.stopSpeaking()
                 onBackToCapture(item.slotId)
             } label: {
-                gateRowContent(item, showsChevron: true)
-                    .padding(16)
-                    .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
-                    .contentShape(Rectangle())
+                // The status word stays in the text so colour is never the only signal.
+                ReonicFlagRow(
+                    systemImage: item.systemImage,
+                    tint: iconColor(for: item.tone),
+                    title: item.title,
+                    detail: detail,
+                    showsChevron: true
+                )
+                .padding(ReonicTheme.Spacing.md)
+                .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.reonicPressable)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens this step")
-        }
-    }
-
-    private func gateRowContent(_ item: GateItem, showsChevron: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: item.systemImage)
-                .font(.title3)
-                .foregroundStyle(iconColor(for: item.tone))
-                .frame(width: 28)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                    .font(ReonicTheme.Typography.bodyStrong)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                // The status word stays in the text so colour is never the only signal.
-                Text(item.reason.isEmpty ? item.statusWord : item.reason)
-                    .font(ReonicTheme.Typography.caption)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 8)
-
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ReonicTheme.Colors.ring)
-                    .padding(.top, 4)
-                    .accessibilityHidden(true)
-            }
         }
     }
 
@@ -308,7 +281,7 @@ struct AuditReviewView: View {
             let items = gateItems
             VStack(spacing: 0) {
                 Divider()
-                VStack(spacing: 10) {
+                VStack(spacing: ReonicTheme.Spacing.xs) {
                     if result.outcome == .backendUnavailable {
                         ReonicPrimaryButton(
                             title: "Try again",
@@ -347,9 +320,9 @@ struct AuditReviewView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
+                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                .padding(.top, ReonicTheme.Spacing.sm)
+                .padding(.bottom, ReonicTheme.Spacing.xs)
             }
             .background(ReonicTheme.Colors.canvas)
         }

@@ -15,7 +15,7 @@ struct ManualChecklistView: View {
                             isRecording: true,
                             elapsedSeconds: viewModel.audioDurationSeconds,
                             meterLevel: viewModel.audioMeterLevel,
-                            title: "Recording Zone Note — Tap Stop When Done"
+                            title: "Recording zone note. Tap Stop when done"
                         )
                     }
 
@@ -45,7 +45,7 @@ struct ManualChecklistView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(zone.title)
+                    Text(zone.displayTitle)
                         .font(.title3.weight(.bold))
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     Text("\(zone.completedCount) / \(zone.slots.count) done")
@@ -62,7 +62,7 @@ struct ManualChecklistView: View {
                     HStack(spacing: 6) {
                         Image(systemName: recordingThisZone ? "stop.circle.fill" : "mic.fill")
                             .accessibilityHidden(true)
-                        Text(recordingThisZone ? "Stop Note" : "Zone Audio")
+                        Text(recordingThisZone ? "Stop note" : "Zone audio")
                             .lineLimit(nil)
                     }
                     .font(.caption.weight(.bold))
@@ -74,7 +74,7 @@ struct ManualChecklistView: View {
                             .fill(recordingThisZone ? ReonicTheme.Colors.danger : ReonicTheme.Colors.accentIndigoTint)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .accessibilityLabel(recordingThisZone ? "Stop recording audio note for \(zone.title)" : "Record audio note for \(zone.title)")
             }
 
@@ -231,7 +231,7 @@ private struct ChecklistSlotCard: View {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(slot.title)
+                            Text(slot.displayTitle)
                                 .font(.headline)
                                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             if slot.required {
@@ -302,7 +302,7 @@ private struct ChecklistSlotCard: View {
                                         .overlay(Image(systemName: "photo"))
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.reonicPressable)
                             .accessibilityLabel("Inspect captured photo for \(slot.title)")
                             .accessibilityHint("Opens photo details to reassign slot or delete")
                         }
@@ -333,7 +333,7 @@ private struct ChecklistSlotCard: View {
                                 .stroke(ReonicTheme.Colors.border, lineWidth: 1.5)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .accessibilityLabel("Cannot capture \(slot.title)")
                 .accessibilityHint("Marks this slot as skipped with a reason")
             }
@@ -360,7 +360,7 @@ private struct ChecklistSlotCard: View {
                                 .fill(isSelected ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.neutralTint)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }

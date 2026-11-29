@@ -26,7 +26,7 @@ struct AuditSubmittedView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: ReonicTheme.Spacing.md) {
                 statusIcon
                     .padding(.top, 72)
 
@@ -35,6 +35,7 @@ struct AuditSubmittedView: View {
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text(summaryText)
                     .font(ReonicTheme.Typography.body)
@@ -50,8 +51,8 @@ struct AuditSubmittedView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.bottom, ReonicTheme.Spacing.xxl)
         }
         .background(ReonicTheme.Colors.canvas)
         .navigationBarBackButtonHidden(true)
@@ -77,8 +78,8 @@ struct AuditSubmittedView: View {
                     minHeight: ReonicTheme.Metrics.fieldButtonHeight,
                     action: variant == .nothingCaptured ? (onNothingCaptured ?? onBackToHome) : onBackToHome
                 )
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                .padding(.vertical, ReonicTheme.Spacing.sm)
             }
             .background(ReonicTheme.Colors.canvas)
         }

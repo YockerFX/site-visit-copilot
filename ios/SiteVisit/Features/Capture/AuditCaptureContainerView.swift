@@ -115,7 +115,7 @@ struct AuditCaptureContainerView: View {
                 .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.reonicPressable)
             .accessibilityLabel("Save and Exit")
             .accessibilityHint("Saves captured photos and notes and returns to visit details")
 
@@ -140,7 +140,7 @@ struct AuditCaptureContainerView: View {
                 .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.reonicPressable)
             .accessibilityLabel("Checklist progress: \(viewModel.checklist.completedRequiredCount) of \(viewModel.checklist.totalRequiredCount) required items completed")
             .accessibilityHint("Opens full visit checklist overview")
         }
@@ -169,7 +169,7 @@ struct AuditCaptureContainerView: View {
                                 .fill(isSelected ? ReonicTheme.Colors.primaryBlue : Color.clear)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .accessibilityLabel("\(mode.title) capture mode")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
@@ -213,12 +213,12 @@ private struct ChecklistOverviewSheet: View {
                                 }
                                 .padding(.vertical, 4)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.reonicPressable)
                         }
                     }
                 }
             }
-            .navigationTitle("Visit Checklist")
+            .navigationTitle("Visit checklist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -243,7 +243,7 @@ private struct SlotCameraSheet: View {
                     liveSlotCameraContent
                 }
             }
-            .navigationTitle(slot.title)
+            .navigationTitle(slot.displayTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -384,7 +384,7 @@ private struct SlotCameraSheet: View {
                                 .underline()
                                 .padding(.vertical, 8)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.reonicPressable)
                     }
                 } else {
                     ReonicPrimaryButton(
@@ -456,7 +456,7 @@ private struct CapturedPhotoInspectorSheet: View {
                                 .background(ReonicTheme.Colors.card)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.reonicPressable)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
@@ -474,7 +474,7 @@ private struct CapturedPhotoInspectorSheet: View {
                 .padding(16)
             }
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle(photo.detectedCategory?.displayName ?? "Captured Photo")
+            .navigationTitle(photo.detectedCategory?.displayName ?? "Captured photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -540,7 +540,7 @@ private struct SkipSlotReasonSheet: View {
                 .padding(16)
             }
             .background(Color.white)
-            .navigationTitle("Can't Do This Now")
+            .navigationTitle("Can't do this now")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -580,7 +580,7 @@ private struct QuickNoteSheet: View {
             }
             .padding(16)
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Quick Field Note")
+            .navigationTitle("Quick field note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

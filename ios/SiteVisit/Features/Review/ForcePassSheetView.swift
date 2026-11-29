@@ -8,25 +8,16 @@ struct ForcePassSheetView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Why are you leaving?")
-                            .reonicHeadline()
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(summaryText)
-                            .font(ReonicTheme.Typography.body)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xl) {
+                    ReonicScreenHeader(title: "Why are you leaving?", subtitle: summaryText)
 
-                    VStack(spacing: 10) {
+                    VStack(spacing: ReonicTheme.Spacing.sm) {
                         ForEach(ForcePassReason.selectableReasons) { reason in
                             reasonRow(reason)
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
                         Text(viewModel.selectedForcePassReason == .other
                              ? "Note for the planner (required)"
                              : "Note for the planner (optional)")
@@ -40,7 +31,7 @@ struct ForcePassSheetView: View {
                         )
                         .lineLimit(2...4)
                         .font(ReonicTheme.Typography.body)
-                        .padding(14)
+                        .padding(ReonicTheme.Spacing.md)
                         .background(ReonicTheme.Colors.card)
                         .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
                         .overlay(
@@ -49,17 +40,23 @@ struct ForcePassSheetView: View {
                         )
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 24)
+                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                .padding(.top, ReonicTheme.Spacing.xl)
+                .padding(.bottom, ReonicTheme.Spacing.xl)
             }
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Leave with open items")
-            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
                     Divider()
-                    VStack(spacing: 8) {
+                    VStack(spacing: ReonicTheme.Spacing.xs) {
+                        if let hint = confirmHint {
+                            Text(hint)
+                                .font(ReonicTheme.Typography.caption)
+                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         ReonicPrimaryButton(
                             title: "Send to office",
                             minHeight: ReonicTheme.Metrics.fieldButtonHeight,
@@ -70,13 +67,23 @@ struct ForcePassSheetView: View {
                             dismiss()
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                    .padding(.top, ReonicTheme.Spacing.sm)
+                    .padding(.bottom, ReonicTheme.Spacing.xs)
                 }
                 .background(ReonicTheme.Colors.canvas)
             }
         }
+        .presentationDragIndicator(.visible)
+    }
+
+    /// Says why "Send to office" is disabled, right above the button.
+    private var confirmHint: String? {
+        guard !viewModel.canConfirmForcePass else { return nil }
+        if viewModel.selectedForcePassReason == nil {
+            return "Choose a reason to continue."
+        }
+        return "Add a short note to continue."
     }
 
     private func reasonRow(_ reason: ForcePassReason) -> some View {
@@ -84,10 +91,10 @@ struct ForcePassSheetView: View {
         return Button {
             viewModel.selectedForcePassReason = reason
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: ReonicTheme.Spacing.sm) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? ReonicTheme.Colors.ink : ReonicTheme.Colors.ring)
+                    .foregroundStyle(isSelected ? ReonicTheme.Colors.ink : ReonicTheme.Colors.chevron)
                     .accessibilityHidden(true)
                 Text(reason.label)
                     .font(ReonicTheme.Typography.bodyStrong)
@@ -96,8 +103,8 @@ struct ForcePassSheetView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, ReonicTheme.Spacing.md)
+            .padding(.vertical, ReonicTheme.Spacing.sm)
             .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
@@ -110,7 +117,7 @@ struct ForcePassSheetView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

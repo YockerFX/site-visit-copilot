@@ -79,7 +79,7 @@ struct AutoCaptureView: View {
                             .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                             .background(Capsule().fill(ReonicTheme.Colors.primaryBlue))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.reonicPressable)
                     #endif
                 }
             }
@@ -144,7 +144,7 @@ struct AutoCaptureView: View {
                     .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                     .background(Capsule().fill(ReonicTheme.Colors.card))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.reonicPressable)
             .accessibilityLabel("Add quick field note")
             .accessibilityHint("Opens text field to save a quick note for this visit")
 
@@ -166,7 +166,7 @@ struct AutoCaptureView: View {
                 .frame(minHeight: ReonicTheme.Metrics.minButtonHeight)
                 .background(Capsule().fill(ReonicTheme.Colors.card))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.reonicPressable)
             .accessibilityLabel(viewModel.autoSnapEnabled ? "AI Auto-Snap is on" : "AI Auto-Snap is off")
             .accessibilityHint("Toggles automatic photo capture when equipment is detected")
 
@@ -179,7 +179,7 @@ struct AutoCaptureView: View {
                     .frame(width: ReonicTheme.Metrics.minButtonHeight, height: ReonicTheme.Metrics.minButtonHeight)
                     .background(Circle().fill(ReonicTheme.Colors.card))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.reonicPressable)
             .accessibilityLabel(viewModel.isTorchEnabled ? "Turn flashlight off" : "Turn flashlight on")
             .accessibilityHint("Toggles camera flashlight for dark basements")
         }
@@ -224,7 +224,7 @@ struct AutoCaptureView: View {
                                 .background(Capsule().fill(Color.black.opacity(0.75)))
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.reonicPressable)
                     .accessibilityLabel("Inspect captured photo: \(photo.dynamicLabel ?? photo.detectedCategory?.displayName ?? "Site photo")")
                     .accessibilityHint("Opens photo details to reassign slot or delete")
                 }
@@ -277,7 +277,7 @@ struct AutoCaptureView: View {
                             .fill(viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.neutralTint)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .accessibilityLabel(viewModel.isRecordingAudio ? "Stop audio recording" : "Record audio note")
                 .accessibilityHint("Tap to start or stop recording a voice note")
 
@@ -298,7 +298,7 @@ struct AutoCaptureView: View {
                             .foregroundStyle(.white)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .accessibilityLabel("Take manual photo")
                 .accessibilityHint("Captures a photo immediately")
 
@@ -326,7 +326,7 @@ struct AutoCaptureView: View {
                             .fill(viewModel.canSubmit ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.textSecondary.opacity(0.45))
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.reonicPressable)
                 .disabled(!viewModel.canSubmit)
                 .accessibilityLabel("Submit Audit, \(viewModel.capturedPhotos.count) photos and \(viewModel.audioNotes.count) audio notes")
             }

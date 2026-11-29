@@ -15,7 +15,7 @@ struct GuidedStepView: View {
             topStatusStrip
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
                     if !viewModel.plannerRequests.isEmpty {
                         plannerRequestsBanner
                     }
@@ -42,9 +42,9 @@ struct GuidedStepView: View {
                         allStepsCompleteContent
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 24)
+                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                .padding(.top, ReonicTheme.Spacing.md)
+                .padding(.bottom, ReonicTheme.Spacing.xl)
             }
             .background(ReonicTheme.Colors.canvas)
 
@@ -64,7 +64,7 @@ struct GuidedStepView: View {
         }
     }
 
-    // MARK: - Top Status Strip (Fixed)
+    // MARK: - Top bar (fixed): back, voice, step progress
 
     private var topStatusStrip: some View {
         let progress = viewModel.stepProgress
@@ -75,35 +75,29 @@ struct GuidedStepView: View {
         )
 
         return VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    backChip
-                    progressChip(strip: strip)
-                    voiceChip
+            VStack(spacing: ReonicTheme.Spacing.xxs) {
+                HStack(spacing: ReonicTheme.Spacing.xs) {
+                    backButton
+                    Spacer(minLength: 0)
+                    voiceButton
                 }
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        backChip
-                        Spacer(minLength: 0)
-                        voiceChip
-                    }
-                    progressChip(strip: strip)
-                }
+                progressBlock(strip: strip, completed: progress.completed, total: progress.total)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.top, ReonicTheme.Spacing.xxs)
+            .padding(.bottom, ReonicTheme.Spacing.sm)
             .background(ReonicTheme.Colors.canvas)
 
             Divider()
         }
     }
 
-    private var backChip: some View {
+    private var backButton: some View {
         Button {
             viewModel.stopSpeech()
             onSaveAndExit()
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: ReonicTheme.Spacing.xxs) {
                 Image(systemName: "chevron.left")
                     .font(.body.weight(.semibold))
                     .accessibilityHidden(true)
@@ -111,45 +105,49 @@ struct GuidedStepView: View {
                     .font(ReonicTheme.Typography.bodyStrong)
             }
             .foregroundStyle(ReonicTheme.Colors.textPrimary)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 48)
-            .background(Capsule().fill(ReonicTheme.Colors.secondarySurface))
+            .frame(minHeight: ReonicTheme.Metrics.minTouchTarget + 4, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .accessibilityLabel("Save and go back")
     }
 
-    private func progressChip(strip: VisitStatusStrip) -> some View {
-        Button {
+    /// Tapping the progress block opens the full checklist.
+    private func progressBlock(strip: VisitStatusStrip, completed: Int, total: Int) -> some View {
+        let stepText = GuidedStepPlanner.stepLabel(completed: completed, total: total)
+        return Button {
             viewModel.stopSpeech()
             onShowChecklist()
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: strip.systemImage)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(stripColor(for: strip.tone))
-                    .accessibilityHidden(true)
-                Text(strip.text)
-                    .font(ReonicTheme.Typography.bodyStrong)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: ReonicTheme.Spacing.xs) {
+                    Text(stepText)
+                        .font(ReonicTheme.Typography.bodyStrong)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    Spacer(minLength: ReonicTheme.Spacing.xs)
+                    Image(systemName: strip.systemImage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(stripColor(for: strip.tone))
+                        .accessibilityHidden(true)
+                    Text(strip.syncText)
+                        .font(ReonicTheme.Typography.caption)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ReonicSegmentedProgress(completed: completed, total: total)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                    .fill(ReonicTheme.Colors.secondarySurface)
-            )
+            .padding(.vertical, ReonicTheme.Spacing.xs)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Visit progress: \(strip.text)")
+        .buttonStyle(.reonicPressable)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Visit progress: \(stepText), \(strip.syncText)")
         .accessibilityHint("Opens full checklist")
+        .accessibilityAddTraits(.isButton)
     }
 
-    private var voiceChip: some View {
+    private var voiceButton: some View {
         Button {
             viewModel.toggleSpeechMute()
         } label: {
@@ -159,7 +157,7 @@ struct GuidedStepView: View {
                 .frame(minWidth: 48, minHeight: 48)
                 .background(Circle().fill(ReonicTheme.Colors.secondarySurface))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute spoken guidance" : "Mute spoken guidance")
     }
 
@@ -279,21 +277,26 @@ struct GuidedStepView: View {
     private func stepInstructionContent(for slot: ChecklistSlot) -> some View {
         let illustration = GuidedStepPlanner.referenceIllustration(for: slot)
 
-        return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(slot.required ? "REQUIRED STEP" : "OPTIONAL STEP")
-                    .reonicEyebrow()
+        return VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xxs) {
+                Text(slot.required ? "Required step" : "Optional step")
+                    .font(ReonicTheme.Typography.label)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
-                Text("Next: \(slot.title)")
+                Text(slot.displayTitle)
                     .reonicHeadline()
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            if slot.kind == .photo {
+                referencePreviewCard(illustration: illustration)
             }
 
             ReonicCard {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.sm) {
                     Text(slot.prompt)
                         .font(ReonicTheme.Typography.instruction)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
@@ -307,27 +310,16 @@ struct GuidedStepView: View {
                             .lineLimit(nil)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    HStack(spacing: 10) {
-                        Image(systemName: illustration.systemImage)
-                            .font(.title3)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                            .accessibilityHidden(true)
-                        Text(illustration.coachingHint.phrase)
-                            .font(ReonicTheme.Typography.bodyStrong)
-                            .foregroundStyle(ReonicTheme.Colors.textBody)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
             }
 
             if slot.kind == .number {
-                HStack(spacing: 10) {
+                HStack(spacing: ReonicTheme.Spacing.sm) {
                     TextField("Enter number", text: $numericInputText)
                         .keyboardType(.decimalPad)
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .padding(14)
+                        .padding(ReonicTheme.Spacing.md)
                         .background(inputBackground)
                     if let unit = slot.unit {
                         Text(unit)
@@ -340,10 +332,45 @@ struct GuidedStepView: View {
                     .lineLimit(2...4)
                     .font(ReonicTheme.Typography.body)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .padding(14)
+                    .padding(ReonicTheme.Spacing.md)
                     .background(inputBackground)
             }
         }
+    }
+
+    /// Photo steps show a calm framing guide where the camera opens. The real camera is a full-screen
+    /// capture view, so this card is a reference, not a live feed.
+    private func referencePreviewCard(illustration: (systemImage: String, coachingHint: CoachingHint)) -> some View {
+        #if targetEnvironment(simulator)
+        let caption = "Camera preview"
+        #else
+        let caption = "The camera opens when you tap Take photo"
+        #endif
+        return VStack(spacing: ReonicTheme.Spacing.sm) {
+            Image(systemName: illustration.systemImage)
+                .font(.largeTitle)
+                .foregroundStyle(ReonicTheme.Colors.chevron)
+                .accessibilityHidden(true)
+            Text(illustration.coachingHint.phrase)
+                .font(ReonicTheme.Typography.bodyStrong)
+                .foregroundStyle(ReonicTheme.Colors.textBody)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(caption)
+                .font(ReonicTheme.Typography.caption)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(ReonicTheme.Spacing.lg)
+        .frame(maxWidth: .infinity, minHeight: 200)
+        .background(ReonicTheme.Colors.secondarySurface)
+        .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                .stroke(ReonicTheme.Colors.border, lineWidth: ReonicTheme.Metrics.borderWidth)
+        )
+        .accessibilityElement(children: .combine)
     }
 
     private var inputBackground: some View {
@@ -359,6 +386,7 @@ struct GuidedStepView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("All steps complete")
                 .reonicHeadline()
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -383,13 +411,13 @@ struct GuidedStepView: View {
                     HStack(spacing: 8) {
                         ReonicTertiaryButton(
                             title: "Skip step",
-                            minHeight: 48,
+                            minHeight: ReonicTheme.Metrics.minTouchTarget + 4,
                             accessibilityLabelText: "Skip step, can't do this now for \(slot.title)"
                         ) {
                             viewModel.stopSpeech()
                             viewModel.skipTargetSlot = slot
                         }
-                        ReonicTertiaryButton(title: "Finish visit", minHeight: 48) {
+                        ReonicTertiaryButton(title: "Finish visit", minHeight: ReonicTheme.Metrics.minTouchTarget + 4) {
                             viewModel.stopSpeech()
                             onFinishVisit()
                         }
@@ -404,9 +432,9 @@ struct GuidedStepView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+            .padding(.top, ReonicTheme.Spacing.sm)
+            .padding(.bottom, ReonicTheme.Spacing.xs)
         }
         .background(ReonicTheme.Colors.canvas)
     }
@@ -483,7 +511,7 @@ struct GuidedStepView: View {
             ReonicSecondaryButton(
                 title: "Talk",
                 systemImage: "mic.fill",
-                minHeight: ReonicTheme.Metrics.fieldButtonHeight
+                minHeight: ReonicTheme.Metrics.minButtonHeight
             ) {
                 Task { await viewModel.toggleAudioRecording(zoneId: slot.zoneId, slotId: slot.id) }
             }
