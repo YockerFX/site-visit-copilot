@@ -313,9 +313,9 @@ export function StatusAndFlagsCard({
                           {flag.title}
                         </button>
                         {isFlywheelLinked && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
+                          <span title="ClickHouse Bayesian Flywheel" className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
                             <Sparkles className="h-2.5 w-2.5" />
-                            Flywheel
+                            Lernt mit
                           </span>
                         )}
                       </div>

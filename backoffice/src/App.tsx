@@ -443,7 +443,7 @@ function App() {
         setRoleView('overview')
         setEditMode(false)
         setApiBannerError(null)
-        notify(`Live-Besuch erstellt (${mapped.d3Insights?.length ?? 0} ClickHouse D3 Karten)`)
+        notify(`Live-Besuch erstellt (${mapped.d3Insights?.length ?? 0} Risiko-Hinweise)`)
         return
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Backend-Fehler'
@@ -901,7 +901,7 @@ function App() {
         }
         const fresh = await fetchChecklistY(visit.id)
         updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
-        notify(`Flag ${status} — ClickHouse Flywheel aktualisiert`)
+        notify(`Hinweis ${status} — Wahrscheinlichkeit aktualisiert`)
         return
       } catch (err) {
         setApiBannerError(
@@ -923,7 +923,7 @@ function App() {
           if (!matches) return card
           const { updatedCard, flywheel } = applyBayesianFlywheelUpdate(card, status)
           flashD3Card(card.d3_fact_id)
-          flywheelToast = `ClickHouse Flywheel: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (PLZ ${curr.customer.postalCode})`
+          flywheelToast = `Lernt aus Bestätigungen: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (PLZ ${curr.customer.postalCode})`
           return updatedCard
         })
       }
@@ -989,13 +989,13 @@ function App() {
           kind: 'flag',
           role: 'planner',
           author: 'M. Weber (Planung)',
-          text: `ClickHouse Flywheel (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
+          text: `Lernt aus Bestätigungen (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
         },
         ...curr.timeline,
       ],
     }))
     notify(
-      `ClickHouse Flywheel: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
+      `Lernt aus Bestätigungen: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
     )
   }
 
