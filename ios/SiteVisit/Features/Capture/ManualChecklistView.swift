@@ -225,6 +225,11 @@ private struct ScannableChecklistRow: View {
                         .foregroundStyle(secondaryColor)
                         .lineLimit(1)
                 }
+
+                if let category = photoCategory {
+                    ReonicCategoryBadge(category)
+                        .padding(.top, 2)
+                }
             }
 
             Spacer(minLength: 8)
@@ -247,6 +252,12 @@ private struct ScannableChecklistRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+
+    /// Only photo steps with a real equipment target get a badge, so the list stays calm.
+    private var photoCategory: ReonicCategory? {
+        guard slot.kind == .photo, let target = slot.targetCategory, target != .other else { return nil }
+        return ReonicCategory(equipment: target)
     }
 
     private var statusIcon: String {

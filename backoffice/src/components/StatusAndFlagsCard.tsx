@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import {
   Camera,
   Check,
@@ -101,6 +102,7 @@ export function StatusAndFlagsCard({
 
               return (
                 <div key={stage.id} className="inline-flex items-center gap-1.5">
+                  <PlannerOnly>
                   <button
                     type="button"
                     onClick={() => onChangeWorkflowStage(stage.id)}
@@ -122,6 +124,7 @@ export function StatusAndFlagsCard({
                     />
                     <span>{stage.label}</span>
                   </button>
+                  </PlannerOnly>
                   {idx < STAGES.length - 1 && (
                     <ChevronRight className="h-3 w-3 text-[#D4D1C9]" aria-hidden="true" />
                   )}
@@ -133,6 +136,7 @@ export function StatusAndFlagsCard({
           {/* Quiet owner selector */}
           <div className="flex items-center gap-2 text-[12.5px]">
             <span className="text-[#71717A]">Zuständig:</span>
+            <PlannerOnly>
             <select
               value={visit.currentOwnerId}
               onChange={(e) => onChangeOwner(e.target.value)}
@@ -145,6 +149,7 @@ export function StatusAndFlagsCard({
                 </option>
               ))}
             </select>
+            </PlannerOnly>
           </div>
         </div>
 
@@ -191,7 +196,8 @@ export function StatusAndFlagsCard({
           </h2>
         </div>
 
-        <div className="relative flex items-center" ref={ctaRef}>
+        <PlannerOnly>
+<div className="relative flex items-center" ref={ctaRef}>
           <button
             type="button"
             onClick={() => onChangeReviewStatus(isApproved ? 'needs_review' : 'approved')}
@@ -253,6 +259,7 @@ export function StatusAndFlagsCard({
             </div>
           )}
         </div>
+        </PlannerOnly>
       </div>
 
       {/* Calm, airy list of open items (1 thumbnail, 1 title, 1 line, contract actions) */}
@@ -331,7 +338,8 @@ export function StatusAndFlagsCard({
                   </div>
 
                   {/* Contract-compliant disposition actions */}
-                  <div className="flex shrink-0 items-center gap-1.5 pl-15 sm:pl-0">
+                  <PlannerOnly>
+<div className="flex shrink-0 items-center gap-1.5 pl-15 sm:pl-0">
                     {isHotWaterConflictFlag(flag) || flag.id === DEMO_IDS.flagHotWater ? (
                       <button
                         type="button"
@@ -388,6 +396,7 @@ export function StatusAndFlagsCard({
                       </>
                     )}
                   </div>
+                  </PlannerOnly>
                 </li>
               )
             })}
@@ -430,6 +439,7 @@ export function StatusAndFlagsCard({
                         </span>
                       )}
                     </span>
+                    <PlannerOnly>
                     <button
                       type="button"
                       onClick={() =>
@@ -439,6 +449,7 @@ export function StatusAndFlagsCard({
                     >
                       {flag.resolved ? 'Erledigt' : 'Bestätigen'}
                     </button>
+                    </PlannerOnly>
                   </li>
                 ))}
               </ul>

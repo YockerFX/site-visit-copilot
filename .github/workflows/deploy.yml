@@ -1,0 +1,133 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service to deploy
+        type: choice
+        options: [all, backend, backoffice]
+        default: all
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+  GCP_REGION: ${{ vars.GCP_REGION }}
+
+jobs:
+  deploy:
+    # manual runs always; automatic runs only after a green push CI and with AUTO_DEPLOY=true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.AUTO_DEPLOY == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      backend_url: ${{ steps.urls.outputs.backend_url }}
+      deployed_backend: ${{ steps.plan.outputs.backend }}
+    env:
+      SERVICE: ${{ inputs.service || 'all' }}
+      TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Plan
+        id: plan
+        run: |
+          case "$SERVICE" in
+            all) echo "backend=true" >> "$GITHUB_OUTPUT"; echo "backoffice=true" >> "$GITHUB_OUTPUT" ;;
+            backend) echo "backend=true" >> "$GITHUB_OUTPUT"; echo "backoffice=false" >> "$GITHUB_OUTPUT" ;;
+            backoffice) echo "backend=false" >> "$GITHUB_OUTPUT"; echo "backoffice=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unknown service" >&2; exit 1 ;;
+          esac
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build and push backend image
+        if: steps.plan.outputs.backend == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT }}/svc/svc-backend:${{ env.TAG }}
+
+      - name: Deploy backend
+        if: steps.plan.outputs.backend == 'true'
+        run: SKIP_BUILD=1 IMAGE_TAG="$TAG" bash scripts/deploy_gcp.sh backend
+
+      - name: Resolve backend URL
+        id: urls
+        run: |
+          url="$(gcloud run services describe svc-backend --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)')"
+          echo "backend_url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backoffice image
+        if: steps.plan.outputs.backoffice == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: backoffice
+          file: backoffice/Dockerfile
+          push: true
+          build-args: |
+            VITE_API_URL=${{ steps.urls.outputs.backend_url }}
+          tags: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT }}/svc/svc-backoffice:${{ env.TAG }}
+
+      - name: Deploy backoffice
+        if: steps.plan.outputs.backoffice == 'true'
+        run: SKIP_BUILD=1 IMAGE_TAG="$TAG" bash scripts/deploy_gcp.sh backoffice
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Smoke test backend
+        env:
+          BACKEND_URL: ${{ needs.deploy.outputs.backend_url }}
+        run: |
+          fail() {
+            echo "$1" >&2
+            echo "Hint: gcloud run services logs read svc-backend --region <REGION> --limit 100" >&2
+            echo "Hint: roll back with gcloud run services update-traffic (docs/CICD.md)" >&2
+            exit 1
+          }
+          [ -n "$BACKEND_URL" ] || fail "no backend URL"
+          health="$(curl -s -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 5 --retry-all-errors "$BACKEND_URL/health")"
+          [ "$health" = 200 ] || fail "health returned $health, expected 200"
+          unauth="$(curl -s -o /dev/null -w '%{http_code}' "$BACKEND_URL/api/visits")"
+          [ "$unauth" = 401 ] || fail "/api/visits without token returned $unauth, expected 401"
+          echo "smoke ok: health 200, unauthenticated api 401"

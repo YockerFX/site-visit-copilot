@@ -229,12 +229,12 @@ class SiteVisitUITestCase: XCTestCase {
         waitFor(element("checklist.slot.roof_overview_1"))
     }
 
-    /// Checklist mode: slot row -> item sheet -> Take Photo -> camera sheet -> shutter -> Use Photo.
+    /// Checklist mode: slot row -> item sheet -> Take Photo -> guided camera -> shutter -> Use photo.
     func captureSlotPhoto(_ slotId: String, file: StaticString = #filePath, line: UInt = #line) {
         tap("checklist.slot.\(slotId)", file: file, line: line)
         tap("Take Photo", file: file, line: line)
         tap("camera.shutter", file: file, line: line)
-        tap("Use Photo", file: file, line: line)
+        tap("Use photo", file: file, line: line)
         waitForDisappearance(element("camera.shutter"), file: file, line: line)
     }
 

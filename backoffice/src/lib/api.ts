@@ -20,6 +20,15 @@ import type {
   SyncPackResponse,
   VisitSummaryView,
 } from '@/types/reonic-contracts'
+import {
+  FORBIDDEN_MESSAGE,
+  SESSION_EXPIRED_MESSAGE,
+  clearSession,
+  emitForbidden,
+  getSession,
+  purgeIfExpired,
+  type AuthUser,
+} from '@/lib/session'
 
 // Optional backend URL from env; stays empty in standalone demo mode.
 // No secrets or tokens are ever bundled in the frontend.
@@ -40,7 +49,7 @@ const MAX_PHOTO_BYTES = 15 * 1024 * 1024 // 15 MiB
 // Runtime session token, never bundled: open the backoffice once with `#token=<API_TOKEN>`.
 // The URL fragment never reaches a server; it is moved to sessionStorage and stripped from the URL.
 const TOKEN_STORAGE_KEY = 'svc_api_token'
-const runtimeBearerToken: string | null = readInitialToken()
+let serviceToken: string | null = readInitialToken()
 
 function readInitialToken(): string | null {
   if (typeof window === 'undefined') return null
@@ -52,7 +61,33 @@ function readInitialToken(): string | null {
   return window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
 }
 
+export function hasServiceToken(): boolean {
+  return serviceToken !== null
+}
+
+export function dropServiceToken(): void {
+  serviceToken = null
+  if (typeof window !== 'undefined') window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+}
+
 const blobUrlCache = new Map<string, Promise<string>>()
+
+// Token of the signed-in user wins; the #token= service token is the fallback.
+function currentBearer(): string | null {
+  purgeIfExpired()
+  return getSession()?.token ?? serviceToken
+}
+
+export function clearBlobCache(): void {
+  blobUrlCache.clear()
+}
+
+// 401: the session is gone or invalid. Back to the login screen with a notice.
+function handleUnauthorized(): void {
+  blobUrlCache.clear()
+  dropServiceToken()
+  clearSession(SESSION_EXPIRED_MESSAGE)
+}
 
 export function isBackendUrl(url: string): boolean {
   return API_BASE_URL.length > 0 && url.startsWith(`${API_BASE_URL}/api/`)
@@ -63,6 +98,8 @@ export function fetchAuthedBlobUrl(url: string): Promise<string> {
   let pending = blobUrlCache.get(url)
   if (!pending) {
     pending = fetch(url, { headers: buildHeaders() }).then(async (res) => {
+      if (res.status === 401) handleUnauthorized()
+      if (res.status === 403) emitForbidden()
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       return URL.createObjectURL(await res.blob())
     })
@@ -110,8 +147,9 @@ function buildHeaders(extra?: Record<string, string>): HeadersInit {
     'X-Client-Surface': 'backoffice',
     ...extra,
   }
-  if (runtimeBearerToken) {
-    headers.Authorization = `Bearer ${runtimeBearerToken}`
+  const bearer = currentBearer()
+  if (bearer) {
+    headers.Authorization = `Bearer ${bearer}`
   }
   return headers
 }
@@ -168,12 +206,85 @@ async function requestJson<T>(
       // Keep default HTTP status message if response is non-JSON
     }
     if (response.status === 401) {
-      parsed.message = 'Nicht autorisiert: Backoffice einmal mit #token=<API_TOKEN> in der URL öffnen.'
+      parsed.message = SESSION_EXPIRED_MESSAGE
+      handleUnauthorized()
+    } else if (response.status === 403) {
+      parsed.message = FORBIDDEN_MESSAGE
+      emitForbidden()
     }
     throw new ApiClientError(response.status, parsed)
   }
 
   return (await response.json()) as T
+}
+
+// --- Auth endpoints (contract: POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me) ---
+
+export class LoginError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'LoginError'
+    this.status = status
+  }
+}
+
+export interface LoginResponse {
+  token: string
+  expires_at: string
+  user: AuthUser
+}
+
+function loginErrorMessage(status: number): string {
+  switch (status) {
+    case 401:
+      return 'Benutzername oder Passwort falsch.'
+    case 429:
+      return 'Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.'
+    case 503:
+      return 'Anmeldung ist auf dem Server nicht eingerichtet.'
+    case 422:
+      return 'Ungültige Eingabe.'
+    default:
+      return `Anmeldung fehlgeschlagen (HTTP ${status}).`
+  }
+}
+
+export async function loginRequest(username: string, password: string): Promise<LoginResponse> {
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Client-Surface': 'backoffice' },
+      body: JSON.stringify({ username, password }),
+    })
+  } catch {
+    throw new LoginError(0, 'Server nicht erreichbar.')
+  }
+  if (!res.ok) throw new LoginError(res.status, loginErrorMessage(res.status))
+  try {
+    const body = (await res.json()) as LoginResponse
+    if (typeof body.token !== 'string' || !body.user || typeof body.expires_at !== 'string') {
+      throw new Error('shape')
+    }
+    return body
+  } catch {
+    throw new LoginError(res.status, 'Unerwartete Antwort des Servers.')
+  }
+}
+
+// Stateless server: only tells it we are leaving. Callers clear the local session regardless.
+export async function logoutRequest(): Promise<void> {
+  const bearer = currentBearer()
+  if (!bearer) return
+  await fetch(`${API_BASE_URL}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${bearer}`, 'X-Client-Surface': 'backoffice' },
+  })
+}
+
+export async function fetchMe(): Promise<{ user: AuthUser; expires_at: string | null }> {
+  return requestJson('/api/auth/me', { method: 'GET' })
 }
 
 // --- Core Endpoints (MVP) ---
@@ -586,6 +697,10 @@ export function subscribeVisitSSE({ visitId, onEvent, onStatusChange }: VisitSSE
         },
       )
 
+      if (response.status === 401) {
+        handleUnauthorized()
+        closed = true
+      }
       if (!response.ok || !response.body) {
         throw new Error(`SSE HTTP ${response.status}`)
       }

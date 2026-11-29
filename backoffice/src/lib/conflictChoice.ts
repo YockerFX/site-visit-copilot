@@ -10,13 +10,27 @@ export interface ConflictChoice {
 
 const SPOKEN_SOURCES = new Set(['transcript', 'voice_note', 'chat'])
 
+// Non-photo evidence also includes D3 priors and human edits; only these are real conversation quotes.
+export function isSpokenEvidence(e: EvidenceItem): boolean {
+  return e.type === 'transcript' && SPOKEN_SOURCES.has(e.sourceType ?? 'transcript')
+}
+
+export function evidenceSourceLabel(e: EvidenceItem): string {
+  if (e.type === 'photo') return 'Foto'
+  if (isSpokenEvidence(e)) return 'Gespräch'
+  if (e.sourceType === 'human_edit') return 'Manuelle Änderung'
+  if (e.sourceType === 'd3_prior') return 'D3-Prior'
+  return 'Beleg'
+}
+
 export function conflictEvidenceFor(item: ChecklistItem, side: ConflictSide): EvidenceItem | undefined {
   if (side === 'photo') return item.evidence.find((e) => e.type === 'photo')
-  // Non-photo evidence also includes D3 priors and human edits; only spoken sources speak for the customer.
-  return (
-    item.evidence.find((e) => e.type === 'transcript' && SPOKEN_SOURCES.has(e.sourceType ?? 'transcript')) ??
-    item.evidence.find((e) => e.type === 'transcript' && !e.sourceType)
-  )
+  // Latest spoken statement wins: extraction sometimes also tags the consultant's question
+  // (01:33 "Steht das Haus unter Denkmalschutz?") although the customer answers at 01:42.
+  const spoken = item.evidence
+    .filter(isSpokenEvidence)
+    .sort((a, b) => (a.timestamp ?? '').localeCompare(b.timestamp ?? ''))
+  return spoken[spoken.length - 1]
 }
 
 function norm(s: string): string {

@@ -19,3 +19,7 @@ ios/DerivedData/
 *.p12
 *.mobileprovision
 docs/knowledge-base/.obsidian/
+
+# Accounts (CLI-managed credentials)
+data/auth/
+data/
