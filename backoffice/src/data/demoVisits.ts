@@ -1,4 +1,4 @@
-import type { EvalVisitMetric, OwnerOption, PhotoRecord, VisitRecord } from '@/types/visit'
+import type { OwnerOption, PhotoRecord, VisitRecord } from '@/types/visit'
 
 export const TEAM_OWNERS: OwnerOption[] = [
   {
@@ -1403,54 +1403,5 @@ export const INITIAL_VISITS: VisitRecord[] = [
       ],
       nextSteps: ['Angebots-Team versendet finales Angebot'],
     },
-  },
-]
-
-export const EVAL_BENCHMARK_METRICS: EvalVisitMetric[] = [
-  {
-    id: 'demo-lindenweg',
-    name: 'Lindenweg 7 (Praxis-Ausnahme)',
-    fieldAccuracy: 94,
-    flagRecall: 100,
-    falsePositives: 0,
-    inventedAnswers: 0,
-    status: 'pass',
-  },
-  {
-    id: 'new-build-clean',
-    name: 'Sonnenallee 12 (Neubau)',
-    fieldAccuracy: 100,
-    flagRecall: 100,
-    falsePositives: 0,
-    inventedAnswers: 0,
-    status: 'pass',
-  },
-  {
-    id: 'dark-basement',
-    name: 'Keller dunkel / unscharf',
-    fieldAccuracy: 91,
-    flagRecall: 100,
-    falsePositives: 0,
-    inventedAnswers: 0,
-    status: 'pass',
-  },
-  {
-    id: 'missing-photos',
-    name: 'Lückenhafte Fotos',
-    fieldAccuracy: 96,
-    flagRecall: 100,
-    falsePositives: 1,
-    inventedAnswers: 0,
-    status: 'pass',
-  },
-  {
-    id: 'listed-neighbour',
-    name: 'Denkmalschutz + <5m WP',
-    fieldAccuracy: 86,
-    flagRecall: 83,
-    falsePositives: 0,
-    inventedAnswers: 0,
-    status: 'warn',
-    knownFailure: 'Abstandsschätzung aus schrägem Weitwinkelfoto teils ungenau (5–10 m vs. <5 m).',
   },
 ]

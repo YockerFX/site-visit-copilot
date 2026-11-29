@@ -57,7 +57,7 @@
 		39CF6FEEBA019086E05F83F8 /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA9B7A9D2BB98B74844607A /* KeychainTokenStore.swift */; };
 		82728D662884D4F22175D4B6 /* AILayerContractsDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2374C8C9C47BFD79C271EF99 /* AILayerContractsDTO.swift */; };
 		5CFB1C3E30C0A073EEA2DFE1 /* GradiumTranscriptionDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAE9C046280D0C11E08DF5F0 /* GradiumTranscriptionDTO.swift */; };
-		6FE15E39420804FA7B17F999 /* MatteoContractsDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51DB84AE7F79C18188C4141E /* MatteoContractsDTO.swift */; };
+		B2D4E8AE11ACB1256B492142 /* VisitContractsDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC2C4B4384F2734E90618DF /* VisitContractsDTO.swift */; };
 		BB51345DD6CBE75B490CE56B /* MockVisitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6EA1290596E3DA5AEF156A /* MockVisitService.swift */; };
 		0FEF64F43257AD05B25DEE32 /* MockVoiceTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D353ED3C2FCFD5A1B0A2C600 /* MockVoiceTranscriptionService.swift */; };
 		60CFB84BE59A5F87DC999704 /* DefaultOfflineQueueService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3296CF191FEB5AA12A6C38E6 /* DefaultOfflineQueueService.swift */; };
@@ -166,7 +166,7 @@
 		BBA9B7A9D2BB98B74844607A /* KeychainTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTokenStore.swift; sourceTree = "<group>"; };
 		2374C8C9C47BFD79C271EF99 /* AILayerContractsDTO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AILayerContractsDTO.swift; sourceTree = "<group>"; };
 		BAE9C046280D0C11E08DF5F0 /* GradiumTranscriptionDTO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradiumTranscriptionDTO.swift; sourceTree = "<group>"; };
-		51DB84AE7F79C18188C4141E /* MatteoContractsDTO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatteoContractsDTO.swift; sourceTree = "<group>"; };
+		0BC2C4B4384F2734E90618DF /* VisitContractsDTO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisitContractsDTO.swift; sourceTree = "<group>"; };
 		9D6EA1290596E3DA5AEF156A /* MockVisitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockVisitService.swift; sourceTree = "<group>"; };
 		D353ED3C2FCFD5A1B0A2C600 /* MockVoiceTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockVoiceTranscriptionService.swift; sourceTree = "<group>"; };
 		3296CF191FEB5AA12A6C38E6 /* DefaultOfflineQueueService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultOfflineQueueService.swift; sourceTree = "<group>"; };
@@ -473,7 +473,7 @@
 			children = (
 				2374C8C9C47BFD79C271EF99 /* AILayerContractsDTO.swift */,
 				BAE9C046280D0C11E08DF5F0 /* GradiumTranscriptionDTO.swift */,
-				51DB84AE7F79C18188C4141E /* MatteoContractsDTO.swift */,
+				0BC2C4B4384F2734E90618DF /* VisitContractsDTO.swift */,
 			);
 			path = DTO;
 			sourceTree = "<group>";
@@ -779,7 +779,7 @@
 				39CF6FEEBA019086E05F83F8 /* KeychainTokenStore.swift in Sources */,
 				82728D662884D4F22175D4B6 /* AILayerContractsDTO.swift in Sources */,
 				5CFB1C3E30C0A073EEA2DFE1 /* GradiumTranscriptionDTO.swift in Sources */,
-				6FE15E39420804FA7B17F999 /* MatteoContractsDTO.swift in Sources */,
+				B2D4E8AE11ACB1256B492142 /* VisitContractsDTO.swift in Sources */,
 				BB51345DD6CBE75B490CE56B /* MockVisitService.swift in Sources */,
 				0FEF64F43257AD05B25DEE32 /* MockVoiceTranscriptionService.swift in Sources */,
 				60CFB84BE59A5F87DC999704 /* DefaultOfflineQueueService.swift in Sources */,

@@ -31,12 +31,12 @@ const ALLOWED_PHOTO_MIME = new Set([
 ])
 
 const ALLOWED_PHOTO_EXT = /\.(jpe?g|png|webp|heic|heif|pdf)$/i
-export const MAX_PHOTO_BYTES = 15 * 1024 * 1024 // 15 MiB
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024 // 15 MiB
 
 // Runtime session token, never bundled: open the backoffice once with `#token=<API_TOKEN>`.
 // The URL fragment never reaches a server; it is moved to sessionStorage and stripped from the URL.
 const TOKEN_STORAGE_KEY = 'svc_api_token'
-let runtimeBearerToken: string | null = readInitialToken()
+const runtimeBearerToken: string | null = readInitialToken()
 
 function readInitialToken(): string | null {
   if (typeof window === 'undefined') return null
@@ -48,19 +48,13 @@ function readInitialToken(): string | null {
   return window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
 }
 
-export function setRuntimeBearerToken(token: string | null): void {
-  runtimeBearerToken = token?.trim() ? token.trim() : null
-  if (runtimeBearerToken) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, runtimeBearerToken)
-  else window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-}
-
 const blobUrlCache = new Map<string, Promise<string>>()
 
 export function isBackendUrl(url: string): boolean {
   return API_BASE_URL.length > 0 && url.startsWith(`${API_BASE_URL}/api/`)
 }
 
-// ponytail: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
+// NOTE: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
 export function fetchAuthedBlobUrl(url: string): Promise<string> {
   let pending = blobUrlCache.get(url)
   if (!pending) {
@@ -74,19 +68,11 @@ export function fetchAuthedBlobUrl(url: string): Promise<string> {
   return pending
 }
 
-export function hasRuntimeBearerToken(): boolean {
-  return runtimeBearerToken !== null
-}
-
 export function isBackendConfigured(): boolean {
   return API_BASE_URL.length > 0
 }
 
-export function getApiBaseUrl(): string {
-  return API_BASE_URL
-}
-
-export function createIdempotencyKey(): string {
+function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }

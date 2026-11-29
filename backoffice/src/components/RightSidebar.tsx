@@ -59,8 +59,14 @@ export function RightSidebar({
 
   function copyAddress() {
     const full = `${visit.customer.street}, ${visit.customer.postalCode} ${visit.customer.city}`
-    navigator.clipboard?.writeText(full).catch(() => {})
-    onNotify(`Adresse kopiert: ${full}`)
+    if (!navigator.clipboard) {
+      onNotify('Kopieren fehlgeschlagen')
+      return
+    }
+    navigator.clipboard.writeText(full).then(
+      () => onNotify(`Adresse kopiert: ${full}`),
+      () => onNotify('Kopieren fehlgeschlagen'),
+    )
   }
 
   return (

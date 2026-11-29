@@ -75,48 +75,8 @@ struct ReonicSecondaryButton: View {
     }
 }
 
-/// Dashed photo upload row matching the Reonic "Dokumentation" screenshot ("+ Foto hinzufügen").
-struct ReonicDashedActionButton: View {
-    let title: String
-    var systemImage: String = "plus"
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(ReonicTheme.Colors.accentIndigoTint)
-                    )
-                Text(title)
-                    .font(ReonicTheme.Typography.headline)
-                    .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(
-                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                    .fill(ReonicTheme.Colors.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                    .stroke(
-                        ReonicTheme.Colors.checkboxBorder,
-                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Reonic white hairline card with optional inset 4 pt rounded capsule accent bar.
-/// No drop shadows — calm, crisp 1 pt border (#F0F0F2).
+/// Flat list/row card: 1 pt hairline border, no shadow, optional vertical accent stripe
+/// on the leading edge. Use for dense lists; use `softCard` for standalone field-screen cards.
 struct ReonicAccentCard<Content: View>: View {
     var accentColor: Color?
     var backgroundColor: Color = ReonicTheme.Colors.card
@@ -146,133 +106,7 @@ struct ReonicAccentCard<Content: View>: View {
     }
 }
 
-/// Bold section header with right arrow ("Agenda →", "Tasks →") matching Reonic iOS.
-struct ReonicSectionHeader: View {
-    let title: String
-    var showArrow: Bool = true
-    var action: (() -> Void)? = nil
-
-    var body: some View {
-        if let action {
-            Button(action: action) {
-                headerRow
-            }
-            .buttonStyle(.plain)
-        } else {
-            headerRow
-        }
-    }
-
-    private var headerRow: some View {
-        HStack {
-            Text(title)
-                .font(ReonicTheme.Typography.section)
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-            Spacer()
-            if showArrow {
-                Image(systemName: "arrow.right")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-            }
-        }
-    }
-}
-
-/// Reonic floating "+" action button (#1C71EF circle with soft colored shadow).
-struct ReonicFAB: View {
-    var systemImage: String = "plus"
-    var accessibilityLabelText: String = "Quick actions"
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: ReonicTheme.Metrics.fabSize, height: ReonicTheme.Metrics.fabSize)
-                .background(ReonicTheme.Colors.fabBlue, in: Circle())
-                .shadow(color: ReonicTheme.Colors.fabBlue.opacity(0.35), radius: 12, y: 6)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabelText)
-    }
-}
-
-/// Reonic rounded status chip (6 pt corner radius, Indigo tint, uppercase semibold) like "JETZT" / "NOW".
-struct ReonicChip: View {
-    let title: String
-    var foreground: Color = ReonicTheme.Colors.accentIndigo
-    var background: Color = ReonicTheme.Colors.accentIndigoTint
-
-    var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 11, weight: .semibold))
-            .tracking(0.4)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.chipCornerRadius, style: .continuous)
-                    .fill(background)
-            )
-    }
-}
-
-/// Reonic rounded square checkbox matching "Aufgaben" in the App Store screenshots.
-struct ReonicCheckbox: View {
-    let isChecked: Bool
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isChecked ? ReonicTheme.Colors.accentIndigo : Color.clear)
-                .frame(width: 22, height: 22)
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(
-                    isChecked ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.checkboxBorder,
-                    lineWidth: 1.5
-                )
-                .frame(width: 22, height: 22)
-            if isChecked {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-        }
-    }
-}
-
-/// Reonic radio circle matching "Checkliste" in the App Store screenshots.
-struct ReonicRadioIndicator: View {
-    let isSelected: Bool
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .strokeBorder(
-                    isSelected ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.checkboxBorder,
-                    lineWidth: 1.5
-                )
-                .frame(width: 22, height: 22)
-            if isSelected {
-                Circle()
-                    .fill(ReonicTheme.Colors.accentIndigo)
-                    .frame(width: 12, height: 12)
-            }
-        }
-    }
-}
-
-/// Subtle 1 pt hairline bar kept for backwards compatibility with callers.
-struct DomainAccentBar: View {
-    var body: some View {
-        Rectangle()
-            .fill(ReonicTheme.Colors.border)
-            .frame(height: 1)
-    }
-}
-
-/// Category tags rendered with calm neutral pill + Reonic category color dot.
+/// Row of category tags, each a neutral pill with a colored category dot.
 struct JobTypeTagRow: View {
     let jobTypes: [JobType]
 
@@ -447,7 +281,7 @@ struct SyncStatusPill: View {
     }
 }
 
-/// Meeting-Assistent style waveform card with Indigo bars and Now-Red REC indicator.
+/// Live recording card: animated level bars plus a red REC indicator while recording.
 struct WaveformCard: View {
     let isRecording: Bool
     let elapsedSeconds: TimeInterval
@@ -556,8 +390,8 @@ struct FlowWrapLayout: Layout {
     }
 }
 
-/// Calm white card with a soft drop shadow and an optional top accent line.
-/// Used on the simplified field screens so each card reads as one thing.
+/// Elevated card: soft drop shadow, no border, optional short accent line on top.
+/// Use for standalone cards on the simplified field screens; use `ReonicAccentCard` for dense lists.
 struct SoftCardModifier: ViewModifier {
     var accent: Color?
 

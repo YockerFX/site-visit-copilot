@@ -66,8 +66,11 @@ export function D3InsightsSection({
               <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EEF5FF] text-[#1C71EF]">
                 <Database className="h-3.5 w-3.5" />
               </span>
-              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
-                ClickHouse D3 Risiko-Priors & Flywheel
+              <h2
+                className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]"
+                title="ClickHouse D3 Risiko-Priors mit Bayes-Update aus Bestätigungen"
+              >
+                Risiko-Hinweise aus Vergleichsdaten
               </h2>
               <span className="rounded-full bg-[#ECE9E1] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
                 Vorab-Prior · kein Auto-Fill
@@ -76,6 +79,7 @@ export function D3InsightsSection({
 
             <div className="flex items-center gap-2 text-[11.5px]">
               <span
+                title="Live-Verbindung zum Backend (Server-Sent Events)"
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium',
                   sseStatus === 'live'
@@ -89,9 +93,9 @@ export function D3InsightsSection({
                   className={cn('h-3 w-3', sseStatus === 'live' && 'animate-pulse text-[#10B981]')}
                 />
                 {sseStatus === 'live'
-                  ? 'Live SSE'
+                  ? 'Live'
                   : sseStatus === 'reconnecting'
-                    ? 'SSE Reconnect…'
+                    ? 'Verbinde neu…'
                     : 'Demo-Modus'}
               </span>
               {syncState !== 'synced' && (
@@ -156,8 +160,11 @@ export function D3InsightsSection({
                           {didShift && <TrendingUp className="h-3.5 w-3.5 text-[#1C71EF]" />}
                           <span>{posteriorPct} %</span>
                         </div>
-                        <p className="text-[10.5px] text-[#71717A] tabular-nums">
-                          CI₉₅ ≥ {(card.ci_lower_95 * 100).toFixed(0)} % · n={card.sample_n}
+                        <p
+                          className="text-[10.5px] text-[#71717A] tabular-nums"
+                          title="Untere Grenze des 95-%-Vertrauensbereichs (CI₉₅)"
+                        >
+                          Vertrauensbereich ab {(card.ci_lower_95 * 100).toFixed(0)} % · {card.sample_n} Fälle
                         </p>
                       </div>
                     </div>
@@ -182,10 +189,13 @@ export function D3InsightsSection({
                       <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EEF5FF] px-3 py-1.5 text-[11.5px] text-[#155FD0]">
                         <span className="inline-flex items-center gap-1.5 font-semibold">
                           <Sparkles className="h-3.5 w-3.5" />
-                          ClickHouse Flywheel: {beforePct} % → {afterPct} %
+                          Lernt aus Bestätigungen: {beforePct} % → {afterPct} %
                         </span>
-                        <span className="tabular-nums text-[11px] opacity-85">
-                          α₀={fw.alpha_prior.toFixed(0)} · +{fw.live_verified_count} live
+                        <span
+                          className="tabular-nums text-[11px] opacity-85"
+                          title={`Bayes-Update, Vorwissen α₀=${fw.alpha_prior.toFixed(0)}`}
+                        >
+                          +{fw.live_verified_count} bestätigt
                         </span>
                       </div>
                     )}
@@ -243,7 +253,7 @@ export function D3InsightsSection({
                           type="button"
                           onClick={() => onConfirmInsight(card)}
                           className="inline-flex items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EEF5FF] px-2.5 py-1 text-[11.5px] font-medium text-[#1C71EF] hover:bg-[#DCEBFF] cursor-pointer"
-                          title="Vor-Ort-Befund bestätigen & ClickHouse Flywheel aktualisieren"
+                          title="Vor-Ort-Befund bestätigen, die Wahrscheinlichkeit lernt mit"
                         >
                           <Check className="h-3 w-3" />
                           <span>Bestätigen</span>

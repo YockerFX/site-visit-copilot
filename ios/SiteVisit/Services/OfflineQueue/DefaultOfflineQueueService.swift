@@ -1,9 +1,12 @@
 import Foundation
 import Network
+import OSLog
 
 typealias UploadJobTransport = @Sendable (PendingUploadJob) async throws -> Bool
 
 actor DefaultOfflineQueueService: OfflineQueueService {
+    private static let logger = Logger(subsystem: "com.reonic.sitevisit", category: "OfflineQueue")
+
     private let store: LocalStorageStore
     private let transport: UploadJobTransport
     private let pathMonitor: NWPathMonitor?
@@ -173,7 +176,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
             if let retryAt = job.nextRetryAt, retryAt > now { continue }
 
             jobs[index].state = .syncing
-            try? await store.saveManifest(jobs)
+            await persistManifest()
 
             do {
                 let acknowledged = try await transport(jobs[index])
@@ -187,7 +190,7 @@ actor DefaultOfflineQueueService: OfflineQueueService {
             } catch {
                 markRetry(&jobs[index])
             }
-            try? await store.saveManifest(jobs)
+            await persistManifest()
         }
     }
 
@@ -229,6 +232,15 @@ actor DefaultOfflineQueueService: OfflineQueueService {
     func allJobs() async -> [PendingUploadJob] {
         await ensureLoaded()
         return jobs
+    }
+
+    /// The in-memory queue stays authoritative; a failed write is logged and retried on the next save.
+    private func persistManifest() async {
+        do {
+            try await store.saveManifest(jobs)
+        } catch {
+            Self.logger.error("saveManifest failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func markRetry(_ job: inout PendingUploadJob) {
