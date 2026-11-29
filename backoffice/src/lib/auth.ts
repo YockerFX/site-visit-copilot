@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import {
+  ApiClientError,
   fetchMe,
   hasServiceToken,
   isBackendConfigured,
@@ -38,6 +39,9 @@ export function useAuth(): AuthContextValue {
   return useContext(AuthContext)
 }
 
+// Mirrors what GET /api/auth/me returns for the API_TOKEN service caller.
+const SERVICE_FALLBACK_USER: AuthUser = { username: 'service', display_name: 'Service', role: 'admin' }
+
 export type AuthState =
   | { status: 'loading' }
   | { status: 'anon'; notice: string | null }
@@ -68,9 +72,12 @@ export function useAuthState(): { state: AuthState; login: (u: string, p: string
       .then((me) => {
         if (!cancelled) setServiceUser(me.user)
       })
-      .catch(() => {
-        // 401 already cleared the service token; other errors fall back to the login screen
-        if (!cancelled) dropServiceToken()
+      .catch((err: unknown) => {
+        if (cancelled) return
+        // 401 already cleared the token. A network blip must not log the planner out mid-demo:
+        // keep the token and act as the service account (the server still checks every call).
+        if (err instanceof ApiClientError && err.status === 401) dropServiceToken()
+        else setServiceUser(SERVICE_FALLBACK_USER)
       })
       .finally(() => {
         if (!cancelled) setServiceChecked(true)

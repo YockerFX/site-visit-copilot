@@ -17,6 +17,7 @@ import {
 import { cn } from '@/lib/utils'
 import { TEAM_OWNERS } from '@/data/demoVisits'
 import { fetchEvalDashboard, isBackendConfigured } from '@/lib/api'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import { DEMO_EVAL_DASHBOARD } from '@/lib/d3Engine'
 import type { EvalDashboardResponse, ReonicStrictExport } from '@/types/reonic-contracts'
 import type { VisitRecord, WorkflowStageId } from '@/types/visit'
@@ -92,6 +93,7 @@ export function VisitListDrawer({
               </h2>
             </div>
             <div className="flex items-center gap-1.5">
+              <PlannerOnly>
               <button
                 type="button"
                 onClick={() => {
@@ -103,6 +105,7 @@ export function VisitListDrawer({
                 <Plus className="h-3 w-3" />
                 <span>Neu (D1)</span>
               </button>
+              </PlannerOnly>
               <button
                 type="button"
                 onClick={onClose}

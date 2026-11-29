@@ -107,7 +107,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenNewVisitModal}
-            className="shopify-pill-btn hidden 2xl:inline-flex border-[#BFDBFE] bg-[#EEF5FF]/70 text-[#1C71EF] hover:bg-[#EEF5FF] disabled:cursor-not-allowed disabled:opacity-45"
+            className="shopify-pill-btn hidden whitespace-nowrap md:inline-flex border-[#BFDBFE] bg-[#EEF5FF]/70 text-[#1C71EF] hover:bg-[#EEF5FF] disabled:cursor-not-allowed disabled:opacity-45"
             {...gate}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -162,7 +162,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onOpenNewVisitModal()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-[#1C71EF] hover:bg-[#EEF5FF] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-[#1C71EF] hover:bg-[#EEF5FF] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <Plus className="h-4 w-4" />
                   <span>Neuer Besuch (D1 Intake)</span>
@@ -203,7 +204,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onOpenEvalModal()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <BarChart3 className="h-4 w-4 text-[#555555]" />
                   <span>Eval-Scorecard & 10-Bin ECE</span>

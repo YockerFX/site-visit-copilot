@@ -1,5 +1,6 @@
 import { Camera, Check, Mic, User } from 'lucide-react'
 import { AuthedImg } from '@/components/AuthedImg'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import { conflictChoiceFor, conflictEvidenceFor, type ConflictSide } from '@/lib/conflictChoice'
 import type { ChecklistItem, EvidenceItem } from '@/types/visit'
 
@@ -52,6 +53,7 @@ export function ConflictSideBySide({ item, onPickSide, onInspectEvidence }: Conf
         <p className="text-[13px] font-semibold text-[#1B1D20]">
           {photoChoice ? formatValue(photoChoice.value) : (photoEv?.candidateValue ?? '—')}
         </p>
+        <PlannerOnly>
         <button
           type="button"
           disabled={!photoChoice}
@@ -62,6 +64,7 @@ export function ConflictSideBySide({ item, onPickSide, onInspectEvidence }: Conf
           <Check className="h-3.5 w-3.5" />
           <span>Foto stimmt</span>
         </button>
+        </PlannerOnly>
       </div>
 
       <div className="flex flex-col gap-2 rounded-xl border border-[#FECACA] bg-[#FFFBFB] p-3">
@@ -89,6 +92,7 @@ export function ConflictSideBySide({ item, onPickSide, onInspectEvidence }: Conf
         <p className="text-[13px] font-semibold text-[#1B1D20]">
           {spokenChoice ? formatValue(spokenChoice.value) : (spokenEv?.candidateValue ?? '—')}
         </p>
+        <PlannerOnly>
         <button
           type="button"
           disabled={!spokenChoice}
@@ -99,6 +103,7 @@ export function ConflictSideBySide({ item, onPickSide, onInspectEvidence }: Conf
           <Check className="h-3.5 w-3.5" />
           <span>Kunde hat recht</span>
         </button>
+        </PlannerOnly>
       </div>
     </div>
   )

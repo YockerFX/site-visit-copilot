@@ -746,7 +746,11 @@ export function ChecklistCard({
                                   </div>
                                 )}
 
-                                {/* 1-click conflict resolution: photo | transcript side by side */}
+                                </PlannerOnly>
+
+                                {/* 1-click conflict resolution: photo | transcript side by side.
+                                    Outside PlannerOnly so consultants can still open the evidence;
+                                    the pick buttons gate themselves. */}
                                 {item.status === 'conflict' && (
                                   <ConflictSideBySide
                                     item={item}
@@ -765,6 +769,7 @@ export function ChecklistCard({
                                     }
                                   />
                                 )}
+                                <PlannerOnly block className="space-y-2.5">
                                 {item.status === 'conflict' && item.conflictOptions && (
                                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                                     {item.conflictOptions
