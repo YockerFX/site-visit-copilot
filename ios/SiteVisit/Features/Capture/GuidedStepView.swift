@@ -9,6 +9,7 @@ struct GuidedStepView: View {
 
     @State private var numericInputText = ""
     @State private var freetextInputText = ""
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,10 +48,12 @@ struct GuidedStepView: View {
                 .padding(.bottom, ReonicTheme.Spacing.xl)
             }
             .background(ReonicTheme.Colors.canvas)
-
-            fixedBottomActionBar
         }
         .background(ReonicTheme.Colors.canvas)
+        // Pinned actions: the scroll content is inset above them, so nothing is ever clipped underneath.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            fixedBottomActionBar
+        }
         .simultaneousGesture(
             TapGesture().onEnded {
                 viewModel.stopSpeech()
@@ -296,7 +299,7 @@ struct GuidedStepView: View {
             }
 
             ReonicCard {
-                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.sm) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
                     Text(slot.prompt)
                         .font(ReonicTheme.Typography.instruction)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
@@ -305,8 +308,8 @@ struct GuidedStepView: View {
 
                     if let hint = slot.hint, !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Text(hint)
-                            .font(ReonicTheme.Typography.body)
-                            .foregroundStyle(ReonicTheme.Colors.textBody)
+                            .font(ReonicTheme.Typography.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
                             .lineLimit(nil)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -346,24 +349,31 @@ struct GuidedStepView: View {
         #else
         let caption = "The camera opens when you tap Take photo"
         #endif
-        return VStack(spacing: ReonicTheme.Spacing.sm) {
-            Image(systemName: illustration.systemImage)
-                .font(.largeTitle)
-                .foregroundStyle(ReonicTheme.Colors.chevron)
-                .accessibilityHidden(true)
+        // Compact and flexible: at accessibility text sizes the icon and caption drop away so the
+        // instruction text keeps the space.
+        let isLargeText = dynamicTypeSize.isAccessibilitySize
+        return VStack(spacing: ReonicTheme.Spacing.xs) {
+            if !isLargeText {
+                Image(systemName: illustration.systemImage)
+                    .font(.title)
+                    .foregroundStyle(ReonicTheme.Colors.chevron)
+                    .accessibilityHidden(true)
+            }
             Text(illustration.coachingHint.phrase)
                 .font(ReonicTheme.Typography.bodyStrong)
                 .foregroundStyle(ReonicTheme.Colors.textBody)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(caption)
-                .font(ReonicTheme.Typography.caption)
-                .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if !isLargeText {
+                Text(caption)
+                    .font(ReonicTheme.Typography.caption)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(ReonicTheme.Spacing.lg)
-        .frame(maxWidth: .infinity, minHeight: 200)
+        .padding(ReonicTheme.Spacing.md)
+        .frame(maxWidth: .infinity, minHeight: isLargeText ? 0 : 140)
         .background(ReonicTheme.Colors.secondarySurface)
         .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
         .overlay(
@@ -401,9 +411,7 @@ struct GuidedStepView: View {
     // MARK: - Fixed Bottom Action Buttons (76 pt field buttons)
 
     private var fixedBottomActionBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-
+        ReonicBottomBar {
             VStack(spacing: 8) {
                 if let slot = viewModel.currentStepSlot {
                     primaryActionButtons(for: slot)
@@ -432,11 +440,7 @@ struct GuidedStepView: View {
                     }
                 }
             }
-            .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
-            .padding(.top, ReonicTheme.Spacing.sm)
-            .padding(.bottom, ReonicTheme.Spacing.xs)
         }
-        .background(ReonicTheme.Colors.canvas)
     }
 
     @ViewBuilder

@@ -279,8 +279,7 @@ struct AuditReviewView: View {
     private var bottomActionArea: some View {
         if let result = viewModel.result, viewModel.phase != .idle {
             let items = gateItems
-            VStack(spacing: 0) {
-                Divider()
+            ReonicBottomBar {
                 VStack(spacing: ReonicTheme.Spacing.xs) {
                     if result.outcome == .backendUnavailable {
                         ReonicPrimaryButton(
@@ -320,11 +319,7 @@ struct AuditReviewView: View {
                         }
                     }
                 }
-                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
-                .padding(.top, ReonicTheme.Spacing.sm)
-                .padding(.bottom, ReonicTheme.Spacing.xs)
             }
-            .background(ReonicTheme.Colors.canvas)
         }
     }
 }

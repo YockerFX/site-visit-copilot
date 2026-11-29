@@ -344,3 +344,24 @@ struct FlowWrapLayout: Layout {
         }
     }
 }
+
+/// Opaque bottom bar for `safeAreaInset(edge: .bottom)`: canvas background that also fills the home-indicator
+/// area, with a 1 pt top divider, so scrolling content never shows through or runs underneath the buttons.
+struct ReonicBottomBar<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(ReonicTheme.Colors.border)
+                .frame(height: ReonicTheme.Metrics.borderWidth)
+                .accessibilityHidden(true)
+            content()
+                .padding(.horizontal, ReonicTheme.Metrics.screenMargin)
+                .padding(.top, ReonicTheme.Spacing.sm)
+                .padding(.bottom, ReonicTheme.Spacing.xs)
+        }
+        .frame(maxWidth: .infinity)
+        .background(ReonicTheme.Colors.canvas.ignoresSafeArea(edges: .bottom))
+    }
+}
