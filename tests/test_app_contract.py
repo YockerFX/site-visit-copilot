@@ -509,7 +509,7 @@ def test_flag_acknowledged_stays_visible_with_actor_and_note(env) -> None:
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["status"] == "acknowledged" and body["resolved_by"] == "planner"
+    assert body["status"] == "acknowledged" and body["resolved_by"] == "service"
     assert body["resolved_at"] and body["resolution_note"] == "seen, sanierer informed"
     again = [f for f in client.get(f"/api/visits/{vid}/checklist-y").json()["flags"] if f["flag_id"] == fid]
     assert again and again[0]["status"] == "acknowledged"

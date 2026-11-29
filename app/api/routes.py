@@ -33,8 +33,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import config, security
+from app.accounts import Principal
 from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
 from app.adapters.visit_store import VisitEvent
+from app.auth import get_principal
 from app.contracts.app_ios import (
     AppSyncBatch,
     AppSyncResponse,
@@ -201,6 +203,8 @@ def get_pipeline(request: Request) -> VisitPipeline:
 
 
 PipelineDep = Annotated[VisitPipeline, Depends(get_pipeline)]
+# Identity always comes from the session, never from the request body.
+PrincipalDep = Annotated[Principal, Depends(get_principal)]
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -555,12 +559,14 @@ def get_followups(visit_id: str, pipeline: PipelineDep) -> list[FollowUpOut]:
 
 @router.post("/visits/{visit_id}/requests", status_code=201, response_model=PhotoRequestOut)
 async def create_photo_request(
-    visit_id: str, payload: PhotoRequestIn, pipeline: PipelineDep
+    visit_id: str, payload: PhotoRequestIn, pipeline: PipelineDep, principal: PrincipalDep
 ) -> PhotoRequestOut:
     """Planner asks Uwe for a missing photo; shows up as a priority-1 follow-up in the app."""
     async with _per_visit_lock(pipeline, visit_id):
         return await anyio.to_thread.run_sync(
-            functools.partial(pipeline.create_photo_request, visit_id, payload)
+            functools.partial(
+                pipeline.create_photo_request, visit_id, payload, actor_name=principal.username
+            )
         )
 
 
@@ -575,11 +581,14 @@ async def submit_visit(
     visit_id: str,
     payload: SubmitVisitRequest,
     pipeline: PipelineDep,
+    principal: PrincipalDep,
 ) -> SubmitVisitResponse:
     """Record the consultant's submission; overridden flags stay open and are marked for the planner."""
     async with _per_visit_lock(pipeline, visit_id):
         return await anyio.to_thread.run_sync(
-            functools.partial(pipeline.submit_visit, visit_id, payload)
+            functools.partial(
+                pipeline.submit_visit, visit_id, payload, actor_name=principal.username
+            )
         )
 
 
@@ -595,6 +604,7 @@ async def patch_item(
     item_id: str,
     raw_payload: Annotated[dict[str, Any], Body(...)],
     pipeline: PipelineDep,
+    principal: PrincipalDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> ItemView:
     """Apply optimistic-locked human edit on a Checklist Y item and lock against pipeline clobber.
@@ -602,6 +612,8 @@ async def patch_item(
     Accepts both the canonical ``ItemPatchRequest`` contract and the lightweight
     ``backoffice/src/lib/api.ts`` shorthand ``{value, resolved_by}``.
     """
+    # client-sent actor / resolved_by are ignored: the session decides who edits
+    raw_payload = {**raw_payload, "actor": principal.actor_role, "resolved_by": principal.actor_role}
     is_backoffice_shorthand = (
         "action" not in raw_payload
         and "expected_item_revision" not in raw_payload
@@ -631,7 +643,9 @@ async def patch_item(
             from pydantic import ValidationError as PydanticValidationError
 
             try:
-                parsed_patch = ItemPatchRequest.model_validate(raw_payload)
+                parsed_patch = ItemPatchRequest.model_validate(
+                    {k: v for k, v in raw_payload.items() if k != "resolved_by"}
+                )
             except PydanticValidationError as exc:
                 raise RequestValidationError(exc.errors()) from exc
 
@@ -642,6 +656,7 @@ async def patch_item(
                 item_id,
                 parsed_patch,
                 idempotency_key=idempotency_key,
+                actor_name=principal.username,
             )
         )
 
@@ -652,11 +667,18 @@ async def patch_flag(
     flag_id: str,
     payload: FlagPatchRequest,
     pipeline: PipelineDep,
+    principal: PrincipalDep,
 ) -> FlagView:
     """Resolve/confirm/dismiss a review flag, triggering ClickHouse flywheel and SSE d3_update."""
     async with _per_visit_lock(pipeline, visit_id):
         return await anyio.to_thread.run_sync(
-            functools.partial(pipeline.patch_flag, visit_id, flag_id, payload)
+            functools.partial(
+                pipeline.patch_flag,
+                visit_id,
+                flag_id,
+                payload.model_copy(update={"actor": principal.actor_role}),
+                actor_name=principal.username,
+            )
         )
 
 

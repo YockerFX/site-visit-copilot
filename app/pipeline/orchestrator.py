@@ -1547,7 +1547,9 @@ class VisitPipeline:
             received_photo_id=req.get("received_photo_id"),
         )
 
-    def create_photo_request(self, visit_id: str, body: PhotoRequestIn) -> PhotoRequestOut:
+    def create_photo_request(
+        self, visit_id: str, body: PhotoRequestIn, *, actor_name: str | None = None
+    ) -> PhotoRequestOut:
         """Store an open planner request for a missing photo; one open request per slot."""
         slot_id, part_id = body.slot_id, None
         if not app_contract.is_photo_slot(slot_id):
@@ -1582,7 +1584,7 @@ class VisitPipeline:
                     "request_id": req["request_id"],
                     "slot_id": slot_id,
                     "note": req["note"],
-                    "actor": "planner",
+                    "actor": actor_name or "planner",
                 },
             )
             return self._request_view(req)
@@ -1716,7 +1718,9 @@ class VisitPipeline:
                 dropped_draft_facts=drafts.dropped,
             )
 
-    def submit_visit(self, visit_id: str, req: SubmitVisitRequest) -> SubmitVisitResponse:
+    def submit_visit(
+        self, visit_id: str, req: SubmitVisitRequest, *, actor_name: str | None = None
+    ) -> SubmitVisitResponse:
         """Record that the consultant is leaving; overridden flags stay open but are marked."""
         if req.submission_completeness == "exception" and req.exception_reason is None:
             raise ValidationDomainError(
@@ -1759,6 +1763,7 @@ class VisitPipeline:
                 checklist_y,
                 event_type="visit_submitted",
                 event_payload={
+                    "actor": actor_name or "consultant",
                     "completeness": req.submission_completeness,
                     "reason": req.exception_reason,
                     "overridden_flag_count": len(flag_ids),
@@ -1913,6 +1918,7 @@ class VisitPipeline:
         patch: ItemPatchRequest,
         *,
         idempotency_key: str | None = None,
+        actor_name: str | None = None,
     ) -> ItemView:
         """Apply optimistic-locked human edit on a Checklist Y item and emit y_delta SSE."""
         if str(patch.actor).lower() == "ai":
@@ -2144,7 +2150,7 @@ class VisitPipeline:
                 event_payload={
                     "item_id": item_id,
                     "action": patch.action,
-                    "actor": patch.actor,
+                    "actor": actor_name or patch.actor,
                     "note": patch.note,
                     "changed_item_ids": all_changed,
                 },
@@ -2165,6 +2171,8 @@ class VisitPipeline:
         visit_id: str,
         flag_id: str,
         patch: FlagPatchRequest,
+        *,
+        actor_name: str | None = None,
     ) -> FlagView:
         """Resolve/confirm/dismiss a flag, drive ClickHouse Empirical-Bayes flywheel, and emit SSE."""
         if str(patch.actor).lower() == "ai":
@@ -2234,7 +2242,7 @@ class VisitPipeline:
             now = utc_now()
             state.flag_dispositions[target_flag.flag_id] = {
                 "status": patch.status,
-                "resolved_by": patch.actor,
+                "resolved_by": actor_name or patch.actor,
                 "resolved_at": now,
                 "resolution_note": patch.resolution_note,
                 "flywheel_provenance": flywheel,
@@ -2258,7 +2266,7 @@ class VisitPipeline:
                     "flag_id": updated_flag.flag_id,
                     "rule_code": rule_code,
                     "status": patch.status,
-                    "actor": patch.actor,
+                    "actor": actor_name or patch.actor,
                     "note": patch.resolution_note,
                 },
             )

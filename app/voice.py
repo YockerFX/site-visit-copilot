@@ -27,7 +27,7 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 
-from app.auth import configure_api_auth, verify_bearer_token
+from app.auth import authenticate, configure_api_auth
 from app.clients.gradium import (
     ALLOWED_LANGUAGES,
     FRAME_SAMPLES,
@@ -181,7 +181,7 @@ async def voice_live_copilot(websocket: WebSocket) -> None:
       - {"type": "commit"}  (push-to-talk release: flushes turn & triggers spoken reply)
       - {"type": "stop"}
     """
-    if not verify_bearer_token(websocket.headers.get("authorization")):
+    if authenticate(websocket.headers.get("authorization")) is None:
         await websocket.close(code=4401)
         return
 

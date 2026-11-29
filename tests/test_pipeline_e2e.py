@@ -720,7 +720,7 @@ def test_6_patch_flag_confirms_vde4100_and_shifts_flywheel_posterior_750_to_773(
     assert r_flag.status_code == 200, r_flag.text
     updated_flag = FlagView.model_validate(r_flag.json())
     assert updated_flag.status == "confirmed"
-    assert updated_flag.resolved_by == "consultant"
+    assert updated_flag.resolved_by == "service"  # server-side actor
     assert updated_flag.flywheel_provenance is not None
     assert updated_flag.flywheel_provenance.alpha_prior == pytest.approx(10.0)
     assert updated_flag.flywheel_provenance.live_verified_count == 1
