@@ -41,6 +41,16 @@ Rotate a secret: change `.env`, re-run `setup` (adds a new version), then `backe
 
 `SEED_DEMO_VISIT=1` is set on the backend, so the demo visits from `data_seed/` exist after the first start (idempotent).
 
+## Accounts
+
+Planners and consultants log in to the backoffice with a username and password. Hashes live in the `AUTH_USERS` secret, the signing key in `SESSION_SECRET`; both are managed by `scripts/deploy_gcp.sh`.
+
+1. Create users locally: `uv run python -m app.auth_admin add <user> --role planner` (writes `data/auth/users.json`, gitignored; `AUTH_USERS` in `.env` wins if set).
+2. Upload: `bash scripts/deploy_gcp.sh accounts` (new secret version, backend revision rolled). `setup` also uploads both and generates `SESSION_SECRET` into `.env` if missing.
+3. Open the backoffice and log in. `SESSION_HOURS` (default 12, max 24) is forwarded when set.
+
+Log everyone out: remove `SESSION_SECRET` from `.env`, re-run `setup` (new random value), then `backend`. `API_TOKEN` keeps working as a service token (iPhone app, `#token=` fallback).
+
 ## Rollback
 
 ```bash

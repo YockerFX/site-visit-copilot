@@ -15,7 +15,7 @@ Deploys run in the GitHub environment `production` (add required reviewers there
 
 Repository variables: `GCP_PROJECT`, `GCP_REGION`, optional `AUTO_DEPLOY` (`true` to deploy after green CI on main).
 Repository (or `production` environment) secrets: `WIF_PROVIDER` (full provider resource name), `WIF_SERVICE_ACCOUNT` (deployer service account email).
-No JSON keys, no API keys in GitHub: runtime secrets stay in Secret Manager (created by `scripts/deploy_gcp.sh setup`).
+No JSON keys, no API keys in GitHub: runtime secrets stay in Secret Manager (created by `scripts/deploy_gcp.sh setup`). This includes `SESSION_SECRET` and `AUTH_USERS` (login accounts): the script manages them (`setup`, `accounts`), Actions never sees them and the deploy only references `:latest`.
 
 ## One-time GCP setup
 

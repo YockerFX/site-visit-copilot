@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Deploy backend and backoffice to Cloud Run. Project and region come from the environment
 # (never committed). Run from the repo root with gcloud signed in:
-#   GCP_PROJECT=<project-id> GCP_REGION=<region> bash scripts/deploy_gcp.sh setup|backend|backoffice|all
+#   GCP_PROJECT=<project-id> GCP_REGION=<region> bash scripts/deploy_gcp.sh setup|backend|backoffice|accounts|all
 # setup      once: enable APIs, Artifact Registry repo, visits bucket, Secret Manager secrets
 #            (values are read from the environment or ./.env and never printed)
 # backend    build (Cloud Build) and deploy the API
 # backoffice build (Cloud Build) and deploy the planner UI, then allow its origin on the backend
+# accounts   re-upload AUTH_USERS (.env or data/auth/users.json) as a new secret version and roll the backend
 # all        backend, then backoffice
 # CI hooks: SKIP_BUILD=1 deploys IMAGE_TAG as already pushed to Artifact Registry (no Cloud Build).
 set -euo pipefail
@@ -18,16 +19,40 @@ BACKOFFICE=svc-backoffice
 REPO=svc
 BUCKET="${VISITS_BUCKET:-${GCP_PROJECT}-svc-visits}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
-SECRETS=(GEMINI_API_KEY API_TOKEN CACHE_KEY GRADIUM_API_KEY CLICKHOUSE_PASSWORD)
+SECRETS=(GEMINI_API_KEY API_TOKEN CACHE_KEY GRADIUM_API_KEY CLICKHOUSE_PASSWORD
+  SESSION_SECRET AUTH_USERS)
 # non-secret settings forwarded from the environment or .env when set
 PLAIN_VARS=(CLICKHOUSE_MODE CLICKHOUSE_HOST CLICKHOUSE_HTTP_PORT CLICKHOUSE_USER CLICKHOUSE_DATABASE CLICKHOUSE_SECURE
-  GRADIUM_REGION GRADIUM_VOICE_ID VISIT_RETENTION_DAYS MAX_UPLOAD_MB MAX_PHOTOS_PER_VISIT)
+  GRADIUM_REGION GRADIUM_VOICE_ID VISIT_RETENTION_DAYS MAX_UPLOAD_MB MAX_PHOTOS_PER_VISIT SESSION_HOURS)
 G=(gcloud "--project=$GCP_PROJECT" --quiet)
 
 # Value of one key: environment first, then the last matching line of .env. Never echoed by callers.
 env_value() {
   if [ -n "${!1:-}" ]; then printf '%s' "${!1}"; return; fi
   { grep -E "^$1=" .env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'
+}
+
+# AUTH_USERS as compact JSON: environment/.env first, else data/auth/users.json. Prints nothing if absent or invalid.
+auth_users_value() {
+  local val
+  val="$(env_value AUTH_USERS)"
+  if [ -z "$val" ] && [ -f data/auth/users.json ]; then
+    val="$(python3 -c 'import json,sys;print(json.dumps(json.load(sys.stdin),separators=(",",":")))' \
+      < data/auth/users.json 2>/dev/null || true)"
+  fi
+  if [ "$val" = "[]" ]; then val=""; fi
+  printf '%s' "$val"
+}
+
+# New secret version from stdin-fed value; the value never appears in process arguments.
+put_secret() {
+  local name="$1" val="$2" sa="$3"
+  "${G[@]}" secrets describe "$name" >/dev/null 2>&1 \
+    || "${G[@]}" secrets create "$name" --replication-policy=automatic >/dev/null
+  printf '%s' "$val" | "${G[@]}" secrets versions add "$name" --data-file=- >/dev/null
+  "${G[@]}" secrets add-iam-policy-binding "$name" --member="serviceAccount:$sa" \
+    --role=roles/secretmanager.secretAccessor >/dev/null
+  echo "secret $name: new version added"
 }
 
 runtime_sa() {
@@ -71,15 +96,24 @@ setup() {
   local name val sa
   sa="$(runtime_sa)"
   for name in "${SECRETS[@]}"; do
-    val="$(env_value "$name")"
+    if [ "$name" = AUTH_USERS ]; then
+      val="$(auth_users_value)"
+      if [ -z "$val" ]; then
+        echo "No accounts configured: run 'uv run python -m app.auth_admin add <user> --role planner' then re-run setup"
+        continue
+      fi
+    else
+      val="$(env_value "$name")"
+    fi
     if [ "$name" = CACHE_KEY ] && [ -z "$val" ]; then val="$(openssl rand -hex 32)"; fi
+    if [ "$name" = SESSION_SECRET ] && [ -z "$val" ]; then
+      val="$(python3 -c 'import secrets;print(secrets.token_hex(32))')"
+      # persisted so a re-run of setup does not log every user out
+      printf 'SESSION_SECRET=%s\n' "$val" >> .env
+      echo "SESSION_SECRET generated and appended to .env"
+    fi
     if [ -z "$val" ]; then echo "skip secret $name (empty)"; continue; fi
-    "${G[@]}" secrets describe "$name" >/dev/null 2>&1 \
-      || "${G[@]}" secrets create "$name" --replication-policy=automatic >/dev/null
-    printf '%s' "$val" | "${G[@]}" secrets versions add "$name" --data-file=- >/dev/null
-    "${G[@]}" secrets add-iam-policy-binding "$name" --member="serviceAccount:$sa" \
-      --role=roles/secretmanager.secretAccessor >/dev/null
-    echo "secret $name: new version added"
+    put_secret "$name" "$val" "$sa"
   done
   "${G[@]}" storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$sa" \
     --role=roles/storage.objectAdmin >/dev/null
@@ -155,6 +189,16 @@ YAML
   echo "backoffice: $bo_url"
 }
 
+accounts() {
+  local val
+  val="$(auth_users_value)"
+  [ -n "$val" ] || { echo "No accounts configured: run 'uv run python -m app.auth_admin add <user> --role planner' first" >&2; exit 1; }
+  put_secret AUTH_USERS "$val" "$(runtime_sa)"
+  "${G[@]}" run services update "$BACKEND" --region="$REGION" \
+    --update-secrets="AUTH_USERS=AUTH_USERS:latest" >/dev/null
+  echo "backend revision rolled; new accounts are live"
+}
+
 urls() {
   echo "backend:    $(service_url "$BACKEND")"
   echo "backoffice: $(service_url "$BACKOFFICE")"
@@ -164,6 +208,7 @@ case "${1:-}" in
   setup) setup ;;
   backend) backend ;;
   backoffice) backoffice ;;
+  accounts) accounts ;;
   all) backend; backoffice; urls ;;
-  *) echo "usage: GCP_PROJECT=... GCP_REGION=... $0 setup|backend|backoffice|all" >&2; exit 2 ;;
+  *) echo "usage: GCP_PROJECT=... GCP_REGION=... $0 setup|backend|backoffice|accounts|all" >&2; exit 2 ;;
 esac
