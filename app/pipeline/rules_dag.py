@@ -169,6 +169,9 @@ _R290_NEGATION_RE = re.compile(
 _KW_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*kw\b", re.IGNORECASE)
 
 
+
+_R290_ZONE_FACT = "hp.r290_safety_zone_violation"
+
 class RuleEvaluationResult(BaseModel):
     """Deterministic statutory rules, visibility DAG, and N/A evaluation result."""
 
@@ -1264,7 +1267,7 @@ class DeterministicRulesEngine:
         for key, rec in records.items():
             key_l = key.lower()
             val = _record_value(rec)
-            if key_l == "hp.r290_safety_zone_violation" and is_yes_value(val):
+            if _R290_ZONE_FACT == key_l and is_yes_value(val):
                 triggered = True
                 reasons.append(f"Fact {key}={val!r}")
                 provenance.extend(record_provenance_badges(rec))

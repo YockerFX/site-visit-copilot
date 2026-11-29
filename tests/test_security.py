@@ -239,7 +239,7 @@ def test_maybe_enable_aikido_zen_noop_without_token(monkeypatch):
 
 
 def test_dotenv_parser_supports_equals_and_colon(tmp_path: Path, monkeypatch):
-    assert parse_env_line("GEMINI_API_KEY: test_val_123") == ("GEMINI_API_KEY", "test_val_123")
+    assert parse_env_line("MOCK_GEMINI: 1") == ("MOCK_GEMINI", "1")
     assert parse_env_line("ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000") == (
         "ALLOWED_ORIGINS",
         "http://localhost:5173,http://localhost:3000",

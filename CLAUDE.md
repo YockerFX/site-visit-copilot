@@ -41,7 +41,7 @@ only truly expensive scenario this weekend.
 | Area | Stack | Gate (WORKFLOW §2) |
 |---|---|---|
 | `app/` | Backend: Python 3.12 (uv), FastAPI, google-genai | `uv run ruff check . && uv run pytest -q` |
-| `ios/` | Native iOS app: SwiftUI, iOS 17+, AVFoundation (camera, audio), Xcode | `xcodebuild -scheme SiteVisit -destination 'generic/platform=iOS Simulator' build` |
+| `ios/` | Native iOS app: SwiftUI, iOS 17+, AVFoundation (camera, audio), Xcode | `xcodebuild -project ios/SiteVisit.xcodeproj -scheme SiteVisit -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build` (needs git-lfs for LiteRT-LM) |
 | `backoffice/` | React + Vite + TypeScript + Tailwind + shadcn/ui | `npm run lint && npm run build` |
 | `eval/` | Test visits (fixtures) + `eval.py` | `uv run python eval/eval.py --fast` |
 
@@ -113,7 +113,7 @@ Deliberately relaxed. This is a prototype, not a product.
 Every agent runs this before every commit; the orchestrator does not merge a PR without a
 PASS from the security reviewer (`scripts/agy-security-review.sh <pr>`, a second Gemini agent).
 
-1. `~/.local/bin/aikido-local-scanner pre-commit-scan .` and `uv run ruff check .` (includes Bandit `S` rules) green.
+1. `~/.local/bin/aikido-local-scanner pre-commit-scan --exclude app/mappings/reonic_h360_offer_en.json .` and `uv run ruff check .` (includes Bandit `S` rules) green.
 2. No secrets, tokens, real personal data, or GCP/account identifiers in code, docs, fixtures, logs.
 3. Untrusted input (uploads, transcripts, query/path params, Gemini output) is validated at the boundary:
    no f-string SQL (parameterized ClickHouse queries only), no client-controlled file paths

@@ -439,7 +439,10 @@ def _match_bilingual_canonical_key(
         tok in td for tok in ("fotoqualitaet", "bildqualitaet", "photo quality")
     ):
         return CanonicalKey.GRID_PHOTO_QUALITY_CHECK
-    if any(tok in t for tok in ("bestandsanlage", "bestehende pv", "existing pv")):
+    if any(
+        tok in t
+        for tok in ("bestandsanlage", "bestehende pv", "existing pv", "existing system")
+    ):
         if item_type == "Freetext":
             return CanonicalKey.PV_GRID_EXISTING_PV_DETAILS
         if item_type in ("Radio", "Checkbox"):
@@ -529,6 +532,8 @@ def _match_bilingual_canonical_key(
             "nachbargebaeude",
             "neighbour distance",
             "neighbor distance",
+            "neighbouring building",
+            "neighboring building",
         )
     ):
         return CanonicalKey.HP_NEIGHBOUR_DISTANCE_BUCKET

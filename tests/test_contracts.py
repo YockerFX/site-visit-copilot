@@ -534,7 +534,7 @@ def test_eval_fixture_models_round_trip() -> None:
     calibration = GoldCalibrationFixture(
         facts=[
             GoldCalibrationFact(
-                fact_key="augsburg_vde4100",
+                fact_key="augsburg_meter_cabinet",
                 case_id=manifest.case_id,
                 item_id="9e18fc3f-02f8-4064-bc94-9179ee9393de",
                 ground_truth_label="Yes",
