@@ -9,6 +9,7 @@ struct AuditCaptureContainerView: View {
 
     @State private var isShowingQuickNoteSheet = false
     @State private var isShowingChecklistSheet = false
+    @State private var hasAppearedOnce = false
 
     var body: some View {
         ZStack {
@@ -35,6 +36,14 @@ struct AuditCaptureContainerView: View {
                 await viewModel.startCameraPipeline()
                 await viewModel.startContinuousWalkthroughAudioIfNeeded()
             }
+        }
+        .onAppear {
+            if hasAppearedOnce, viewModel.mode == .auto, !viewModel.cameraService.isRunning {
+                Task {
+                    await viewModel.startCameraPipeline()
+                }
+            }
+            hasAppearedOnce = true
         }
         .onDisappear {
             viewModel.stopCameraPipeline()
@@ -69,6 +78,13 @@ struct AuditCaptureContainerView: View {
                     apiClient: apiClient,
                     focusSlotId: focusSlotId,
                     showBottomSubmitButton: false,
+                    onRequestCameraForSlot: { slot in
+                        isShowingChecklistSheet = false
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(300))
+                            viewModel.activeSlotForCamera = slot
+                        }
+                    },
                     onSubmitAudit: {
                         isShowingChecklistSheet = false
                         onSubmitAudit()

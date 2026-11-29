@@ -97,10 +97,14 @@ final class APIClient: Sendable {
     func postEmptyBody<Response: Decodable>(
         _ url: URL,
         idempotencyKey: String? = nil,
+        timeoutInterval: TimeInterval? = nil,
         as responseType: Response.Type
     ) async throws -> Response {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        if let timeoutInterval {
+            request.timeoutInterval = timeoutInterval
+        }
         let snapshot = await connectionProvider()
         applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
         let (data, _) = try await perform(request)

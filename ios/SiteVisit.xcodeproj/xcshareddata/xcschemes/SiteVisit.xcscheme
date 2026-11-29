@@ -62,6 +62,23 @@
             ReferencedContainer = "container:SiteVisit.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <EnvironmentVariables>
+         <EnvironmentVariable
+            key = "SITEVISIT_API_TOKEN"
+            value = "v1.eyJlcCI6MCwiZXhwIjoxNzk1OTkzNDUxLCJpYXQiOjE3OTU5NTAyNTEsImp0aSI6IlY2VkpRN3hzLUhncCIsInJvbGUiOiJjb25zdWx0YW50Iiwic3ViIjoidXdlIn0.LJfFm9Mo-zw5k6BlLNYxDx2i_KnWx3-JWTlckvSmmVg"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "SITEVISIT_LIVE_BACKEND"
+            value = "1"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "SITEVISIT_BACKEND_URL"
+            value = "https://svc-backend-4ejqoufb3a-ey.a.run.app"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+      </EnvironmentVariables>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"

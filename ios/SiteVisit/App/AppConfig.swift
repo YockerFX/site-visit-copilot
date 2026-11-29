@@ -17,7 +17,7 @@ final class AppConfig {
         static let selectedTemplateId = "sitevisit.config.selectedTemplateId"
     }
 
-    static let defaultBaseURLString = "http://localhost:8000"
+    static let defaultBaseURLString = "https://svc-backend-4ejqoufb3a-ey.a.run.app"
 
     private let defaults: UserDefaults
     private let tokenStore: any TokenStoring

@@ -125,15 +125,30 @@ struct MainTabView: View {
                 session: session,
                 container: container,
                 onBackToCapture: { focusSlot in
-                    if let focusSlot {
-                        session.switchMode(to: .manual)
-                        if let slot = session.checklist.allSlots.first(where: { $0.id == focusSlot }),
-                           slot.kind == .photo {
-                            session.activeSlotForCamera = slot
-                        }
+                    let hasActiveAudit = path.wrappedValue.contains { route in
+                        if case .activeAudit(let id, _, _) = route { return id == visitId }
+                        return false
                     }
                     if !path.wrappedValue.isEmpty {
                         path.wrappedValue.removeLast()
+                    }
+                    if hasActiveAudit {
+                        if let focusSlot {
+                            session.switchMode(to: .manual)
+                            if let slot = session.checklist.allSlots.first(where: { $0.id == focusSlot }),
+                               slot.kind == .photo {
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(350))
+                                    session.activeSlotForCamera = slot
+                                }
+                            }
+                        }
+                    } else {
+                        let mode: CaptureMode = focusSlot != nil ? .manual : .auto
+                        session.switchMode(to: mode)
+                        path.wrappedValue.append(
+                            .activeAudit(visitId: visitId, initialMode: mode, focusSlotId: focusSlot)
+                        )
                     }
                 },
                 onCompleted: { wasForcePassed, reasonLabel, note in
