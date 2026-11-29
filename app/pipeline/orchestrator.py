@@ -1403,7 +1403,7 @@ class VisitPipeline:
                 "request_id": f"preq_{uuid.uuid4().hex[:12]}",
                 "item_id": item.item_id,
                 "item_title": item.title,
-                "requested_by": payload.actor,
+                "requested_by": payload.actor_user or payload.actor,
                 "requested_at": utc_now().isoformat(),
             }
             state.photo_requests[item.item_id] = record
@@ -1416,6 +1416,7 @@ class VisitPipeline:
                     "request_id": record["request_id"],
                     "item_id": item.item_id,
                     "actor": payload.actor,
+                    **({"actor_user": payload.actor_user} if payload.actor_user else {}),
                 },
             )
             return self._photo_request_view(state, record, item), True
@@ -3054,6 +3055,7 @@ class VisitPipeline:
                     "item_id": item_id,
                     "action": patch.action,
                     "actor": patch.actor,
+                    **({"actor_user": patch.actor_user} if patch.actor_user else {}),
                     "changed_item_ids": all_changed,
                 },
             )
@@ -3198,6 +3200,7 @@ class VisitPipeline:
                     "rule_code": rule_code,
                     "status": patch.status,
                     "actor": patch.actor,
+                    **({"actor_user": patch.actor_user} if patch.actor_user else {}),
                 },
             )
 

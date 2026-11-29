@@ -34,8 +34,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import config, security
+from app.accounts import Principal, server_actor
 from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
 from app.adapters.visit_store import VisitEvent
+from app.auth import get_principal
 from app.contracts.d2_ingest import (
     CopilotFeedView,
     PhotoCapturePayload,
@@ -254,6 +256,8 @@ def get_pipeline(request: Request) -> VisitPipeline:
 
 
 PipelineDep = Annotated[VisitPipeline, Depends(get_pipeline)]
+# Identity comes from the session; sessions override any client-supplied actor.
+PrincipalDep = Annotated[Principal, Depends(get_principal)]
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -979,6 +983,7 @@ async def patch_item(
     item_id: str,
     raw_payload: Annotated[dict[str, Any], Body(...)],
     pipeline: PipelineDep,
+    principal: PrincipalDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> ItemView:
     """Apply optimistic-locked human edit on a Checklist Y item and lock against pipeline clobber.
@@ -1006,7 +1011,9 @@ async def patch_item(
                     visit_id,
                     item_id,
                     value=compat.value,
-                    resolved_by=compat.resolved_by,
+                    resolved_by=compat.resolved_by
+                    if principal.is_service
+                    else server_actor(principal, "planner")[0],
                 )
             )
         else:
@@ -1017,6 +1024,8 @@ async def patch_item(
             except PydanticValidationError as exc:
                 raise RequestValidationError(exc.errors()) from exc
 
+        actor, actor_user = server_actor(principal, parsed_patch.actor)
+        parsed_patch = parsed_patch.model_copy(update={"actor": actor, "actor_user": actor_user})
         return await anyio.to_thread.run_sync(
             functools.partial(
                 pipeline.patch_item,
@@ -1034,8 +1043,11 @@ async def patch_flag(
     flag_id: str,
     payload: FlagPatchRequest,
     pipeline: PipelineDep,
+    principal: PrincipalDep,
 ) -> FlagView:
     """Resolve/confirm/dismiss a review flag, triggering ClickHouse flywheel and SSE d3_update."""
+    actor, actor_user = server_actor(principal, payload.actor)
+    payload = payload.model_copy(update={"actor": actor, "actor_user": actor_user})
     async with _per_visit_lock(pipeline, visit_id):
         return await anyio.to_thread.run_sync(
             functools.partial(pipeline.patch_flag, visit_id, flag_id, payload)
@@ -1048,8 +1060,11 @@ async def create_photo_request(
     payload: PhotoRequestCreate,
     pipeline: PipelineDep,
     response: Response,
+    principal: PrincipalDep,
 ) -> PhotoRequestView:
     """Ask the consultant for a missing photo; 201 on create, 200 with the open request on retry."""
+    actor, actor_user = server_actor(principal, payload.actor)
+    payload = payload.model_copy(update={"actor": actor, "actor_user": actor_user})
     async with _per_visit_lock(pipeline, visit_id):
         request_view, created = await anyio.to_thread.run_sync(
             functools.partial(pipeline.request_photo, visit_id, payload)
