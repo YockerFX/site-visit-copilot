@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { AlertCircle, Camera, Expand, Plus, Upload } from 'lucide-react'
 import { validatePhotoFile } from '@/lib/api'
+import { isHakSlot } from '@/lib/checklistYAdapter'
 import type { EvidenceItem, PhotoRecord, PhotoSlotDef } from '@/types/visit'
 import { AuthedImg } from '@/components/AuthedImg'
 
@@ -25,7 +26,9 @@ export function PhotoSlotsCard({
   const [uploadError, setUploadError] = useState<string | null>(null)
 
   const filledSlotIds = new Set(photos.map((p) => p.slotId))
-  const missingSlots = slots.filter((s) => s.required && !filledSlotIds.has(s.id))
+  const missingSlots = slots.filter(
+    (s) => (s.required || (isHakSlot(s) && !hasHakPhoto)) && !filledSlotIds.has(s.id),
+  )
 
   function handleFileChange(file: File | undefined) {
     if (!file) return
@@ -95,7 +98,7 @@ export function PhotoSlotsCard({
                 <span className="text-[11px] text-[#B45309]">Fehlt</span>
               </div>
 
-              {slot.id === 'slot_hak' && !hasHakPhoto ? (
+              {isHakSlot(slot) && !hasHakPhoto ? (
                 <button
                   type="button"
                   onClick={onSimulateHakPhoto}
@@ -137,6 +140,7 @@ export function PhotoSlotsCard({
                       sourceType: 'photo',
                       text: photo.aiSummary,
                       highlightLabel: subtleTag ?? photo.slotLabel,
+                      bbox: photo.bbox ?? null,
                     },
                     `${photo.slotLabel} — ${photo.file}`,
                   )

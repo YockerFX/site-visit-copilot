@@ -469,13 +469,16 @@ export function buildLocalSyncPack(visit: VisitRecord): SyncPackResponse {
     visit_id: visit.id,
     visit_revision: visit.visitRevision ?? 1,
     generated_at: new Date().toISOString(),
+    estimated_bytes: 0,
     byte_size: 0,
     d3_insights: visit.d3Insights ?? [],
     required_item_ids: visibleItems.map((i) => i.id),
     missing_item_ids: visibleItems.filter((i) => i.status === 'missing').map((i) => i.id),
     open_flags_count: visit.flags.filter((f) => !f.resolved).length,
   }
-  payload.byte_size = new TextEncoder().encode(JSON.stringify(payload)).length
+  const bytes = new TextEncoder().encode(JSON.stringify(payload)).length
+  payload.estimated_bytes = bytes
+  payload.byte_size = bytes
   return payload
 }
 

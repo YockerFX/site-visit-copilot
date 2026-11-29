@@ -74,6 +74,7 @@ export interface EvidenceItem {
   confidence?: number | null
   capturedAt?: string | null
   photoId?: string | null
+  bbox?: number[] | null
 }
 
 export interface ConflictOption {
@@ -101,6 +102,7 @@ export interface ChecklistItem {
   lockedByUser?: boolean
   conflictOptions?: ConflictOption[]
   // Frozen v1.0.0 Checklist Y contract fields
+  canonicalKey?: string | null
   itemRevision?: number
   origin?: ItemOrigin
   visible?: boolean
@@ -142,6 +144,7 @@ export interface PhotoRecord {
   riskBadge?: string
   linkedItemIds: string[]
   isDeferredDemoPhoto?: boolean
+  bbox?: number[] | null
 }
 
 export interface PhotoSlotDef {
