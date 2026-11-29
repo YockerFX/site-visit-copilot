@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import Observation
 import UIKit
@@ -406,6 +407,7 @@ final class AuditSessionViewModel {
     func triggerManualShutter(slotId: String? = nil) async {
         do {
             let jpegData = try await _cameraService.captureStillPhoto()
+            playShutterSound()
             if let slotId {
                 pendingPreviewPhoto = PendingPhotoPreview(data: jpegData, slotId: slotId)
             } else {
@@ -419,6 +421,7 @@ final class AuditSessionViewModel {
     func captureIntoSlot(slotId: String) async -> Bool {
         do {
             let jpegData = try await _cameraService.captureStillPhoto()
+            playShutterSound()
             await captureManualPhoto(jpegData: jpegData, for: slotId)
             return activeErrorMessage == nil
         } catch {
@@ -481,6 +484,7 @@ final class AuditSessionViewModel {
             } else {
                 aiBannerText = "Photo saved"
             }
+            playShutterSound()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
 
             await persistAll()
@@ -532,6 +536,11 @@ final class AuditSessionViewModel {
 
     func discardPendingPhoto() {
         pendingPreviewPhoto = nil
+    }
+
+    private func playShutterSound() {
+        // System shutter sound (1108) plays without touching AVAudioSession, keeping walkthrough recording intact.
+        AudioServicesPlaySystemSound(1108)
     }
 
     func deletePhoto(photoId: String) async {

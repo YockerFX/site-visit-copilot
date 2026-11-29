@@ -20,6 +20,7 @@ struct AutoCaptureView: View {
             Color.black.ignoresSafeArea()
 
             cameraSurface
+                .shutterFlashOverlay(photoCount: viewModel.capturedPhotos.count, ignoresSafeArea: true)
 
             // Subtle top & bottom gradient scrims so controls stay legible over bright/dark walls.
             VStack(spacing: 0) {
@@ -333,5 +334,42 @@ struct AutoCaptureView: View {
                 .accessibilityIdentifier("walk.finish")
             }
         }
+    }
+}
+
+private struct ShutterFlashModifier: ViewModifier {
+    let photoCount: Int
+    let ignoresSafeArea: Bool
+    @State private var opacity: Double = 0
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if ignoresSafeArea {
+                    Color.white
+                        .opacity(opacity)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                } else {
+                    Color.white
+                        .opacity(opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onChange(of: photoCount) { oldValue, newValue in
+                guard newValue > oldValue else { return }
+                opacity = 0.65
+                DispatchQueue.main.async {
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        opacity = 0
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func shutterFlashOverlay(photoCount: Int, ignoresSafeArea: Bool = false) -> some View {
+        modifier(ShutterFlashModifier(photoCount: photoCount, ignoresSafeArea: ignoresSafeArea))
     }
 }

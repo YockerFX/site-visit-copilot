@@ -217,9 +217,15 @@ enum GemmaResponseParser {
 enum GemmaRuntimeGuard {
     static let minimumAvailableBytes: Int = 1_073_741_824 // 1 GB
     static let modelFilename = "gemma-4-E2B-it.litertlm"
+    static let modelExtension = "litertlm"
+    static let customBookmarkDefaultsKey = "sitevisit.gemma.customModelBookmark"
+    static let customPathDefaultsKey = "sitevisit.gemma.customModelPath"
     static let modelDownloadURL = URL(
         string: "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
     )!
+
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var activeSecurityScopedURL: URL?
 
     static func availableMemoryBytes() -> Int {
         Int(os_proc_available_memory())
@@ -234,12 +240,110 @@ enum GemmaRuntimeGuard {
         return documents.appendingPathComponent(modelFilename)
     }
 
+    static var hasCustomModelSelection: Bool {
+        UserDefaults.standard.data(forKey: customBookmarkDefaultsKey) != nil
+            || UserDefaults.standard.string(forKey: customPathDefaultsKey) != nil
+    }
+
+    static func setCustomModelURL(_ url: URL) throws {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer {
+            if didStart {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        let bookmark = try url.bookmarkData(
+            options: .minimalBookmark,
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        UserDefaults.standard.set(bookmark, forKey: customBookmarkDefaultsKey)
+        UserDefaults.standard.set(url.path, forKey: customPathDefaultsKey)
+    }
+
+    static func clearCustomModelURL() {
+        lock.lock()
+        activeSecurityScopedURL?.stopAccessingSecurityScopedResource()
+        activeSecurityScopedURL = nil
+        lock.unlock()
+        UserDefaults.standard.removeObject(forKey: customBookmarkDefaultsKey)
+        UserDefaults.standard.removeObject(forKey: customPathDefaultsKey)
+    }
+
+    private static func resolveCustomModelURL() -> URL? {
+        if let bookmarkData = UserDefaults.standard.data(forKey: customBookmarkDefaultsKey) {
+            var isStale = false
+            if let resolved = try? URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) {
+                if resolved.startAccessingSecurityScopedResource() {
+                    lock.lock()
+                    if activeSecurityScopedURL != resolved {
+                        activeSecurityScopedURL?.stopAccessingSecurityScopedResource()
+                        activeSecurityScopedURL = resolved
+                    }
+                    lock.unlock()
+                }
+                if FileManager.default.fileExists(atPath: resolved.path) {
+                    if isStale, let refreshed = try? resolved.bookmarkData(
+                        options: .minimalBookmark,
+                        includingResourceValuesForKeys: nil,
+                        relativeTo: nil
+                    ) {
+                        UserDefaults.standard.set(refreshed, forKey: customBookmarkDefaultsKey)
+                    }
+                    return resolved
+                }
+            }
+        }
+        if let path = UserDefaults.standard.string(forKey: customPathDefaultsKey),
+           FileManager.default.fileExists(atPath: path) {
+            return URL(fileURLWithPath: path)
+        }
+        return nil
+    }
+
     static func locateModelURL() -> URL? {
+        if let customURL = resolveCustomModelURL() {
+            return customURL
+        }
         let docURL = documentsModelURL()
         if FileManager.default.fileExists(atPath: docURL.path) {
             return docURL
         }
-        return Bundle.main.url(forResource: "gemma-4-E2B-it", withExtension: "litertlm")
+        if let bundled = Bundle.main.url(forResource: "gemma-4-E2B-it", withExtension: modelExtension) {
+            return bundled
+        }
+        return autoSearchSandboxForModel()
+    }
+
+    /// Recursively scans the app's sandboxed Documents and Application Support folders for any `.litertlm` model file.
+    static func autoSearchSandboxForModel() -> URL? {
+        let fm = FileManager.default
+        let searchRoots = [
+            fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+            fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+        ].compactMap { $0 }
+
+        var candidates: [(url: URL, size: Int64)] = []
+        for root in searchRoots {
+            guard let enumerator = fm.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for case let fileURL as URL in enumerator {
+                guard fileURL.pathExtension.lowercased() == modelExtension else { continue }
+                let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard values?.isRegularFile == true else { continue }
+                let size = Int64(values?.fileSize ?? 0)
+                candidates.append((fileURL, size))
+            }
+        }
+        return candidates.max(by: { $0.size < $1.size })?.url
     }
 
     static func installedModelSizeBytes() -> Int64? {
@@ -269,6 +373,8 @@ enum GemmaRuntimeGuard {
 final class GemmaModelManager: NSObject {
     private(set) var isModelInstalled = false
     private(set) var modelSizeLabel: String = "Not installed"
+    private(set) var modelLocationLabel: String = ""
+    private(set) var hasCustomModelSelection = false
     private(set) var isDownloading = false
     private(set) var downloadProgress: Double = 0
     private(set) var statusMessage: String?
@@ -284,13 +390,47 @@ final class GemmaModelManager: NSObject {
     }
 
     func refreshStatus() {
-        if let bytes = GemmaRuntimeGuard.installedModelSizeBytes(), bytes > 100_000_000 {
+        hasCustomModelSelection = GemmaRuntimeGuard.hasCustomModelSelection
+        if let url = GemmaRuntimeGuard.locateModelURL(),
+           let bytes = GemmaRuntimeGuard.installedModelSizeBytes(),
+           bytes > 100_000_000 {
             isModelInstalled = true
             let gb = Double(bytes) / 1_073_741_824.0
-            modelSizeLabel = String(format: "%.2f GB installed on iPhone", gb)
+            modelSizeLabel = String(format: "%.2f GB installed", gb)
+            modelLocationLabel = url.lastPathComponent
         } else {
             isModelInstalled = false
             modelSizeLabel = "Not installed (2.58 GB)"
+            modelLocationLabel = ""
+        }
+    }
+
+    func selectCustomModelFile(_ url: URL) {
+        do {
+            try GemmaRuntimeGuard.setCustomModelURL(url)
+            refreshStatus()
+            if isModelInstalled {
+                statusMessage = "Selected \(url.lastPathComponent)."
+            } else {
+                statusMessage = "Selected file is missing or smaller than 100 MB."
+            }
+        } catch {
+            statusMessage = "Could not access selected file: \(error.localizedDescription)"
+        }
+    }
+
+    func clearCustomModelFile() {
+        GemmaRuntimeGuard.clearCustomModelURL()
+        refreshStatus()
+        statusMessage = "Cleared custom model path."
+    }
+
+    func rescanForModel() {
+        refreshStatus()
+        if isModelInstalled {
+            statusMessage = "Found \(modelLocationLabel) (\(modelSizeLabel))."
+        } else {
+            statusMessage = "No .litertlm model found in app Documents or Bundle."
         }
     }
 
