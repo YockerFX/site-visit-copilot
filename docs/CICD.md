@@ -81,5 +81,5 @@ Settings -> Branches -> rule for `main` -> require status checks: `backend`, `ba
 
 ## Notes
 
-- Third-party actions other than checkout and setup-uv are pinned to major tags (marked `# pin to SHA`); Dependabot already watches `github-actions`.
+- All actions are pinned to full commit SHAs (tag in a trailing comment); Dependabot watches `github-actions` and proposes SHA bumps.
 - Not exercised yet: a real Actions run, WIF login, docker build in CI.

@@ -444,6 +444,9 @@ ROLE_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = tuple(
 def required_role(method: str, path: str) -> str:
     """Minimum role for a request. Unlisted GET is consultant; unlisted writes need planner."""
     verb = method.upper()
+    # HEAD runs the GET handler, so it must need the same role as GET
+    if verb == "HEAD":
+        verb = "GET"
     norm = path.rstrip("/") or "/"
     for rule_method, pattern, role in ROLE_RULES:
         if rule_method in (verb, "*") and pattern.fullmatch(norm):
