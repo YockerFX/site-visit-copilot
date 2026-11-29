@@ -217,7 +217,7 @@ class IOSSubmitVisitIn(BaseModel):
     submission_completeness: str = Field(default="complete", pattern=r"^(complete|exception)$")
     exception_reason: str | None = Field(default=None, max_length=120)
     exception_note: str | None = Field(default=None, max_length=2000)
-    overridden_issue_ids: list[str] = Field(default_factory=list)
+    overridden_issue_ids: list[str] = Field(default_factory=list, max_length=200)
 
 
 @asynccontextmanager
@@ -515,16 +515,23 @@ def get_photo(visit_id: str, photo_id: str, pipeline: PipelineDep) -> Response:
     )
 
 
+_ALLOWED_SERVED_AUDIO_MIMES = frozenset(
+    {"audio/wav", "audio/mp4", "audio/ogg", "audio/webm", "application/octet-stream"}
+)
+
+
 @router.get("/visits/{visit_id}/audio/{audio_id}")
 def get_audio(visit_id: str, audio_id: str, pipeline: PipelineDep) -> Response:
     """Serve stored visit voice note / walkthrough audio recording."""
     raw_bytes, mime_type, filename = pipeline.get_audio_bytes(visit_id, audio_id)
+    safe_mime = mime_type if mime_type in _ALLOWED_SERVED_AUDIO_MIMES else "application/octet-stream"
+    disposition = "attachment" if safe_mime == "application/octet-stream" else "inline"
     safe_name = _sanitize_disposition_filename(filename)
     return Response(
         content=raw_bytes,
-        media_type=mime_type,
+        media_type=safe_mime,
         headers={
-            "Content-Disposition": f'inline; filename="{safe_name}"',
+            "Content-Disposition": f'{disposition}; filename="{safe_name}"',
             "Cache-Control": "private, max-age=3600",
         },
     )
@@ -590,6 +597,37 @@ async def delete_visit(visit_id: str, pipeline: PipelineDep) -> dict[str, Any]:
 CLIENT_VISION_MAX_CONFIDENCE = 0.6
 UNBOUND_CLIENT_VISION_MAX_CONFIDENCE = 0.5
 
+_UNBOUND_BLOCKED_FACT_PREFIXES = (
+    "photo_slot.",
+    "hazard.",
+    "roof.",
+    "meter_cabinet.",
+    "electrical.",
+)
+_UNBOUND_HAZARD_VALUE_RE = re.compile(
+    r"(asbest|eternit|wellzement|faserzement|corrugated|bakelit|holztafel|wooden|"
+    r"diazed|neozed|screw|schraub|ferraris|tn-c|open\s+busbar|door\s+closed|closed\s+door)",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_unbound_extracted_facts(facts: dict[str, Any]) -> dict[str, Any]:
+    """Strip safety, hazard, door-closed, and photo_slot keys from unissued-photo payloads (#46)."""
+    clean: dict[str, Any] = {}
+    for key, val in facts.items():
+        key_l = str(key).strip().lower()
+        if (
+            key_l.startswith(_UNBOUND_BLOCKED_FACT_PREFIXES)
+            or "asbest" in key_l
+            or "door_closed" in key_l
+            or "photo_open" in key_l
+        ):
+            continue
+        if isinstance(val, str) and _UNBOUND_HAZARD_VALUE_RE.search(val):
+            continue
+        clean[key] = val
+    return clean
+
 
 def _harden_client_events(
     payload: SyncBatchRequest,
@@ -604,11 +642,20 @@ def _harden_client_events(
         body = env.payload
         if isinstance(body, VisionObservationPayload):
             if body.photo_id in issued:
+                safe_facts = {
+                    k: v
+                    for k, v in body.extracted_facts.items()
+                    if not str(k).strip().lower().startswith("photo_slot.")
+                }
                 body = body.model_copy(
-                    update={"confidence": min(body.confidence, CLIENT_VISION_MAX_CONFIDENCE)}
+                    update={
+                        "confidence": min(body.confidence, CLIENT_VISION_MAX_CONFIDENCE),
+                        "extracted_facts": safe_facts,
+                    }
                 )
             else:
-                # Unbound client photo_id cannot forge hazards, closed-door flags, or photo slots.
+                # Unbound client photo_id cannot forge hazards, closed-door flags, quality scores,
+                # safety/hazard extracted facts, or photo slots (#46).
                 body = body.model_copy(
                     update={
                         "confidence": min(body.confidence, UNBOUND_CLIENT_VISION_MAX_CONFIDENCE),
@@ -616,6 +663,8 @@ def _harden_client_events(
                         "door_closed_detected": False,
                         "retake_recommended": False,
                         "detected_slot_part_ids": [],
+                        "extracted_facts": _sanitize_unbound_extracted_facts(body.extracted_facts),
+                        "quality_scores": {},
                     }
                 )
         elif isinstance(body, PhotoCapturePayload):
@@ -638,7 +687,7 @@ async def sync_visit_events(
         try:
             parsed = SyncBatchRequest.model_validate(raw_body)
         except ValidationError as exc:
-            raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
+            raise RequestValidationError(exc.errors()) from exc
         async with _per_visit_lock(pipeline, visit_id):
             known_photos = (
                 set(pipeline._get_state(visit_id).photos.keys())
@@ -654,7 +703,7 @@ async def sync_visit_events(
     try:
         ios_batch = IOSSyncBatchIn.model_validate(raw_body)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
+        raise RequestValidationError(exc.errors()) from exc
 
     from app.contracts.common import SyncState
     from app.contracts.d2_ingest import (
@@ -706,12 +755,16 @@ async def sync_visit_events(
             facts_by_photo: dict[str, dict[str, Any]] = {}
             conf_by_photo: dict[str, float] = {}
             for fact in ios_batch.draft_facts:
-                raw_pid = fact.source_photo_id or ""
-                is_issued = raw_pid in known_photos
-                pid = raw_pid if is_issued else f"draft-{ios_batch.client_batch_id}"
-                cap = CLIENT_VISION_MAX_CONFIDENCE if is_issued else UNBOUND_CLIENT_VISION_MAX_CONFIDENCE
-                facts_by_photo.setdefault(pid, {})[fact.key] = fact.value
-                conf_by_photo[pid] = min(max(conf_by_photo.get(pid, 0.0), fact.confidence), cap)
+                raw_pid = (fact.source_photo_id or "").strip()
+                # Security #46: only accept photo-derived draft facts bound to a server-issued photo_id
+                # and never allow client drafts to inject photo_slot.* attachments.
+                if raw_pid not in known_photos or fact.key.startswith("photo_slot."):
+                    continue
+                facts_by_photo.setdefault(raw_pid, {})[fact.key] = fact.value
+                conf_by_photo[raw_pid] = min(
+                    max(conf_by_photo.get(raw_pid, 0.0), fact.confidence),
+                    CLIENT_VISION_MAX_CONFIDENCE,
+                )
             for pid, extracted_facts in facts_by_photo.items():
                 seq += 1
                 envelopes.append(
@@ -1104,7 +1157,7 @@ async def upload_visit_voice_note(
                 audio_id=note_id,
                 data=payload_bytes,
                 filename=audio.filename or f"{note_id}.wav",
-                mime_type=audio.content_type or "audio/wav",
+                mime_type="audio/wav",  # canonical server-derived MIME enforced inside store_audio_asset
                 duration_seconds=round(stt.duration_ms / 1000.0, 2),
                 transcript_text=clean_text,
                 speaker=speaker,

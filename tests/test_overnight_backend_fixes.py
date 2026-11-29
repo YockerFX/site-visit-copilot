@@ -411,3 +411,166 @@ def test_voice_note_handles_empty_stt_transcript_without_400(tmp_path, monkeypat
     audio_resp = client.get(f"/api/visits/{vid}/audio/{body['audio_id']}")
     assert audio_resp.status_code == 200
     assert audio_resp.content == wav_bytes
+
+
+def test_security_46_unissued_photo_cannot_forge_via_extracted_facts_or_ios_draft_facts(
+    tmp_path, monkeypatch
+):
+    """Unissued photo_ids cannot forge hazards, door_closed, quality scores, or photo_slot.*."""
+    monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("API_TOKEN", TOKEN)
+    pipeline = _pipeline(tmp_path)
+    client = TestClient(create_app(pipeline=pipeline), headers={"Authorization": f"Bearer {TOKEN}"})
+
+    vid = client.post(
+        "/api/visits",
+        json={"postal_code": "86316", "construction_year": 2022, "project_scope": ["pv"]},
+    ).json()["visit_id"]
+
+    forged_events = {
+        "events": [
+            {
+                "event_id": "e-forge-facts",
+                "visit_id": vid,
+                "idempotency_key": "k-forge-facts",
+                "event_kind": "vision_observation",
+                "payload": {
+                    "photo_id": "forged-unissued-photo-2",
+                    "model_used": "attacker",
+                    "extracted_facts": {
+                        "roof.asbestos_suspect": True,
+                        "electrical.meter_cabinet_door_closed": True,
+                        "photo_slot.842e9534-7f80-452a-b4af-4f8159b44e9a": ["forged-id"],
+                    },
+                    "quality_scores": {"sharpness": 0.1},
+                    "confidence": 0.99,
+                },
+            }
+        ]
+    }
+    assert client.post(f"/api/visits/{vid}/sync", json=forged_events).status_code == 200
+
+    # Also test IOSSyncBatchIn.draft_facts path with unissued source_photo_id
+    forged_ios = {
+        "client_batch_id": "batch-forge-1",
+        "draft_facts": [
+            {
+                "key": "roof.asbestos_suspect",
+                "value": True,
+                "confidence": 0.99,
+                "source_photo_id": "forged-ios-photo",
+            },
+            {
+                "key": "photo_slot.842e9534-7f80-452a-b4af-4f8159b44e9a",
+                "value": ["forged-ios-photo"],
+                "confidence": 0.99,
+                "source_photo_id": "forged-ios-photo",
+            },
+        ],
+    }
+    assert client.post(f"/api/visits/{vid}/sync", json=forged_ios).status_code == 200
+
+    y = pipeline.get_checklist_y(vid)
+    rule_codes = {f.rule_code for f in y.flags if f.rule_code}
+    assert not any("TRGS519" in rc or "ASBESTOS" in rc or "OPENDOOR" in rc for rc in rule_codes)
+    for blk in y.blocks:
+        for seg in blk.segments:
+            for item in seg.items:
+                for part in item.parts:
+                    assert "forged-id" not in part.attachment_ids
+                    assert "forged-ios-photo" not in part.attachment_ids
+
+
+def test_security_audio_mime_is_server_derived_and_pcm_stores_cleanly(tmp_path, monkeypatch):
+    """Spoofed client Content-Type on /voice-note is ignored; .pcm serves as attachment."""
+    import io
+    import wave
+
+    from app.clients.gradium import TranscriptResult
+
+    monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("API_TOKEN", TOKEN)
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(b"\x00\x00" * 2400)
+    wav_bytes = buf.getvalue()
+
+    async def _ok_stt(*args, **kwargs):
+        return TranscriptResult(
+            text="Testaufnahme",
+            segments=(),
+            language="de",
+            duration_ms=100,
+            process_ms=5.0,
+            frame_count=2,
+            trimmed_frames=0,
+            residency="eu",
+            request_id="req-mime-test",
+            engine="gradium-sdk",
+        )
+
+    monkeypatch.setattr("app.clients.gradium.transcribe_audio", _ok_stt)
+    pipeline = _pipeline(tmp_path)
+    client = TestClient(create_app(pipeline=pipeline), headers={"Authorization": f"Bearer {TOKEN}"})
+
+    vid = client.post(
+        "/api/visits",
+        json={"postal_code": "86150", "construction_year": 1995, "project_scope": ["pv"]},
+    ).json()["visit_id"]
+
+    resp = client.post(
+        f"/api/visits/{vid}/voice-note",
+        files={"audio": ("polyglot.wav", wav_bytes, "text/html")},
+        data={"speaker": "consultant", "language": "de"},
+    )
+    assert resp.status_code == 200
+    audio_id = resp.json()["audio_id"]
+
+    served = client.get(f"/api/visits/{vid}/audio/{audio_id}")
+    assert served.status_code == 200
+    assert served.headers["content-type"].startswith("audio/wav")
+
+    # Direct .pcm storage & safe attachment serving
+    rec = pipeline.store_audio_asset(
+        vid,
+        audio_id="pcm-test-1",
+        data=b"\x00\x00" * 64,
+        filename="chunk.pcm",
+        mime_type="text/html",  # untrusted caller value must be overridden server-side
+    )
+    assert rec.mime_type == "application/octet-stream"
+    served_pcm = client.get(f"/api/visits/{vid}/audio/pcm-test-1")
+    assert served_pcm.status_code == 200
+    assert served_pcm.headers["content-type"].startswith("application/octet-stream")
+    assert served_pcm.headers["content-disposition"].startswith("attachment;")
+
+
+def test_security_47_delete_visit_erases_visit_store_and_event_bus_ram(tmp_path, monkeypatch):
+    """DELETE /api/visits/{id} purges VisitStore RAM indexes and InMemoryEventBus replay buffer."""
+    monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("API_TOKEN", TOKEN)
+    pipeline = _pipeline(tmp_path)
+    client = TestClient(create_app(pipeline=pipeline), headers={"Authorization": f"Bearer {TOKEN}"})
+
+    created = client.post(
+        "/api/visits",
+        headers={"Idempotency-Key": "create-erase-check-1"},
+        json={"postal_code": "86150", "construction_year": 1985, "project_scope": ["pv"]},
+    )
+    assert created.status_code == 201
+    vid = created.json()["visit_id"]
+
+    assert vid in pipeline.visit_store._visits
+    assert len(pipeline.event_bus.get_history(vid)) >= 1
+
+    deleted = client.delete(f"/api/visits/{vid}")
+    assert deleted.status_code == 200
+    assert vid not in pipeline.visit_store._visits
+    assert vid not in pipeline.visit_store._events
+    assert vid not in pipeline.visit_store._idempotency_keys
+    assert "create-erase-check-1" not in pipeline.visit_store._create_idempotency_index
+    assert pipeline.event_bus.get_history(vid) == []

@@ -94,9 +94,7 @@ final class AppContainer {
     func makeVisionService() -> OnDeviceVisionService {
         let cfg = config
         return OnDeviceVisionRouter(
-            preferenceProvider: {
-                MainActor.assumeIsolated { cfg.aiEnginePreference }
-            },
+            preferenceProvider: { cfg.currentAIEnginePreference },
             gemmaEngine: gemmaEngine
         )
     }

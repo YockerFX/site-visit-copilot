@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -740,6 +741,33 @@ class VisitStore:
                 stats.skipped_corrupt_dirs += 1
 
         self._recovery_stats = stats
+
+    def delete_visit(self, visit_id: str) -> bool:
+        """Erase all in-memory and on-disk VisitStore records for ``visit_id`` (#47)."""
+        safe_id = validate_visit_id(visit_id)
+        with self._meta_lock:
+            thread_lock = self._visit_thread_locks.get(safe_id)
+            if thread_lock is None:
+                thread_lock = threading.RLock()
+                self._visit_thread_locks[safe_id] = thread_lock
+        with thread_lock, self._meta_lock:
+            existed = (
+                safe_id in self._visits
+                or safe_id in self._events
+                or self._visit_dir(safe_id).exists()
+            )
+            self._visits.pop(safe_id, None)
+            self._events.pop(safe_id, None)
+            self._next_seq.pop(safe_id, None)
+            self._idempotency_keys.pop(safe_id, None)
+            self._idempotency_events.pop(safe_id, None)
+            for idem_key in [k for k, v in self._create_idempotency_index.items() if v == safe_id]:
+                self._create_idempotency_index.pop(idem_key, None)
+            self._visit_thread_locks.pop(safe_id, None)
+            visit_dir = self._visit_dir(safe_id)
+            if visit_dir.exists():
+                shutil.rmtree(visit_dir)
+            return existed
 
 
 __all__ = [

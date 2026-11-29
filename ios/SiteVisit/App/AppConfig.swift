@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @MainActor
 @Observable
@@ -20,6 +21,12 @@ final class AppConfig {
 
     private let defaults: UserDefaults
     private let tokenStore: any TokenStoring
+    @ObservationIgnored
+    private let aiEnginePreferenceLock = OSAllocatedUnfairLock<OnDeviceAIEnginePreference>(initialState: .off)
+
+    nonisolated var currentAIEnginePreference: OnDeviceAIEnginePreference {
+        aiEnginePreferenceLock.withLock { $0 }
+    }
 
     var useMockBackend: Bool {
         didSet { defaults.set(useMockBackend, forKey: Keys.useMockBackend) }
@@ -48,7 +55,11 @@ final class AppConfig {
     }
 
     var aiEnginePreference: OnDeviceAIEnginePreference {
-        didSet { defaults.set(aiEnginePreference.rawValue, forKey: Keys.aiEnginePreference) }
+        didSet {
+            defaults.set(aiEnginePreference.rawValue, forKey: Keys.aiEnginePreference)
+            let updated = aiEnginePreference
+            aiEnginePreferenceLock.withLock { $0 = updated }
+        }
     }
 
     var isLocalVisionEnabled: Bool {
@@ -165,13 +176,15 @@ final class AppConfig {
             self.voiceLanguage = .de
         }
 
+        let resolvedEngine: OnDeviceAIEnginePreference
         if let rawEngine = userDefaults.string(forKey: Keys.aiEnginePreference),
            let parsed = OnDeviceAIEnginePreference(rawValue: rawEngine) {
-            self.aiEnginePreference = parsed
+            resolvedEngine = parsed
         } else {
             // Backend Gemini Vision is primary; on-device local vision is strictly opt-in.
-            self.aiEnginePreference = .off
+            resolvedEngine = .off
         }
+        self.aiEnginePreference = resolvedEngine
 
         self.simulateOffline = userDefaults.bool(forKey: Keys.simulateOffline)
         if userDefaults.object(forKey: Keys.speakReplies) == nil {
@@ -180,6 +193,7 @@ final class AppConfig {
             self.speakReplies = userDefaults.bool(forKey: Keys.speakReplies)
         }
         self.selectedTemplateId = userDefaults.string(forKey: Keys.selectedTemplateId) ?? "default"
+        self.aiEnginePreferenceLock.withLock { $0 = resolvedEngine }
         refreshAPITokenStatus(environment: environment)
     }
 

@@ -1542,11 +1542,23 @@ class VisitPipeline:
                 os.chmod(media_dir, 0o700)
             except OSError:
                 pass
+            ext_to_mime = {
+                ".wav": "audio/wav",
+                ".pcm": "application/octet-stream",
+                ".m4a": "audio/mp4",
+                ".ogg": "audio/ogg",
+                ".webm": "audio/webm",
+            }
             ext = Path(filename or "note.wav").suffix.lower()
-            if ext not in {".wav", ".pcm", ".m4a", ".mp4", ".ogg", ".webm"}:
+            if ext not in ext_to_mime:
                 ext = ".wav"
+            canonical_mime = ext_to_mime[ext]
             safe_name = f"{audio_id}{ext}"
-            saved_path = safe_upload_path(media_dir, safe_name)
+            saved_path = safe_upload_path(
+                media_dir,
+                safe_name,
+                allowed_suffixes=frozenset(ext_to_mime.keys()),
+            )
             saved_path.write_bytes(data)
             try:
                 os.chmod(saved_path, 0o600)
@@ -1555,7 +1567,7 @@ class VisitPipeline:
             record = AudioAssetRecord(
                 audio_id=audio_id,
                 filename=Path(filename or safe_name).name,
-                mime_type=mime_type,
+                mime_type=canonical_mime,
                 byte_size=len(data),
                 duration_seconds=duration_seconds,
                 transcript_text=transcript_text,
@@ -1569,6 +1581,9 @@ class VisitPipeline:
 
     def get_audio_bytes(self, visit_id: str, audio_id: str) -> tuple[bytes, str, str]:
         """Return ``(raw_bytes, mime_type, filename)`` for a stored visit audio recording."""
+        allowed_mimes = frozenset(
+            {"audio/wav", "audio/mp4", "audio/ogg", "audio/webm", "application/octet-stream"}
+        )
         with self._lock:
             state = self._get_state(visit_id)
             audio = state.audio_assets.get(audio_id)
@@ -1577,7 +1592,10 @@ class VisitPipeline:
             file_path = self._resolve_media_file(state.visit_id, audio.storage_uri)
             if file_path is None:
                 raise PhotoNotFoundError(visit_id, audio_id)
-            return file_path.read_bytes(), audio.mime_type, audio.filename
+            safe_mime = (
+                audio.mime_type if audio.mime_type in allowed_mimes else "application/octet-stream"
+            )
+            return file_path.read_bytes(), safe_mime, audio.filename
 
     def process_visit(self, visit_id: str) -> ProcessVisitResponse:
         """Run parallel Gemini vision analysis on all deferred/unanalyzed photos + single recompute."""
@@ -1790,8 +1808,8 @@ class VisitPipeline:
                 raise VisitNotFoundError(visit_id)
             self._visits.pop(safe_id, None)
             self.sqlite_db.delete_visit(safe_id)
-            if hasattr(self.visit_store, "_visits"):
-                self.visit_store._visits.pop(safe_id, None)  # type: ignore[attr-defined]
+            self.visit_store.delete_visit(safe_id)
+            self.event_bus.clear(safe_id)
             visit_dir = self._visit_dir(safe_id)
             if visit_dir.exists():
                 shutil.rmtree(visit_dir)

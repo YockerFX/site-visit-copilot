@@ -1120,7 +1120,9 @@ class D2Ingestor:
         emitted_keys: set[str] = set()
         for raw_key, raw_val in obs.extracted_facts.items():
             for canonical_key, norm_val in _expand_vision_fact(raw_key, raw_val):
-                if norm_val is None or canonical_key in emitted_keys:
+                # Defense-in-depth (#46): photo_slot.* attachments come only from detected_slot_part_ids,
+                # store_photo, or validated patch_item, never from arbitrary extracted_facts keys.
+                if norm_val is None or canonical_key in emitted_keys or canonical_key.startswith("photo_slot."):
                     continue
                 emitted_keys.add(canonical_key)
                 store.add_candidate(
