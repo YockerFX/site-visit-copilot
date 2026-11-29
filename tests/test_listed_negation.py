@@ -6,7 +6,6 @@ import pytest
 
 from app.contracts.d2_ingest import TranscriptSegmentIn
 from app.pipeline.d2_ingest import D2Ingestor
-from app.pipeline.facts import CanonicalFactStore
 
 
 def _listed_values(lines: list[tuple[str, str]]) -> list[str]:
