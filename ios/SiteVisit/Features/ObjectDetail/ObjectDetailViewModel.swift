@@ -20,7 +20,7 @@ final class ObjectDetailViewModel {
     }
 
     var primaryButtonTitle: String {
-        hasExistingProgress ? "Resume House Audit" : "Start House Audit"
+        hasExistingProgress ? "Resume visit" : "Start visit"
     }
 
     private let repository: VisitRepository

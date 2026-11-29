@@ -7,7 +7,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 24) {
                 headerSection
 
                 if viewModel.isLoading && viewModel.visits.isEmpty {
@@ -23,9 +23,10 @@ struct HomeView: View {
                     visitCardsSection
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            // Keeps the last card clear of the floating tab bar.
+            .padding(.bottom, 40)
         }
         .background(ReonicTheme.Colors.canvas)
         .navigationTitle("Home")
@@ -39,29 +40,40 @@ struct HomeView: View {
     }
 
     private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Good morning, Uwe")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    Text("\(viewModel.visits.count) visits assigned today")
-                        .font(.subheadline)
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+        let visitCount = viewModel.visits.count
+        let uploadCount = PendingUploads.count(in: syncSnapshot)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Good morning, Uwe")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(visitCount) \(visitCount == 1 ? "visit" : "visits") today")
+                .font(ReonicTheme.Typography.body)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+            if uploadCount > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "icloud.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text(SyncStatusFormatter.statusText(for: syncSnapshot))
+                        .font(ReonicTheme.Typography.caption)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
-                SyncStatusPill(snapshot: syncSnapshot)
+                .foregroundStyle(ReonicTheme.Colors.warning)
+                .padding(.top, 2)
+                .accessibilityElement(children: .combine)
             }
         }
     }
 
     private var visitCardsSection: some View {
-        LazyVStack(spacing: 14) {
+        LazyVStack(spacing: 16) {
             ForEach(viewModel.visits) { visit in
                 Button {
                     onSelectVisit(visit)
                 } label: {
-                    VisitRowCard(visit: visit)
+                    ReonicVisitCard(visit: visit)
                 }
                 .buttonStyle(.plain)
             }
@@ -123,105 +135,13 @@ struct HomeView: View {
                 Text("No Visits Scheduled")
                     .font(.headline)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Text("Pull down to refresh or switch backend mode in Test Panel.")
+                Text("Pull down to refresh, or check the connection in Settings.")
                     .font(.subheadline)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 20)
-        }
-    }
-}
-
-private struct VisitRowCard: View {
-    let visit: VisitSummary
-
-    var body: some View {
-        ReonicAccentCard(accentColor: stripeColor) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(visit.streetAddress)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Text(subtitleText)
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if visit.isCurrentVisit {
-                            Text("NOW")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
-                        }
-                        if let window = visit.scheduledWindow {
-                            Text(window)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        }
-                    }
-                }
-
-                JobTypeTagRow(jobTypes: visit.jobTypes)
-
-                Text(visit.jobDescription)
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 8) {
-                    StatusBadge.forVisitStatus(visit.status)
-
-                    if visit.openFlagsCount > 0 {
-                        StatusBadge(
-                            title: "\(visit.openFlagsCount) Watch-Outs",
-                            systemImage: "flag.fill",
-                            foreground: ReonicTheme.Colors.warning,
-                            background: ReonicTheme.Colors.warningTint
-                        )
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        .accessibilityHidden(true)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            .frame(minHeight: 88, alignment: .leading)
-        }
-    }
-
-    private var subtitleText: String {
-        if let homeowner = visit.homeownerName, !homeowner.isEmpty {
-            return "\(visit.fullAddressLine) • \(homeowner)"
-        }
-        return visit.fullAddressLine
-    }
-
-    private var stripeColor: Color {
-        if visit.isCurrentVisit {
-            return ReonicTheme.Colors.accentIndigo
-        }
-        switch visit.status {
-        case .needsFollowUp:
-            return ReonicTheme.Colors.warning
-        case .submitted, .forcePassed:
-            return ReonicTheme.Colors.success
-        case .inProgress, .notStarted:
-            return ReonicTheme.Colors.primaryBlue
         }
     }
 }

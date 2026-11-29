@@ -133,7 +133,7 @@ final class VisitListAndDetailTests: XCTestCase {
 
         XCTAssertEqual(vm1.brief?.hasCollectedData, false)
         XCTAssertTrue(vm1.canStartAudit)
-        XCTAssertEqual(vm1.primaryButtonTitle, "Start House Audit")
+        XCTAssertEqual(vm1.primaryButtonTitle, "Start visit")
         XCTAssertEqual(checklistService.fetchCount, 1)
 
         // Mutate persisted checklist to simulate existing progress
@@ -146,7 +146,7 @@ final class VisitListAndDetailTests: XCTestCase {
         await vm2.load()
 
         XCTAssertEqual(checklistService.fetchCount, 1)
-        XCTAssertEqual(vm2.primaryButtonTitle, "Resume House Audit")
+        XCTAssertEqual(vm2.primaryButtonTitle, "Resume visit")
     }
 
     func testObjectDetailChecklistFailureAndRetry() async {

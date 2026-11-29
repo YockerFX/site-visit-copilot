@@ -6,49 +6,39 @@ struct ScheduleView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Today's Schedule")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Today's schedule")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    Text("\(viewModel.visits.count) \(viewModel.visits.count == 1 ? "visit" : "visits")")
+                        .font(ReonicTheme.Typography.body)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                }
 
                 if viewModel.visits.isEmpty {
-                    ReonicAccentCard {
+                    ReonicCard(padding: 18) {
                         Text("No appointments loaded yet.")
-                            .font(.subheadline)
+                            .font(ReonicTheme.Typography.body)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     }
                 } else {
-                    ForEach(viewModel.visits) { visit in
-                        Button {
-                            onSelectVisit(visit)
-                        } label: {
-                            ReonicAccentCard(
-                                accentColor: visit.isCurrentVisit
-                                    ? ReonicTheme.Colors.accentIndigo
-                                    : ReonicTheme.Colors.primaryBlue
-                            ) {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(visit.scheduledWindow ?? "Unscheduled")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                                        Text(visit.streetAddress)
-                                            .font(.headline)
-                                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                        Text(visit.fullAddressLine)
-                                            .font(.footnote)
-                                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                                    }
-                                    Spacer()
-                                    StatusBadge.forVisitStatus(visit.status)
-                                }
+                    LazyVStack(spacing: 16) {
+                        ForEach(viewModel.visits) { visit in
+                            Button {
+                                onSelectVisit(visit)
+                            } label: {
+                                ReonicVisitCard(visit: visit)
                             }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            // Keeps the last card clear of the floating tab bar.
+            .padding(.bottom, 40)
         }
         .background(ReonicTheme.Colors.canvas)
         .navigationTitle("Schedule")

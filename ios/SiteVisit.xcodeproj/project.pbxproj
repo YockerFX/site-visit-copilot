@@ -16,6 +16,7 @@
 		A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501298996E7B4838099F0955 /* SiteVisitApp.swift */; };
 		561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5288B4319D233E1CFA215B45 /* ReonicComponents.swift */; };
 		BBCED6653F67F98C80D821CB /* ReonicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */; };
+		9313F28237EFC40002786799 /* ReonicVisitCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF03DAB2AEEB2D0F1B3E0C53 /* ReonicVisitCard.swift */; };
 		2992F3CCC37CF7C4F20355D3 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64C4C86797292F2A5726DE4 /* SignInView.swift */; };
 		CEC319918330F4571C944DB3 /* AuditCaptureContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 189E364B2BE8BBC274B71D55 /* AuditCaptureContainerView.swift */; };
 		E00E4C9D00B39AF1AC6A58A7 /* AuditSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 157836463E1C669D320D6AAD /* AuditSessionViewModel.swift */; };
@@ -125,6 +126,7 @@
 		24DCE895EB831B221051B4C8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5288B4319D233E1CFA215B45 /* ReonicComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicComponents.swift; sourceTree = "<group>"; };
 		65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicTheme.swift; sourceTree = "<group>"; };
+		FF03DAB2AEEB2D0F1B3E0C53 /* ReonicVisitCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicVisitCard.swift; sourceTree = "<group>"; };
 		D64C4C86797292F2A5726DE4 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		189E364B2BE8BBC274B71D55 /* AuditCaptureContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditCaptureContainerView.swift; sourceTree = "<group>"; };
 		157836463E1C669D320D6AAD /* AuditSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditSessionViewModel.swift; sourceTree = "<group>"; };
@@ -279,6 +281,7 @@
 			children = (
 				5288B4319D233E1CFA215B45 /* ReonicComponents.swift */,
 				65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */,
+				FF03DAB2AEEB2D0F1B3E0C53 /* ReonicVisitCard.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -765,6 +768,7 @@
 				A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */,
 				561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */,
 				BBCED6653F67F98C80D821CB /* ReonicTheme.swift in Sources */,
+				9313F28237EFC40002786799 /* ReonicVisitCard.swift in Sources */,
 				2992F3CCC37CF7C4F20355D3 /* SignInView.swift in Sources */,
 				CEC319918330F4571C944DB3 /* AuditCaptureContainerView.swift in Sources */,
 				E00E4C9D00B39AF1AC6A58A7 /* AuditSessionViewModel.swift in Sources */,
