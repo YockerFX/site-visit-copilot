@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://www.youtube.com/watch?v=-whqgMPX3xs"><img src="https://img.youtube.com/vi/-whqgMPX3xs/maxresdefault.jpg" alt="Watch the 2-minute demo video" width="70%"></a>
   <br>
-  <b><a href="https://www.youtube.com/watch?v=-whqgMPX3xs">Watch the 2-minute demo video</a></b>
+  <b><a href="https://www.youtube.com/watch?v=DskG-PH8pS8&feature=youtu.be">Watch the 2-minute demo video</a></b>
 </p>
 
 # Reonic Site Visit Copilot — Field-to-Offer Data & Decision Pipeline
