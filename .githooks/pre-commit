@@ -18,5 +18,5 @@ if [ -x "${AIKIDO_BIN}" ]; then
   # Generated Reonic mapping: canonical_key values like "sig.hp_indoor_1" trip the generic-key entropy rule (false positive, DECISIONS.md 2026-11-29).
   "${AIKIDO_BIN}" pre-commit-scan --exclude app/mappings/reonic_h360_offer_en.json "${REPO_ROOT}"
 else
-  echo "pre-commit: aikido-local-scanner not installed (run scripts/install-aikido-hook.sh to enable full Aikido secret scanning)." >&2
+  echo "pre-commit: aikido-local-scanner not installed (install it to ~/.local/bin to enable full Aikido secret scanning)." >&2
 fi

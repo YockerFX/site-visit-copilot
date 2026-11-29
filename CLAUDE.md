@@ -43,7 +43,7 @@ only truly expensive scenario this weekend.
 | `app/` | Backend: Python 3.12 (uv), FastAPI, google-genai | `uv run ruff check . && uv run pytest -q` |
 | `ios/` | Native iOS app: SwiftUI, iOS 17+, AVFoundation (camera, audio), Xcode | `xcodebuild -project ios/SiteVisit.xcodeproj -scheme SiteVisit -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build` (needs git-lfs for LiteRT-LM) |
 | `backoffice/` | React + Vite + TypeScript + Tailwind + shadcn/ui | `npm run lint && npm run build` |
-| `eval/`, `fixtures/` | Test visits + `app/pipeline/eval.py` | `MOCK_GEMINI=1 CLICKHOUSE_MODE=fallback uv run python -m app.pipeline.eval` (real Gemini: `bash scripts/e2e.sh`) |
+| `eval/`, `fixtures/` | Test visits + `app/pipeline/eval.py` | `MOCK_GEMINI=1 CLICKHOUSE_MODE=fallback uv run python -m app.pipeline.eval` (real Gemini: `uv run --env-file .env python scripts/e2e_full.py`) |
 
 **External systems:** Gemini (core: vision, extraction, filling, cross-check, test image generation), ClickHouse Cloud (visit events, evidence, eval runs, live feed), Gradium (voice: STT for notes, TTS for copilot replies), Aikido (repo security scan). Optional: Tavily. One client module per service under `app/clients/`, each with a mock switch (`MOCK_<SERVICE>=1`). Keys live only in the backend `.env`; the iOS app and backoffice talk only to our backend.
 
@@ -111,7 +111,7 @@ Deliberately relaxed. This is a prototype, not a product.
 ### 5.1 Security check (mandatory, we compete for "Most Secure Build")
 
 Every agent runs this before every commit; the orchestrator does not merge a PR without a
-PASS from the security reviewer (`scripts/agy-security-review.sh <pr>`, a second Gemini agent).
+PASS from a read-only security reviewer (fresh agent on the PR diff) and green Aikido CI.
 
 1. `~/.local/bin/aikido-local-scanner pre-commit-scan --exclude app/mappings/reonic_h360_offer_en.json .` and `uv run ruff check .` (includes Bandit `S` rules) green.
 2. No secrets, tokens, real personal data, or GCP/account identifiers in code, docs, fixtures, logs.
@@ -162,10 +162,10 @@ PASS from the security reviewer (`scripts/agy-security-review.sh <pr>`, a second
 | Role | Who | How |
 |---|---|---|
 | Orchestrator: cut plans into issues, start agents, review evidence, merge, keep demo path green | Claude Code (main session) | issues + `gh` |
-| Build agent: one issue, one worktree, one PR | agy (Gemini 4 Hydrogen, hackathon project) | `scripts/agy-issue.sh <issue>`; several in parallel |
+| Build agent: one issue, one worktree, one PR | agy (Gemini 4 Hydrogen, hackathon project) | one git worktree per issue; several in parallel |
 | Research / bulk text (translation, test data, summaries) | Gemini via API or `agy -p` | keeps Claude tokens for orchestration |
 | Review before merge | fresh agent (agy or Claude subagent), read-only | on the PR diff |
-| Security enforcer before merge (blocking) | second agy agent, read-only | `scripts/agy-security-review.sh <pr>` -> PR comment `SECURITY REVIEW: PASS/FAIL` (§5.1) |
+| Security enforcer before merge (blocking) | second agy agent, read-only | read-only review of the PR diff -> PR comment `SECURITY REVIEW: PASS/FAIL` (§5.1) |
 
 Max 4 build agents in parallel, only on issues that share no files (WORKFLOW 5.4).
 

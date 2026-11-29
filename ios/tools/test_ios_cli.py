@@ -234,7 +234,7 @@ class SimulatorSelectionTests(unittest.TestCase):
         self.assertEqual(debug_plist["MinimumOSVersion"], "18.0")
         self.assertEqual(debug_plist["NSCameraUsageDescription"], "Take roof photos.")
         self.assertEqual(debug_plist["NSMicrophoneUsageDescription"], "Record voice notes.")
-        self.assertTrue(debug_plist["NSAppTransportSecurity"]["NSAllowsLocalNetworking"])
+        self.assertNotIn("NSAllowsLocalNetworking", debug_plist.get("NSAppTransportSecurity", {}))
 
         release_plist = build_app_info_plist(config, configuration="Release")
         self.assertEqual(release_plist["CFBundleIdentifier"], "com.reonic.sitevisit")

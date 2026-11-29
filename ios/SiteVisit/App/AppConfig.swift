@@ -17,6 +17,7 @@ final class AppConfig {
         static let selectedTemplateId = "sitevisit.config.selectedTemplateId"
     }
 
+    // HTTPS only: ATS has no local-networking exception, so plain-http LAN backends are refused.
     static let defaultBaseURLString = "https://svc-backend-4ejqoufb3a-ey.a.run.app"
 
     private let defaults: UserDefaults
