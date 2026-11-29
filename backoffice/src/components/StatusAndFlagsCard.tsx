@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AuthedImg } from '@/components/AuthedImg'
 import { TEAM_OWNERS } from '@/data/demoVisits'
 import type {
   EvidenceItem,
@@ -283,7 +284,7 @@ export function StatusAndFlagsCard({
                         className="group h-12 w-12 shrink-0 overflow-hidden rounded-[14px] bg-[#F7F5EF] ring-1 ring-black/6 cursor-pointer"
                         title="Belegfoto öffnen"
                       >
-                        <img
+                        <AuthedImg
                           src={photoEv.url}
                           alt={flag.title}
                           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"

@@ -52,6 +52,26 @@ export function setRuntimeBearerToken(token: string | null): void {
   else window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
 }
 
+const blobUrlCache = new Map<string, Promise<string>>()
+
+export function isBackendUrl(url: string): boolean {
+  return API_BASE_URL.length > 0 && url.startsWith(`${API_BASE_URL}/api/`)
+}
+
+// ponytail: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
+export function fetchAuthedBlobUrl(url: string): Promise<string> {
+  let pending = blobUrlCache.get(url)
+  if (!pending) {
+    pending = fetch(url, { headers: buildHeaders() }).then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return URL.createObjectURL(await res.blob())
+    })
+    pending.catch(() => blobUrlCache.delete(url))
+    blobUrlCache.set(url, pending)
+  }
+  return pending
+}
+
 export function hasRuntimeBearerToken(): boolean {
   return runtimeBearerToken !== null
 }

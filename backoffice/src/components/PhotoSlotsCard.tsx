@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { AlertCircle, Camera, Expand, Plus, Upload } from 'lucide-react'
 import { validatePhotoFile } from '@/lib/api'
 import type { EvidenceItem, PhotoRecord, PhotoSlotDef } from '@/types/visit'
+import { AuthedImg } from '@/components/AuthedImg'
 
 interface PhotoSlotsCardProps {
   slots: PhotoSlotDef[]
@@ -143,7 +144,7 @@ export function PhotoSlotsCard({
                 className="group text-left space-y-1.5 cursor-pointer"
               >
                 <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-[#ECE9E1] ring-1 ring-black/6">
-                  <img
+                  <AuthedImg
                     src={photo.url}
                     alt={photo.slotLabel}
                     loading="lazy"

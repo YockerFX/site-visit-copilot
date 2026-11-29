@@ -1,6 +1,7 @@
 import { Camera, CheckCircle2, Layers, Mic, ShieldAlert, X } from 'lucide-react'
 import type { CanonicalFactView } from '@/types/reonic-contracts'
 import type { EvidenceItem } from '@/types/visit'
+import { AuthedImg } from '@/components/AuthedImg'
 
 interface EvidenceModalProps {
   evidence: EvidenceItem | null
@@ -54,7 +55,7 @@ export function EvidenceModal({
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
             <div className="relative overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
-              <img
+              <AuthedImg
                 src={evidence.url}
                 alt={evidence.file ?? title}
                 className="max-h-[52vh] w-full rounded-[15px] object-contain"
@@ -144,7 +145,7 @@ export function EvidenceModal({
               ) : (
                 <div className="flex items-center gap-3">
                   {secondaryEvidence.url && (
-                    <img
+                    <AuthedImg
                       src={secondaryEvidence.url}
                       alt={secondaryEvidence.file ?? 'Gegenbeleg'}
                       className="h-14 w-14 rounded-lg object-cover border border-[#E5E5E5]"
