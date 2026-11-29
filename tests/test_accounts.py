@@ -647,3 +647,10 @@ def test_non_base64url_session_token_is_rejected_not_500(token, monkeypatch):
 
     monkeypatch.setenv("SESSION_SECRET", "a1" * 32)
     assert verify_session_token(token) is None
+
+
+def test_head_needs_the_same_role_as_get():
+    from app.accounts import required_role
+
+    for path in ("/api/eval", "/api/visits/v1/audit-events", "/api/visits/v1/export/reonic"):
+        assert required_role("HEAD", path) == required_role("GET", path) == "planner"
