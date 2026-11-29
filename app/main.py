@@ -27,6 +27,8 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        # Visit photos, transcripts and caches are owner-only on disk (0600 files, 0700 dirs).
+        os.umask(0o077)
         maybe_enable_aikido_zen()
         active_pipeline = getattr(application.state, "pipeline", None)
         if active_pipeline is None:
