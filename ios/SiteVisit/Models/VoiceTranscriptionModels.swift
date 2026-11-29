@@ -68,23 +68,23 @@ enum VoiceServiceError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case let .invalidBaseURL(url):
-            return "Invalid voice backend URL: \(url)"
+            return "Voice service address is not valid. Check it in Settings, Advanced."
         case .missingAPIToken:
-            return "Missing API token. Enter the backend API_TOKEN in Settings -> Test Panel."
+            return "Voice service sign-in is missing. Sign in again."
         case .unauthorized:
-            return "Unauthorized (401). Check that API_TOKEN matches the backend server."
+            return "Voice note not turned into text. Your sign-in ended. Sign in again."
         case let .serverNotConfigured(detail):
-            return "Backend server not configured: \(detail)"
+            return "Voice service is not set up. Ask the planner for help."
         case let .badRequest(detail):
-            return "Invalid voice request: \(detail)"
+            return "Voice note could not be sent. Record it again."
         case .payloadTooLarge:
-            return "Audio upload exceeds the 15 MiB server limit."
+            return "Voice note is too long to send. Record a shorter note."
         case let .upstreamFailure(detail):
-            return "Gradium upstream error: \(detail)"
+            return "Voice note not turned into text. The voice service had a problem. Try again."
         case let .transportFailure(detail):
-            return "Network error: \(detail)"
+            return "Voice note not turned into text. Check your connection and try again."
         case let .decodingFailure(detail):
-            return "Failed to parse voice backend response: \(detail)"
+            return "Voice note not turned into text. The reply was unclear. Try again."
         }
     }
 }

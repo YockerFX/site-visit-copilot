@@ -311,7 +311,7 @@ final class UXFlowTests: XCTestCase {
         let darkTry1 = PostShotQualityEvaluator.decide(sharpness: 120, meanLuma: 30, attempt: 1)
         XCTAssertFalse(darkTry1.passed)
         XCTAssertEqual(darkTry1.issue, .dark)
-        XCTAssertEqual(darkTry1.message, "Photo is a bit dark. Try once more with the torch.")
+        XCTAssertEqual(darkTry1.message, "Photo is too dark. Turn on the flashlight and retake it.")
         XCTAssertEqual(darkTry1.coachingHint, .moreLight)
         XCTAssertEqual(darkTry1.primaryActionTitle, "Retake")
         XCTAssertFalse(darkTry1.canKeepAnyway)

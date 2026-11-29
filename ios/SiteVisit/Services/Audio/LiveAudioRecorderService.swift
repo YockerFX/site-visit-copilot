@@ -8,9 +8,9 @@ enum AudioRecorderError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .microphoneDenied: return "Microphone access is required to record voice notes."
-        case .notRecording: return "No active recording to stop."
-        case .recorderInitFailed: return "Could not start audio recorder."
+        case .microphoneDenied: return "Voice note not recorded. Microphone access is off. Turn it on in iPhone Settings."
+        case .notRecording: return "Nothing is recording. Tap Talk to start a voice note."
+        case .recorderInitFailed: return "Recording did not start. The microphone may be busy. Try again."
         }
     }
 }

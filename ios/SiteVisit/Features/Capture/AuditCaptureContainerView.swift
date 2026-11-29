@@ -105,7 +105,7 @@ struct AuditCaptureContainerView: View {
                     Image(systemName: "chevron.left")
                         .font(.subheadline.weight(.bold))
                         .accessibilityHidden(true)
-                    Text("Save & Exit")
+                    Text("Save and exit")
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
@@ -116,8 +116,8 @@ struct AuditCaptureContainerView: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
             }
             .buttonStyle(.reonicPressable)
-            .accessibilityLabel("Save and Exit")
-            .accessibilityHint("Saves captured photos and notes and returns to visit details")
+            .accessibilityLabel("Save and exit visit")
+            .accessibilityHint("Saves your work and returns to the visit")
 
             Spacer(minLength: 4)
 
@@ -141,8 +141,8 @@ struct AuditCaptureContainerView: View {
                 .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
             }
             .buttonStyle(.reonicPressable)
-            .accessibilityLabel("Checklist progress: \(viewModel.checklist.completedRequiredCount) of \(viewModel.checklist.totalRequiredCount) required items completed")
-            .accessibilityHint("Opens full visit checklist overview")
+            .accessibilityLabel("Checklist progress: \(viewModel.checklist.completedRequiredCount) of \(viewModel.checklist.totalRequiredCount) required items done")
+            .accessibilityHint("Opens the checklist")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -303,7 +303,7 @@ private struct SlotCameraSheet: View {
                     Task { await viewModel.triggerManualShutter(slotId: slot.id) }
                 }
                 ReonicSecondaryButton(
-                    title: viewModel.isTorchEnabled ? "Torch: On" : "Torch: Off",
+                    title: viewModel.isTorchEnabled ? "Flashlight: on" : "Flashlight: off",
                     systemImage: viewModel.isTorchEnabled ? "flashlight.on.fill" : "flashlight.off.fill",
                     minHeight: 56
                 ) {
@@ -326,7 +326,7 @@ private struct SlotCameraSheet: View {
                         .foregroundStyle(ReonicTheme.Colors.warning)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(decision.message ?? "Photo is not clear enough. Try once more.")
+                        Text(decision.message ?? "Photo is not clear enough. Retake it.")
                             .font(.system(size: 21, weight: .bold))
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -363,7 +363,7 @@ private struct SlotCameraSheet: View {
                 if let decision, !decision.passed {
                     // Onfido pattern: Retake is the big primary button; Keep anyway only after 2nd attempt.
                     ReonicPrimaryButton(
-                        title: "Retake",
+                        title: "Retake photo",
                         systemImage: "arrow.clockwise",
                         fillColor: ReonicTheme.Colors.primaryBlue,
                         minHeight: ReonicTheme.Metrics.fieldButtonHeight
@@ -378,7 +378,7 @@ private struct SlotCameraSheet: View {
                                 dismiss()
                             }
                         } label: {
-                            Text("Keep anyway")
+                            Text("Keep this photo")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(ReonicTheme.Colors.textSecondary)
                                 .underline()
@@ -398,7 +398,7 @@ private struct SlotCameraSheet: View {
                             dismiss()
                         }
                     }
-                    ReonicSecondaryButton(title: "Retake", systemImage: "arrow.clockwise") {
+                    ReonicSecondaryButton(title: "Retake photo", systemImage: "arrow.clockwise") {
                         viewModel.discardPendingPhoto()
                     }
                 }
@@ -429,7 +429,7 @@ private struct CapturedPhotoInspectorSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("ASSIGN TO CHECKLIST SLOT")
+                        Text("Which step is this photo for?")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
@@ -462,7 +462,7 @@ private struct CapturedPhotoInspectorSheet: View {
                     }
 
                     ReonicSecondaryButton(
-                        title: "Delete Photo",
+                        title: "Delete photo",
                         systemImage: "trash.fill",
                         foregroundColor: ReonicTheme.Colors.danger,
                         borderColor: ReonicTheme.Colors.danger
@@ -510,7 +510,7 @@ private struct SkipSlotReasonSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     ReonicPrimaryButton(
-                        title: viewModel.isRecordingAudio ? "Stop & use spoken reason" : "Speak reason",
+                        title: viewModel.isRecordingAudio ? "Stop and save reason" : "Say reason",
                         systemImage: viewModel.isRecordingAudio ? "stop.circle.fill" : "mic.fill",
                         fillColor: viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textPrimary,
                         minHeight: ReonicTheme.Metrics.fieldButtonHeight
@@ -544,7 +544,7 @@ private struct SkipSlotReasonSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Back to step") { dismiss() }
                 }
             }
         }
@@ -569,7 +569,7 @@ private struct QuickNoteSheet: View {
                             .stroke(ReonicTheme.Colors.border, lineWidth: 1)
                     )
                 ReonicPrimaryButton(
-                    title: "Save Note",
+                    title: "Save note",
                     systemImage: "checkmark.circle.fill",
                     isDisabled: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ) {
@@ -580,11 +580,11 @@ private struct QuickNoteSheet: View {
             }
             .padding(16)
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Quick field note")
+            .navigationTitle("Quick note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Discard note") { dismiss() }
                 }
             }
         }

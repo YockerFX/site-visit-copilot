@@ -146,7 +146,7 @@ struct GuidedStepView: View {
         .buttonStyle(.reonicPressable)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Visit progress: \(stepText), \(strip.syncText)")
-        .accessibilityHint("Opens full checklist")
+        .accessibilityHint("Opens the checklist")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -161,7 +161,7 @@ struct GuidedStepView: View {
                 .background(Circle().fill(ReonicTheme.Colors.secondarySurface))
         }
         .buttonStyle(.reonicPressable)
-        .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute spoken guidance" : "Mute spoken guidance")
+        .accessibilityLabel(viewModel.isSpeechMuted ? "Turn on voice guidance" : "Turn off voice guidance")
     }
 
     // MARK: - Planner Requests Banner
@@ -184,7 +184,7 @@ struct GuidedStepView: View {
 
                             if let slotId = request.slotId {
                                 ReonicPrimaryButton(
-                                    title: "Do it now",
+                                    title: "Go to step",
                                     minHeight: ReonicTheme.Metrics.minButtonHeight
                                 ) {
                                     viewModel.focusStep(slotId: slotId)
@@ -239,7 +239,7 @@ struct GuidedStepView: View {
                         .fill(ReonicTheme.Colors.danger)
                         .frame(width: 12, height: 12)
                         .accessibilityHidden(true)
-                    Text("Recording")
+                    Text("Recording voice note")
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     Spacer()
@@ -318,7 +318,7 @@ struct GuidedStepView: View {
 
             if slot.kind == .number {
                 HStack(spacing: ReonicTheme.Spacing.sm) {
-                    TextField("Enter number", text: $numericInputText)
+                    TextField("Enter a number", text: $numericInputText)
                         .keyboardType(.decimalPad)
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
@@ -394,13 +394,13 @@ struct GuidedStepView: View {
 
     private var allStepsCompleteContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("All steps complete")
+            Text("All steps done")
                 .reonicHeadline()
                 .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Finish the visit to run the final check before you leave.")
+            Text("Tap Finish visit for a last check before you leave.")
                 .font(ReonicTheme.Typography.instruction)
                 .foregroundStyle(ReonicTheme.Colors.textBody)
                 .fixedSize(horizontal: false, vertical: true)
@@ -420,7 +420,7 @@ struct GuidedStepView: View {
                         ReonicTertiaryButton(
                             title: "Skip step",
                             minHeight: ReonicTheme.Metrics.minTouchTarget + 4,
-                            accessibilityLabelText: "Skip step, can't do this now for \(slot.title)"
+                            accessibilityLabelText: "Skip step: \(slot.title)"
                         ) {
                             viewModel.stopSpeech()
                             viewModel.skipTargetSlot = slot
@@ -504,7 +504,7 @@ struct GuidedStepView: View {
     private func talkButton(for slot: ChecklistSlot) -> some View {
         if viewModel.isRecordingAudio {
             ReonicPrimaryButton(
-                title: "Stop \u{00B7} \(formattedDuration(viewModel.audioDurationSeconds))",
+                title: "Stop note \u{00B7} \(formattedDuration(viewModel.audioDurationSeconds))",
                 systemImage: "stop.circle.fill",
                 fillColor: ReonicTheme.Colors.danger,
                 minHeight: ReonicTheme.Metrics.fieldButtonHeight

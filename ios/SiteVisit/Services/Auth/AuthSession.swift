@@ -2,14 +2,14 @@ import Foundation
 
 /// User-facing copy shared by the sign-in screen, Settings and the offline queue.
 enum AuthMessages {
-    static let sessionEnded = "Your session has ended. Please sign in again."
-    static let wrongCredentials = "Username or password is wrong."
-    static let tooManyAttempts = "Too many attempts. Please wait a moment."
-    static let unreachable = "Can't reach the office server. Check the server address in Settings."
-    static let invalidResponse = "The office server sent an unexpected answer. Please try again."
+    static let sessionEnded = "You were signed out. Sign in again to continue."
+    static let wrongCredentials = "Sign-in failed. Username or password did not match. Try again."
+    static let tooManyAttempts = "Too many tries. Wait a minute, then try again."
+    static let unreachable = "Can't reach the office. Check your connection and try again."
+    static let invalidResponse = "The office sent an unexpected reply. Try again in a moment."
     static let missingFields = "Enter your username and password."
-    static let storageFailure = "Signed in, but this iPhone could not save the session. Please try again."
-    static let waitingForSignIn = "Waiting for sign-in"
+    static let storageFailure = "Sign-in did not finish. This iPhone could not save it. Try again."
+    static let waitingForSignIn = "Sign in to send"
 }
 
 /// Account the server returned at login. Not a secret, so it lives in UserDefaults.
@@ -115,7 +115,7 @@ enum SignInError: Error, Equatable, LocalizedError {
         case .unreachable:
             return AuthMessages.unreachable
         case .server(let code):
-            return "The office server had a problem (HTTP \(code)). Please try again."
+            return "The office had a problem. Try again in a moment."
         case .invalidResponse:
             return AuthMessages.invalidResponse
         case .storageFailure:
@@ -170,6 +170,6 @@ enum PendingUploads {
 
     static func signOutWarning(count: Int) -> String {
         let noun = count == 1 ? "photo or note is" : "photos and notes are"
-        return "\(count) \(noun) not uploaded yet. They stay on this iPhone and upload after you sign in again."
+        return "\(count) \(noun) not sent yet. They stay on this iPhone and send after you sign in again."
     }
 }

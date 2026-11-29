@@ -19,7 +19,7 @@ final class AuditSessionViewModel {
     private(set) var audioNotes: [AudioNote] = []
     private(set) var draftFacts: [OnDeviceDraftFact] = []
     private(set) var activeAlertMessage: String?
-    private(set) var aiBannerText: String = "Scanning — point at meter cabinet, heat pump, or roof"
+    private(set) var aiBannerText: String = "Point the camera at the meter cabinet, heat pump, or roof"
     private(set) var aiState: CaptureCoachUIState = .scanning
     private(set) var debugStatusLine: String = "Starting camera..."
     private(set) var isRecordingAudio = false
@@ -178,10 +178,10 @@ final class AuditSessionViewModel {
         autoSnapEnabled.toggle()
         coordinator.setAutoSnapEnabled(autoSnapEnabled)
         if !autoSnapEnabled {
-            aiBannerText = "AI Auto-Snap paused — tap shutter to capture"
+            aiBannerText = "Auto photo paused. Tap the shutter to take a photo."
             aiState = .scanning
         } else {
-            aiBannerText = "Scanning — point at meter cabinet, heat pump, or roof"
+            aiBannerText = "Point the camera at the meter cabinet, heat pump, or roof"
             aiState = .scanning
         }
     }
@@ -326,7 +326,7 @@ final class AuditSessionViewModel {
             draftFacts.append(contentsOf: untrustedFacts)
 
             aiState = .autoCaptured
-            aiBannerText = "Saved: \(subjectLabel ?? category.displayName)"
+            aiBannerText = "Photo saved: \(subjectLabel ?? category.displayName)"
             UINotificationFeedbackGenerator().notificationOccurred(.success)
 
             await persistAll()
@@ -357,7 +357,7 @@ final class AuditSessionViewModel {
             }
 
             aiState = .autoCaptured
-            aiBannerText = "Saved: \((slotCategory ?? .other).displayName)"
+            aiBannerText = "Photo saved: \((slotCategory ?? .other).displayName)"
             await persistAll()
         } catch {
             activeErrorMessage = error.localizedDescription
@@ -449,7 +449,7 @@ final class AuditSessionViewModel {
                 await persistAll()
 
                 if isOfflineProvider() {
-                    audioTranscriptionNotice = "Offline mode — WAV note saved locally for sync."
+                    audioTranscriptionNotice = "Voice note saved on this phone. It sends when you\u{2019}re online."
                 } else {
                     await transcribeSavedAudioNote(queued)
                 }
@@ -465,7 +465,7 @@ final class AuditSessionViewModel {
                 hapticImpact(.medium)
                 audioTranscriptionNotice = nil
                 lastTalkReadBack = nil
-                liveTranscriptText = "Listening..."
+                liveTranscriptText = "Listening\u{2026}"
                 _ = try await audioRecorder.startRecording(visitId: visitId)
                 isRecordingAudio = true
                 activeRecordingZoneId = zoneId
@@ -561,7 +561,7 @@ final class AuditSessionViewModel {
     func handleAppDidEnterBackground() async {
         if isRecordingAudio {
             await stopRecordingForInterruption(
-                notice: "Recording stopped in background — WAV note saved locally."
+                notice: "Recording stopped. Voice note saved on this phone."
             )
         }
         await persistAll()
@@ -578,7 +578,7 @@ final class AuditSessionViewModel {
         case .began:
             if isRecordingAudio {
                 await stopRecordingForInterruption(
-                    notice: "Recording interrupted by phone call or system audio — WAV note saved locally."
+                    notice: "Recording was interrupted. Voice note saved on this phone."
                 )
             }
         case .ended:
@@ -679,10 +679,10 @@ final class AuditSessionViewModel {
             guard let self else { return }
             if interrupted {
                 self.aiState = .cameraLost
-                self.aiBannerText = "Camera feed interrupted — tap to retry"
+                self.aiBannerText = "Camera stopped. Tap to try again."
             } else {
                 self.aiState = .scanning
-                self.aiBannerText = "Camera ready — scanning for site equipment"
+                self.aiBannerText = "Camera ready. Point it at the equipment."
             }
         }
 
@@ -700,19 +700,19 @@ final class AuditSessionViewModel {
             switch state {
             case .aiming, .idle:
                 aiState = .scanning
-                aiBannerText = phrase ?? "Scanning — point at meter cabinet, heat pump, or roof"
+                aiBannerText = phrase ?? "Point the camera at the meter cabinet, heat pump, or roof"
             case .holdStill:
                 aiState = .holdStill
-                aiBannerText = "Hold still — focusing on equipment"
+                aiBannerText = "Hold still. Focusing."
             case .sharp:
                 aiState = .sharp
-                aiBannerText = "Clear frame — checking equipment..."
+                aiBannerText = "Clear view. Checking the photo\u{2026}"
             case .saved:
                 aiState = .sharp
-                aiBannerText = "Steady frame locked — verifying..."
+                aiBannerText = "Steady. Checking the photo\u{2026}"
             case .cameraLost:
                 aiState = .cameraLost
-                aiBannerText = "Camera feed interrupted — tap to retry"
+                aiBannerText = "Camera stopped. Tap to try again."
             }
         case .debugStatus(let line):
             debugStatusLine = line

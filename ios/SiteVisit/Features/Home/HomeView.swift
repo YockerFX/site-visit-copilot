@@ -95,10 +95,10 @@ struct HomeView: View {
                 ReonicFlagRow(
                     systemImage: "exclamationmark.triangle.fill",
                     tint: ReonicTheme.Colors.danger,
-                    title: "Could not load visits",
+                    title: "Visits did not load",
                     detail: message
                 )
-                ReonicPrimaryButton(title: "Retry", systemImage: "arrow.clockwise") {
+                ReonicPrimaryButton(title: "Try again", systemImage: "arrow.clockwise") {
                     Task { await viewModel.loadVisits() }
                 }
             }
@@ -117,7 +117,7 @@ struct HomeView: View {
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: ReonicTheme.Spacing.xs)
-                Button("Retry") {
+                Button("Try again") {
                     Task { await viewModel.refresh() }
                 }
                 .font(ReonicTheme.Typography.label)
@@ -129,6 +129,6 @@ struct HomeView: View {
     }
 
     private var emptySection: some View {
-        ReonicEmptyState(systemImage: "calendar", title: "No visits today")
+        ReonicEmptyState(systemImage: "calendar", title: "No visits today. Pull down to refresh.")
     }
 }

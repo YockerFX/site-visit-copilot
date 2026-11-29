@@ -96,7 +96,7 @@ final class CaptureAssistTests: XCTestCase {
         XCTAssertNil(coach.tick(at: 23.5))
         let lostUpdate = coach.tick(at: 24.5)
         XCTAssertEqual(lostUpdate?.state, .cameraLost)
-        XCTAssertEqual(lostUpdate?.phrase, "Camera feed lost")
+        XCTAssertEqual(lostUpdate?.phrase, "Camera stopped")
 
         // Frame arrives -> recover to aiming
         let recovered = coach.noteFrameArrived(at: 25.0)

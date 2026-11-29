@@ -214,7 +214,7 @@ final class FieldReadinessTests: XCTestCase {
         XCTAssertEqual(snap.pendingCount, 0)
         XCTAssertEqual(snap.failedCount, 0)
         XCTAssertEqual(snap.uploadedCount, 1)
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: snap), "Uploaded")
+        XCTAssertEqual(SyncStatusFormatter.statusText(for: snap), "Sent")
 
         let req = try XCTUnwrap(FakeURLProtocol.recordedRequests.first)
         XCTAssertEqual(req.httpMethod, "POST")
@@ -430,7 +430,7 @@ final class FieldReadinessTests: XCTestCase {
 
     func testSyncStatusFormatterNeverClaimsSyncedBeforeAck() {
         let idle = SyncQueueSnapshot.idle
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: idle), "Waiting to upload (0)")
+        XCTAssertEqual(SyncStatusFormatter.statusText(for: idle), "Nothing waiting to send")
         XCTAssertFalse(SyncStatusFormatter.statusText(for: idle).localizedCaseInsensitiveContains("synced"))
 
         let waiting = SyncQueueSnapshot(
@@ -441,7 +441,7 @@ final class FieldReadinessTests: XCTestCase {
             uploadedCount: 0,
             lastSyncedAt: nil
         )
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: waiting), "Waiting to upload (3)")
+        XCTAssertEqual(SyncStatusFormatter.statusText(for: waiting), "Waiting to send (3)")
 
         let uploading = SyncQueueSnapshot(
             isOnline: true,
@@ -451,7 +451,7 @@ final class FieldReadinessTests: XCTestCase {
             uploadedCount: 0,
             lastSyncedAt: nil
         )
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: uploading), "Uploading")
+        XCTAssertEqual(SyncStatusFormatter.statusText(for: uploading), "Sending")
 
         let failed = SyncQueueSnapshot(
             isOnline: true,
@@ -460,9 +460,9 @@ final class FieldReadinessTests: XCTestCase {
             failedCount: 1,
             uploadedCount: 0,
             lastSyncedAt: nil,
-            lastFailureReason: "Check API token in Settings"
+            lastFailureReason: "Sign in again to send"
         )
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: failed), "Failed: Check API token in Settings")
+        XCTAssertEqual(SyncStatusFormatter.statusText(for: failed), "Not sent: Sign in again to send")
 
         let uploaded = SyncQueueSnapshot(
             isOnline: true,
@@ -472,7 +472,7 @@ final class FieldReadinessTests: XCTestCase {
             uploadedCount: 2,
             lastSyncedAt: Date()
         )
-        XCTAssertEqual(SyncStatusFormatter.statusText(for: uploaded), "Uploaded")
+        XCTAssertEqual(SyncStatusFormatter.statusText(for: uploaded), "Sent")
     }
 
     // MARK: - Task 4: Follow-Up Speech Selection & Mute/Recording Guards

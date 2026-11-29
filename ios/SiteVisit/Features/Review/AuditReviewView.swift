@@ -153,7 +153,7 @@ struct AuditReviewView: View {
         let iconColor: Color
         if isOffline {
             summary = result.summaryMessage.isEmpty
-                ? "Offline. Photos and notes are saved on this phone."
+                ? "You\u{2019}re offline. Photos and notes are saved on this phone."
                 : result.summaryMessage
             icon = "wifi.slash"
             iconColor = ReonicTheme.Colors.warning
@@ -197,7 +197,7 @@ struct AuditReviewView: View {
                 .background(Circle().fill(ReonicTheme.Colors.secondarySurface))
         }
         .buttonStyle(.reonicPressable)
-        .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute voice guidance" : "Mute voice guidance")
+        .accessibilityLabel(viewModel.isSpeechMuted ? "Turn on voice guidance" : "Turn off voice guidance")
     }
 
     // MARK: - Rows

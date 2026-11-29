@@ -121,7 +121,7 @@ final class AuditReviewViewModel {
             } else if case APIClientError.httpStatus(403, _) = error {
                 summary = LiveUploadJobTransport.authFailureMessage
             } else {
-                summary = "Offline or server unreachable. All photos and notes are safely saved on this iPhone."
+                summary = "Could not reach the office. Your photos and notes are saved on this iPhone. Try again when online."
             }
             result = VerificationResult(
                 visitId: visitId,

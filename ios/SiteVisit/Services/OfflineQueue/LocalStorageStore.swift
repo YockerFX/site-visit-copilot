@@ -24,7 +24,7 @@ enum DeviceStorageCheck {
     static func lowSpaceWarningMessage(availableBytes: Int64?) -> String? {
         guard let availableBytes, availableBytes < minimumRecommendedBytes else { return nil }
         let freeMB = max(0, availableBytes / 1_048_576)
-        return "Low storage on iPhone (\(freeMB) MB free). Free up at least 1 GB before starting this visit to avoid losing photos."
+        return "Phone storage is low (\(freeMB) MB free). Free up 1 GB before you start, so no photos are lost."
     }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 enum LiveUploadJobTransport {
-    static let authFailureMessage = "Check API token in Settings"
+    static let authFailureMessage = "Sign in again to send"
 
     static func makeMockTransport() -> UploadJobTransport {
         { _ in .acknowledged }
@@ -45,7 +45,7 @@ enum LiveUploadJobTransport {
         do {
             jpegData = try Data(contentsOf: fileURL)
         } catch {
-            return .permanentFailure(reason: "Local photo file missing")
+            return .permanentFailure(reason: "Photo file is missing")
         }
 
         do {
@@ -63,9 +63,9 @@ enum LiveUploadJobTransport {
         } catch APIClientError.httpStatus(let code, let body) {
             return classifyHTTPStatus(code, body: body)
         } catch APIClientError.payloadTooLarge {
-            return .permanentFailure(reason: "Photo exceeds 15 MB limit")
+            return .permanentFailure(reason: "Photo is too large (15 MB limit)")
         } catch APIClientError.invalidResponse {
-            return .retryableFailure(reason: "Invalid server response")
+            return .retryableFailure(reason: "Unexpected reply from office")
         } catch {
             return .retryableFailure(reason: error.localizedDescription)
         }
@@ -87,7 +87,7 @@ enum LiveUploadJobTransport {
         let mediaDir = await store.mediaDir
         let fileURL = job.resolvedFileURL(mediaDir: mediaDir)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            return .permanentFailure(reason: "Local audio file missing")
+            return .permanentFailure(reason: "Voice note file is missing")
         }
 
         do {
@@ -149,17 +149,15 @@ enum LiveUploadJobTransport {
         case 403:
             return .permanentFailure(reason: authFailureMessage)
         case 408:
-            return .retryableFailure(reason: "Request timed out (HTTP 408)")
+            return .retryableFailure(reason: "Timed out. Will try again")
         case 429:
-            return .retryableFailure(reason: "Upload limit reached (HTTP 429)")
+            return .retryableFailure(reason: "Office is busy. Will try again")
         case 400...499:
-            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            let reason = trimmed.isEmpty ? "Request rejected (HTTP \(code))" : "HTTP \(code): \(trimmed)"
-            return .permanentFailure(reason: reason)
+            return .permanentFailure(reason: "Office could not accept it")
         case 500...599:
-            return .retryableFailure(reason: "Server error (HTTP \(code))")
+            return .retryableFailure(reason: "Office had a problem. Will try again")
         default:
-            return .retryableFailure(reason: "HTTP \(code)")
+            return .retryableFailure(reason: "Unexpected reply from office")
         }
     }
 
@@ -170,13 +168,13 @@ enum LiveUploadJobTransport {
         case .badRequest(let message):
             return .permanentFailure(reason: message)
         case .payloadTooLarge:
-            return .permanentFailure(reason: "Audio upload exceeds 15 MB limit")
+            return .permanentFailure(reason: "Voice note is too large (15 MB limit)")
         case .invalidBaseURL(let url):
-            return .permanentFailure(reason: "Invalid voice server URL: \(url)")
+            return .permanentFailure(reason: "Voice service address is not valid")
         case .serverNotConfigured(let detail):
-            return .retryableFailure(reason: "Voice server not configured: \(detail)")
+            return .retryableFailure(reason: "Voice service is not set up")
         case .upstreamFailure(let detail):
-            return .retryableFailure(reason: "Voice upstream error: \(detail)")
+            return .retryableFailure(reason: "Voice service had a problem. Will try again")
         case .transportFailure(let message):
             return .retryableFailure(reason: message)
         case .decodingFailure(let message):

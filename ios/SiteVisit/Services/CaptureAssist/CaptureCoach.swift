@@ -13,7 +13,7 @@ struct CoachPhrases: Equatable, Sendable {
     var holdStill = "Hold still"
     var sharp = "Clear"
     var saved = "Saved"
-    var cameraLost = "Camera feed lost"
+    var cameraLost = "Camera stopped"
     var cameraBack = "Camera ready"
 
     static let german = CoachPhrases(

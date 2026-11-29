@@ -54,11 +54,11 @@ enum VisitStatus: String, Codable, Hashable, Sendable {
 
     var label: String {
         switch self {
-        case .notStarted: return "Not Started"
-        case .inProgress: return "In Progress"
-        case .needsFollowUp: return "Action Needed"
-        case .submitted: return "Submitted"
-        case .forcePassed: return "Force Passed"
+        case .notStarted: return "Not started"
+        case .inProgress: return "In progress"
+        case .needsFollowUp: return "Action needed"
+        case .submitted: return "Sent to office"
+        case .forcePassed: return "Sent with open items"
         }
     }
 

@@ -22,25 +22,25 @@ enum VerificationAdapter {
             if isRequest {
                 kind = .missingItem
                 severity = .critical
-                title = "Planner Request"
+                title = "Planner request"
             } else {
                 switch followUp.kind.lowercased() {
                 case "retake":
                     kind = .retakePhoto
                     severity = .warning
-                    title = "Photo Retake Needed"
+                    title = "Photo needs a retake"
                 case "photo":
                     kind = .missingItem
                     severity = .warning
-                    title = "Missing Required Photo"
+                    title = "Photo missing"
                 case "confirm":
                     kind = .conflict
                     severity = .warning
-                    title = "Confirmation Needed"
+                    title = "Please confirm"
                 default:
                     kind = .missingItem
                     severity = .info
-                    title = "Missing Detail"
+                    title = "Detail missing"
                 }
             }
 
@@ -83,7 +83,7 @@ enum VerificationAdapter {
                     kind: isConflict ? .conflict : .riskFlag,
                     severity: severity,
                     title: flag.title,
-                    instruction: flag.detail ?? "Verify this site risk and document with photo or note.",
+                    instruction: flag.detail ?? "Check this risk on site. Add a photo or note.",
                     reasonDetail: flag.reason,
                     slotId: nil,
                     zoneId: nil,
@@ -98,8 +98,8 @@ enum VerificationAdapter {
         let hasOpenIssues = !issues.isEmpty
         let outcome: VerificationOutcome = hasOpenIssues ? .actionRequired : .passed
         let summaryMessage = hasOpenIssues
-            ? "\(issues.count) items need attention before leaving."
-            : "All checks passed — ready to send to office."
+            ? "\(issues.count) items are still open."
+            : "All checks passed. Ready to send to the office."
 
         return VerificationResult(
             visitId: visitId,

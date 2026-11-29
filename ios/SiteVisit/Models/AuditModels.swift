@@ -28,7 +28,7 @@ enum SlotStatus: String, Codable, Hashable, Sendable {
         case .pending: return "Pending"
         case .captured: return "Captured"
         case .skipped: return "Skipped"
-        case .retakeNeeded: return "Retake Needed"
+        case .retakeNeeded: return "Retake needed"
         case .verified: return "Verified"
         }
     }

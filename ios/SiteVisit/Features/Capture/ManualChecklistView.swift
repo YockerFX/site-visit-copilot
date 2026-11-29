@@ -15,7 +15,7 @@ struct ManualChecklistView: View {
                             isRecording: true,
                             elapsedSeconds: viewModel.audioDurationSeconds,
                             meterLevel: viewModel.audioMeterLevel,
-                            title: "Recording zone note. Tap Stop when done"
+                            title: "Recording voice note. Tap Stop when done."
                         )
                     }
 
@@ -62,7 +62,7 @@ struct ManualChecklistView: View {
                     HStack(spacing: 6) {
                         Image(systemName: recordingThisZone ? "stop.circle.fill" : "mic.fill")
                             .accessibilityHidden(true)
-                        Text(recordingThisZone ? "Stop note" : "Zone audio")
+                        Text(recordingThisZone ? "Stop note" : "Voice note")
                             .lineLimit(nil)
                     }
                     .font(.caption.weight(.bold))
@@ -75,7 +75,7 @@ struct ManualChecklistView: View {
                     )
                 }
                 .buttonStyle(.reonicPressable)
-                .accessibilityLabel(recordingThisZone ? "Stop recording audio note for \(zone.title)" : "Record audio note for \(zone.title)")
+                .accessibilityLabel(recordingThisZone ? "Stop voice note for \(zone.title)" : "Record voice note for \(zone.title)")
             }
 
             ForEach(zone.slots) { slot in
@@ -113,14 +113,14 @@ struct ManualChecklistView: View {
         ReonicAccentCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Visit Audio Notes (\(viewModel.audioNotes.count))", systemImage: "waveform")
+                    Label("Voice notes (\(viewModel.audioNotes.count))", systemImage: "waveform")
                         .font(.headline)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     Spacer()
                 }
 
                 if viewModel.audioNotes.isEmpty {
-                    Text("No voice notes recorded yet. Tap Record Audio Note in any zone or below.")
+                    Text("No voice notes yet. Tap Record voice note to add one.")
                         .font(.subheadline)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
                 } else {
@@ -131,7 +131,7 @@ struct ManualChecklistView: View {
                                 .foregroundStyle(ReonicTheme.Colors.accentIndigo)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Voice Note • \(Int(note.durationSeconds.rounded()))s")
+                                Text("Voice note • \(Int(note.durationSeconds.rounded()))s")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                                     .lineLimit(nil)
@@ -167,7 +167,7 @@ struct ManualChecklistView: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("Transcribing voice note with Gradium STT...")
+                        Text("Turning your voice note into text\u{2026}")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     }
@@ -180,7 +180,7 @@ struct ManualChecklistView: View {
                 }
 
                 ReonicSecondaryButton(
-                    title: viewModel.isRecordingAudio ? "Stop Recording Audio Note" : "Record Visit Audio Note",
+                    title: viewModel.isRecordingAudio ? "Stop voice note" : "Record voice note",
                     systemImage: viewModel.isRecordingAudio ? "stop.circle.fill" : "mic.fill",
                     foregroundColor: viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textPrimary,
                     borderColor: viewModel.isRecordingAudio ? ReonicTheme.Colors.danger : ReonicTheme.Colors.border
@@ -197,7 +197,7 @@ struct ManualChecklistView: View {
             let photoCount = viewModel.capturedPhotos.count
             let audioCount = viewModel.audioNotes.count
             ReonicPrimaryButton(
-                title: "Submit Audit (\(photoCount) photos, \(audioCount) notes)",
+                title: "Send to office (\(photoCount) photos, \(audioCount) voice notes)",
                 systemImage: "paperplane.fill",
                 minHeight: ReonicTheme.Metrics.primaryCTAHeight,
                 isDisabled: !viewModel.canSubmit,
@@ -235,7 +235,7 @@ private struct ChecklistSlotCard: View {
                                 .font(.headline)
                                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             if slot.required {
-                                Text("REQUIRED")
+                                Text("Required")
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(ReonicTheme.Colors.accentIndigo)
                                     .padding(.horizontal, 6)
@@ -303,8 +303,8 @@ private struct ChecklistSlotCard: View {
                                 }
                             }
                             .buttonStyle(.reonicPressable)
-                            .accessibilityLabel("Inspect captured photo for \(slot.title)")
-                            .accessibilityHint("Opens photo details to reassign slot or delete")
+                            .accessibilityLabel("Open photo for \(slot.title)")
+                            .accessibilityHint("Opens the photo to move or delete it")
                         }
                     }
                 }
@@ -312,14 +312,14 @@ private struct ChecklistSlotCard: View {
 
             HStack(spacing: 10) {
                 ReonicPrimaryButton(
-                    title: photos.isEmpty ? "Take Photo" : "Add / Retake Photo",
+                    title: photos.isEmpty ? "Take photo" : "Add or retake photo",
                     systemImage: "camera.fill",
                     minHeight: ReonicTheme.Metrics.minButtonHeight,
                     action: onTakePhoto
                 )
 
                 Button(action: onSkip) {
-                    Text("Cannot\nCapture")
+                    Text("Can\u{2019}t do\nthis now")
                         .font(.caption.weight(.bold))
                         .multilineTextAlignment(.center)
                         .lineLimit(nil)
@@ -334,8 +334,8 @@ private struct ChecklistSlotCard: View {
                         )
                 }
                 .buttonStyle(.reonicPressable)
-                .accessibilityLabel("Cannot capture \(slot.title)")
-                .accessibilityHint("Marks this slot as skipped with a reason")
+                .accessibilityLabel("Skip \(slot.title)")
+                .accessibilityHint("Skips this step and asks why")
             }
         }
     }
@@ -368,7 +368,7 @@ private struct ChecklistSlotCard: View {
 
     private var numberSlotControls: some View {
         HStack(spacing: 10) {
-            TextField("Enter value", text: $numberInput)
+            TextField("Enter a number", text: $numberInput)
                 .keyboardType(.decimalPad)
                 .font(.title3.weight(.semibold))
                 .padding(.horizontal, 14)
@@ -398,7 +398,7 @@ private struct ChecklistSlotCard: View {
 
     private var freetextSlotControls: some View {
         VStack(spacing: 10) {
-            TextField("Add field notes...", text: $textInput, axis: .vertical)
+            TextField("Add a note\u{2026}", text: $textInput, axis: .vertical)
                 .lineLimit(3...6)
                 .padding(12)
                 .background(ReonicTheme.Colors.canvas)
@@ -412,7 +412,7 @@ private struct ChecklistSlotCard: View {
                 }
 
             ReonicSecondaryButton(
-                title: "Record Audio Note",
+                title: "Record voice note",
                 systemImage: "mic.fill",
                 minHeight: ReonicTheme.Metrics.minButtonHeight,
                 action: onToggleAudio

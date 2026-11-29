@@ -17,9 +17,9 @@ struct ScheduleView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, ReonicTheme.Spacing.xxl)
-                            .accessibilityLabel("Loading schedule")
+                            .accessibilityLabel("Loading today\u{2019}s visits")
                     } else {
-                        ReonicEmptyState(systemImage: "calendar", title: "No appointments yet")
+                        ReonicEmptyState(systemImage: "calendar", title: "No visits scheduled. Pull down to refresh.")
                     }
                 } else {
                     LazyVStack(spacing: ReonicTheme.Spacing.md) {

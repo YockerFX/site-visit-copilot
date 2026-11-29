@@ -50,7 +50,7 @@ enum PostShotQualityEvaluator {
             return PostShotDecision(
                 passed: false,
                 issue: .dark,
-                message: "Photo is a bit dark. Try once more with the torch.",
+                message: "Photo is too dark. Turn on the flashlight and retake it.",
                 coachingHint: .moreLight,
                 attempt: safeAttempt,
                 sharpness: sharpness,
@@ -61,7 +61,7 @@ enum PostShotQualityEvaluator {
             return PostShotDecision(
                 passed: false,
                 issue: .overexposed,
-                message: "Photo is too bright. Step away from the glare and try once more.",
+                message: "Photo is too bright. Move away from the glare and retake it.",
                 coachingHint: .stepCloser,
                 attempt: safeAttempt,
                 sharpness: sharpness,
@@ -72,7 +72,7 @@ enum PostShotQualityEvaluator {
             return PostShotDecision(
                 passed: false,
                 issue: .blurry,
-                message: "Photo is a bit blurry. Hold still and try once more.",
+                message: "Photo is blurry. Hold still and retake it.",
                 coachingHint: .holdStill,
                 attempt: safeAttempt,
                 sharpness: sharpness,

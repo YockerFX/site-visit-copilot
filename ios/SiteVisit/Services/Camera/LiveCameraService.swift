@@ -10,8 +10,8 @@ enum CameraServiceError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cameraUnavailable: return "Camera is not available on this device."
-        case .captureFailed: return "Could not capture photo."
+        case .cameraUnavailable: return "Camera not available. This device has no usable camera. Try another iPhone."
+        case .captureFailed: return "Photo not taken. The camera did not respond. Try again."
         }
     }
 }

@@ -44,14 +44,14 @@ struct AutoCaptureView: View {
                         .foregroundStyle(.white.opacity(0.8))
 
                     Text(viewModel.cameraAuthorizationDenied
-                         ? "Camera Permission Denied"
-                         : "Simulator Camera Stub")
+                         ? "Camera is off"
+                         : "Camera preview")
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.white)
 
                     Text(viewModel.cameraAuthorizationDenied
-                         ? "Enable Camera access in iPhone Settings to use live Auto Capture."
-                         : "Real camera + Vision OCR runs on your physical iPhone. Tap shutter below to add a stub photo.")
+                         ? "Turn on camera access in iPhone Settings to take photos."
+                         : "The camera works on a real iPhone. Tap the shutter to add a sample photo.")
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
@@ -101,7 +101,7 @@ struct AutoCaptureView: View {
             Spacer(minLength: 4)
 
             if viewModel.aiState == .cameraLost {
-                Button("Retry") {
+                Button("Try again") {
                     Task { await viewModel.startCameraPipeline() }
                 }
                 .font(.caption.weight(.bold))
@@ -145,8 +145,8 @@ struct AutoCaptureView: View {
                     .background(Capsule().fill(ReonicTheme.Colors.card))
             }
             .buttonStyle(.reonicPressable)
-            .accessibilityLabel("Add quick field note")
-            .accessibilityHint("Opens text field to save a quick note for this visit")
+            .accessibilityLabel("Add quick note")
+            .accessibilityHint("Opens a box to type a note")
 
             Spacer()
 
@@ -156,7 +156,7 @@ struct AutoCaptureView: View {
                 HStack(spacing: 5) {
                     Image(systemName: viewModel.autoSnapEnabled ? "sparkles" : "pause.circle.fill")
                         .accessibilityHidden(true)
-                    Text(viewModel.autoSnapEnabled ? "AI Auto-Snap: ON" : "AI Auto-Snap: OFF")
+                    Text(viewModel.autoSnapEnabled ? "Auto photo: on" : "Auto photo: off")
                         .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -167,8 +167,8 @@ struct AutoCaptureView: View {
                 .background(Capsule().fill(ReonicTheme.Colors.card))
             }
             .buttonStyle(.reonicPressable)
-            .accessibilityLabel(viewModel.autoSnapEnabled ? "AI Auto-Snap is on" : "AI Auto-Snap is off")
-            .accessibilityHint("Toggles automatic photo capture when equipment is detected")
+            .accessibilityLabel(viewModel.autoSnapEnabled ? "Auto photo is on" : "Auto photo is off")
+            .accessibilityHint("Turns automatic photos on or off")
 
             Button {
                 viewModel.toggleTorch()
@@ -181,7 +181,7 @@ struct AutoCaptureView: View {
             }
             .buttonStyle(.reonicPressable)
             .accessibilityLabel(viewModel.isTorchEnabled ? "Turn flashlight off" : "Turn flashlight on")
-            .accessibilityHint("Toggles camera flashlight for dark basements")
+            .accessibilityHint("Turns the flashlight on or off")
         }
     }
 
@@ -225,8 +225,8 @@ struct AutoCaptureView: View {
                         }
                     }
                     .buttonStyle(.reonicPressable)
-                    .accessibilityLabel("Inspect captured photo: \(photo.dynamicLabel ?? photo.detectedCategory?.displayName ?? "Site photo")")
-                    .accessibilityHint("Opens photo details to reassign slot or delete")
+                    .accessibilityLabel("Open photo: \(photo.dynamicLabel ?? photo.detectedCategory?.displayName ?? "Site photo")")
+                    .accessibilityHint("Opens the photo to move or delete it")
                 }
             }
             .padding(.horizontal, 4)
@@ -256,7 +256,7 @@ struct AutoCaptureView: View {
                     isRecording: true,
                     elapsedSeconds: viewModel.audioDurationSeconds,
                     meterLevel: viewModel.audioMeterLevel,
-                    title: "Recording — Tap Mic to Stop"
+                    title: "Recording. Tap the microphone to stop."
                 )
             }
 
@@ -267,7 +267,7 @@ struct AutoCaptureView: View {
                     VStack(spacing: 4) {
                         Image(systemName: viewModel.isRecordingAudio ? "stop.circle.fill" : "mic.fill")
                             .font(.title2.weight(.bold))
-                        Text(viewModel.isRecordingAudio ? "Stop" : "Audio")
+                        Text(viewModel.isRecordingAudio ? "Stop" : "Voice note")
                             .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(viewModel.isRecordingAudio ? .white : ReonicTheme.Colors.textPrimary)
@@ -278,8 +278,8 @@ struct AutoCaptureView: View {
                     )
                 }
                 .buttonStyle(.reonicPressable)
-                .accessibilityLabel(viewModel.isRecordingAudio ? "Stop audio recording" : "Record audio note")
-                .accessibilityHint("Tap to start or stop recording a voice note")
+                .accessibilityLabel(viewModel.isRecordingAudio ? "Stop voice note" : "Record voice note")
+                .accessibilityHint("Starts or stops recording")
 
                 Spacer(minLength: 4)
 
@@ -299,8 +299,8 @@ struct AutoCaptureView: View {
                     }
                 }
                 .buttonStyle(.reonicPressable)
-                .accessibilityLabel("Take manual photo")
-                .accessibilityHint("Captures a photo immediately")
+                .accessibilityLabel("Take photo")
+                .accessibilityHint("Takes a photo now")
 
                 Spacer(minLength: 4)
 
@@ -308,7 +308,7 @@ struct AutoCaptureView: View {
                     onSubmitAudit()
                 } label: {
                     VStack(spacing: 3) {
-                        Text("Submit Audit")
+                        Text("Send to office")
                             .font(.subheadline.weight(.bold))
                             .lineLimit(nil)
                             .fixedSize(horizontal: false, vertical: true)
@@ -328,7 +328,7 @@ struct AutoCaptureView: View {
                 }
                 .buttonStyle(.reonicPressable)
                 .disabled(!viewModel.canSubmit)
-                .accessibilityLabel("Submit Audit, \(viewModel.capturedPhotos.count) photos and \(viewModel.audioNotes.count) audio notes")
+                .accessibilityLabel("Send to office, \(viewModel.capturedPhotos.count) photos and \(viewModel.audioNotes.count) voice notes")
             }
         }
         .padding(.horizontal, 14)

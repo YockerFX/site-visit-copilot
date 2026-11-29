@@ -44,7 +44,7 @@ struct AuditSubmittedView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if case .uploadFailed = variant, let onRetryUploads {
-                    ReonicSecondaryButton(title: "Retry upload", systemImage: "arrow.clockwise") {
+                    ReonicSecondaryButton(title: "Send again", systemImage: "arrow.clockwise") {
                         Task { await onRetryUploads() }
                     }
                     .padding(.top, 8)
@@ -119,7 +119,7 @@ struct AuditSubmittedView: View {
         switch variant {
         case .safeToLeave, .sentWithOpenItems: return "Visit sent to office"
         case .stillSending: return "Sending visit"
-        case .uploadFailed: return "Upload incomplete"
+        case .uploadFailed: return "Visit not sent yet"
         case .openItemsRemain: return "Items still open"
         case .nothingCaptured: return "Nothing captured yet"
         }

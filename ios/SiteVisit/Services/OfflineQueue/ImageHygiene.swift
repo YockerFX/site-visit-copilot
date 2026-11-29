@@ -13,9 +13,9 @@ enum ImageHygieneError: Error, LocalizedError, Equatable {
         case .appleDoubleFilenameRejected(let name):
             return "Rejected AppleDouble file: \(name)"
         case .unreadableImageData:
-            return "Could not decode image data."
+            return "Photo could not be read. The file may be damaged. Take it again."
         case .encodingFailed:
-            return "Could not re-encode sanitized JPEG."
+            return "Photo could not be saved. Take it again."
         }
     }
 }

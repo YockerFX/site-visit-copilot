@@ -51,7 +51,7 @@ enum SafeToLeaveState: Equatable, Sendable {
             return "\(count) \(noun) still sending. Keep the app open."
         case .uploadFailed(let count, _):
             let noun = count == 1 ? "photo" : "photos"
-            return "\(count) \(noun) could not send. Tap Retry before leaving."
+            return "\(count) \(noun) did not send. Tap Send again before you leave."
         }
     }
 
@@ -87,7 +87,7 @@ enum SafeToLeaveVariant: Equatable, Sendable {
             return "Nothing captured yet."
         case .uploadFailed(let count, _):
             let noun = count == 1 ? "photo" : "photos"
-            return "\(count) \(noun) could not send. Tap Retry before leaving."
+            return "\(count) \(noun) did not send. Tap Send again before you leave."
         case .stillSending(let count):
             let noun = count == 1 ? "photo" : "photos"
             return "\(count) \(noun) still sending. Keep the app open."
@@ -284,7 +284,7 @@ enum GuidedStepPlanner {
         let countPrefix = "\(completed) of \(total)"
         if snapshot.failedCount > 0 {
             return VisitStatusStrip(
-                text: "\(countPrefix) · \(snapshot.failedCount) failed",
+                text: "\(countPrefix) · \(snapshot.failedCount) not sent",
                 systemImage: "exclamationmark.icloud.fill",
                 tone: .failed
             )

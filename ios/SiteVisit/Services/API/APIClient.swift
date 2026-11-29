@@ -8,17 +8,16 @@ enum APIClientError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "Invalid response from backend server."
+            return "The office sent an unexpected reply. Try again in a moment."
         case .httpStatus(401, _):
             return AuthMessages.sessionEnded
         case .httpStatus(403, _):
-            return "Your account is not allowed to do this."
-        case .httpStatus(let code, let body):
-            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "Server returned HTTP \(code)." : "Server returned HTTP \(code): \(trimmed)"
+            return "Not allowed. Your account cannot do this. Ask the planner for access."
+        case .httpStatus:
+            return "Request failed. The office had a problem. Try again in a moment."
         case .payloadTooLarge(let maxBytes):
             let maxMB = maxBytes / (1024 * 1024)
-            return "Photo exceeds \(maxMB) MB upload limit."
+            return "Photo is too large to send. The limit is \(maxMB) MB. Retake it."
         }
     }
 }

@@ -48,34 +48,34 @@ struct SyncQueueSnapshot: Equatable, Sendable {
 enum SyncStatusFormatter {
     static func statusText(for snapshot: SyncQueueSnapshot) -> String {
         if snapshot.syncingCount > 0 {
-            return "Uploading"
+            return "Sending"
         }
         if snapshot.failedCount > 0 {
             let reason = snapshot.lastFailureReason?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let displayReason = (reason?.isEmpty == false) ? reason! : "Upload error"
-            return "Failed: \(displayReason)"
+            let displayReason = (reason?.isEmpty == false) ? reason! : "Check your connection"
+            return "Not sent: \(displayReason)"
         }
         if snapshot.pendingCount > 0 {
-            return "Waiting to upload (\(snapshot.pendingCount))"
+            return "Waiting to send (\(snapshot.pendingCount))"
         }
         if snapshot.uploadedCount > 0 || snapshot.lastSyncedAt != nil {
-            return "Uploaded"
+            return "Sent"
         }
-        return "Waiting to upload (0)"
+        return "Nothing waiting to send"
     }
 
     static func itemStatusText(for state: SyncItemState, failureReason: String? = nil) -> String {
         switch state {
         case .capturedOffline:
-            return "Waiting to upload (1)"
+            return "Waiting to send (1)"
         case .syncing:
-            return "Uploading"
+            return "Sending"
         case .synced:
-            return "Uploaded"
+            return "Sent"
         case .failed:
             let reason = failureReason?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let displayReason = (reason?.isEmpty == false) ? reason! : "Upload error"
-            return "Failed: \(displayReason)"
+            let displayReason = (reason?.isEmpty == false) ? reason! : "Check your connection"
+            return "Not sent: \(displayReason)"
         }
     }
 }

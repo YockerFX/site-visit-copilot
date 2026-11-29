@@ -50,7 +50,7 @@ final class TriggerRuleEvaluator {
     static let defaultRules: [TriggerRule] = [
         TriggerRule(
             id: "asbestos_suspicion",
-            title: "Possible Asbestos Roof",
+            title: "Possible asbestos roof",
             alertPrompt: "Possible asbestos roof. Take a close-up photo of the roof edge.",
             targetSlotId: "roof_edge_closeup",
             severity: .critical,
@@ -61,8 +61,8 @@ final class TriggerRuleEvaluator {
         ),
         TriggerRule(
             id: "main_fuse_unreadable",
-            title: "Main Fuse Unreadable",
-            alertPrompt: "Main fuse rating is unreadable. Take a sharper close-up.",
+            title: "Main fuse unreadable",
+            alertPrompt: "Main fuse is hard to read. Take a sharper close-up.",
             targetSlotId: "main_fuse_label",
             severity: .warning,
             conditions: [
@@ -72,8 +72,8 @@ final class TriggerRuleEvaluator {
         ),
         TriggerRule(
             id: "old_meter_cabinet",
-            title: "Old Meter Cabinet Detected",
-            alertPrompt: "Old meter cabinet detected. Capture interior and top space.",
+            title: "Old meter cabinet",
+            alertPrompt: "Old meter cabinet. Photo the inside and the space above it.",
             targetSlotId: "meter_cabinet_interior",
             severity: .warning,
             conditions: [

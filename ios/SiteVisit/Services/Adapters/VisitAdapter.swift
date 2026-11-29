@@ -4,7 +4,7 @@ enum VisitAdapter {
     static func mapVisitSummary(_ dto: VisitSummaryDTO) -> VisitSummary {
         let jobTypes = mapJobTypes(dto.project_scope)
         let status = mapVisitStatus(postVisitAction: dto.post_visit_action, openFlags: dto.open_flags_count ?? 0)
-        let street = dto.street_address ?? dto.title ?? "Site Visit \(dto.visit_id)"
+        let street = dto.street_address ?? dto.title ?? "Visit \(dto.visit_id)"
 
         return VisitSummary(
             id: dto.visit_id,
@@ -109,7 +109,7 @@ enum VisitAdapter {
         return PriorRiskHint(
             id: dto.d3_fact_id,
             title: dto.title,
-            detail: dto.action_prompt ?? "Verify on site during technical visit.",
+            detail: dto.action_prompt ?? "Check this on site.",
             severity: severity,
             normReference: dto.norm_ref,
             costDeltaLabel: costLabel

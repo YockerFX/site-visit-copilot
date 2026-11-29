@@ -63,7 +63,7 @@ struct ForcePassSheetView: View {
                             isDisabled: !viewModel.canConfirmForcePass,
                             action: onConfirm
                         )
-                        ReonicTertiaryButton(title: "Back to checks") {
+                        ReonicTertiaryButton(title: "Back to open items") {
                             dismiss()
                         }
                     }
@@ -124,7 +124,7 @@ struct ForcePassSheetView: View {
     private var summaryText: String {
         let count = viewModel.result?.unresolvedIssues.count ?? 0
         if count == 0 {
-            return "The office will see this as a field exception."
+            return "The planner will see you left with open items."
         }
         return "\(count) open \(count == 1 ? "item" : "items") will be noted for the planner."
     }

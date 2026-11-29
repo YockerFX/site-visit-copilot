@@ -5,17 +5,17 @@ final class SignInErrorMappingTests: XCTestCase {
     func testWrongCredentialsMessageFor401() {
         let error = SignInError.map(APIClientError.httpStatus(401, #"{"detail":"Invalid username or password"}"#))
         XCTAssertEqual(error, .wrongCredentials)
-        XCTAssertEqual(error.message, "Username or password is wrong.")
+        XCTAssertEqual(error.message, "Sign-in failed. Username or password did not match. Try again.")
     }
 
     func testTooManyAttemptsMessageFor429() {
         let error = SignInError.map(APIClientError.httpStatus(429, ""))
         XCTAssertEqual(error, .tooManyAttempts)
-        XCTAssertEqual(error.message, "Too many attempts. Please wait a moment.")
+        XCTAssertEqual(error.message, "Too many tries. Wait a minute, then try again.")
     }
 
     func testNetworkFailuresMapToUnreachableMessage() {
-        let expected = "Can't reach the office server. Check the server address in Settings."
+        let expected = "Can't reach the office. Check your connection and try again."
         for code in [URLError.Code.notConnectedToInternet, .cannotConnectToHost, .timedOut, .cannotFindHost] {
             let error = SignInError.map(URLError(code))
             XCTAssertEqual(error, .unreachable)
@@ -25,7 +25,7 @@ final class SignInErrorMappingTests: XCTestCase {
 
     func testServerAndDecodingFailuresAreNotReportedAsWrongPassword() {
         XCTAssertEqual(SignInError.map(APIClientError.httpStatus(500, "")), .server(500))
-        XCTAssertTrue(SignInError.server(503).message.contains("503"))
+        XCTAssertTrue(SignInError.server(503).message.contains("office"))
         XCTAssertEqual(SignInError.map(APIClientError.invalidResponse), .invalidResponse)
         let decoding = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "bad"))
         XCTAssertEqual(SignInError.map(decoding), .invalidResponse)
@@ -102,8 +102,8 @@ final class AuthSessionTests: XCTestCase {
     }
 
     func testPendingUploadWarningWording() {
-        XCTAssertTrue(PendingUploads.signOutWarning(count: 1).hasPrefix("1 photo or note is not uploaded yet."))
-        XCTAssertTrue(PendingUploads.signOutWarning(count: 4).hasPrefix("4 photos and notes are not uploaded yet."))
+        XCTAssertTrue(PendingUploads.signOutWarning(count: 1).hasPrefix("1 photo or note is not sent yet."))
+        XCTAssertTrue(PendingUploads.signOutWarning(count: 4).hasPrefix("4 photos and notes are not sent yet."))
         let snapshot = SyncQueueSnapshot(
             isOnline: true,
             pendingCount: 2,
@@ -129,11 +129,11 @@ final class UnauthorizedClassificationTests: XCTestCase {
         )
         XCTAssertEqual(
             LiveUploadJobTransport.classifyHTTPStatus(429, body: ""),
-            .retryableFailure(reason: "Upload limit reached (HTTP 429)")
+            .retryableFailure(reason: "Office is busy. Will try again")
         )
         XCTAssertEqual(
             LiveUploadJobTransport.classifyHTTPStatus(500, body: ""),
-            .retryableFailure(reason: "Server error (HTTP 500)")
+            .retryableFailure(reason: "Office had a problem. Will try again")
         )
     }
 
