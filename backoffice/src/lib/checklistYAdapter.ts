@@ -58,6 +58,7 @@ export function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[])
       sourceType: b.source_type,
       confidence: b.confidence,
       capturedAt: b.captured_at,
+      candidateValue: b.candidate_value ?? null,
     }
   })
 }
