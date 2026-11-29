@@ -420,6 +420,15 @@ def _detail(status_code: int, detail: str) -> JSONResponse:
 
 
 def _client_ip(request: Request) -> str:
+    # Behind Cloud Run every request arrives from Google's front end, so the socket peer
+    # would put all users into one rate-limit bucket. With TRUST_FORWARDED_FOR=1 we take
+    # the right-most X-Forwarded-For entry: the one the trusted proxy appended, which a
+    # client cannot spoof (left-most entries are client-controlled).
+    if os.environ.get("TRUST_FORWARDED_FOR", "").strip() == "1":
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+        if hops:
+            return hops[-1][:64]
     return request.client.host if request.client else "unknown"
 
 

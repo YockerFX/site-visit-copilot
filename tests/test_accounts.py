@@ -583,3 +583,20 @@ def test_file_mode_after_atomic_write(tmp_path):
         os.umask(old_umask)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+
+def test_client_ip_ignores_forwarded_for_unless_trusted(monkeypatch):
+    from starlette.requests import Request
+
+    from app.accounts import _client_ip
+
+    scope = {
+        "type": "http",
+        "headers": [(b"x-forwarded-for", b"6.6.6.6, 203.0.113.7")],
+        "client": ("10.0.0.1", 1234),
+    }
+    monkeypatch.delenv("TRUST_FORWARDED_FOR", raising=False)
+    assert _client_ip(Request(scope)) == "10.0.0.1"
+    monkeypatch.setenv("TRUST_FORWARDED_FOR", "1")
+    # the spoofable left-most hop is ignored, the proxy-appended right-most one wins
+    assert _client_ip(Request(scope)) == "203.0.113.7"
