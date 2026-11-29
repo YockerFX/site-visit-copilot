@@ -492,7 +492,8 @@ actor GemmaLiteRTVisionEngine: OnDeviceVisionService {
         let reply = try await conversation.sendMessage(message, maxOutputTokens: Self.maxOutputTokens)
         let elapsed = Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
         let rawText = reply.toString
-        DebugLog.log("Gemma", "Reply in \(elapsed)ms RAW: \(rawText.replacingOccurrences(of: "\n", with: " "))")
+        // Only the length is logged: the raw reply can contain OCR'd meter numbers.
+        DebugLog.log("Gemma", "Reply in \(elapsed)ms, \(rawText.count) chars")
 
         let parsed = GemmaResponseParser.parse(
             rawOutput: rawText,
