@@ -74,10 +74,13 @@ enum GemmaResponseParser {
             )
         }
 
-        let isSiteEvidence = decoded.site_evidence ?? (matchedSlotId != nil || category != .other)
+        let rawSiteEvidence = decoded.site_evidence ?? (matchedSlotId != nil || category != .other)
+        let ignoredSubjects: Set<String> = ["none", "null", "other", "unknown", "unrelated", "nothing", "desk", "laptop", "keyboard", "hand", "face", "floor"]
+        let hasSubstantiveSubject = effectiveSubject.map { !ignoredSubjects.contains($0.lowercased()) } ?? false
+        let isSiteEvidence = rawSiteEvidence || (hasSubstantiveSubject && (!validFacts.isEmpty || (decoded.confidence ?? 0) >= 0.75))
 
-        // 2. Dynamic fuzzy alignment against pending checklist slots if site_evidence == true and no explicit slot_num
-        if matchedSlotId == nil && isSiteEvidence && !pendingSlots.isEmpty {
+        // 2. Dynamic fuzzy alignment against pending checklist slots if no explicit slot_num
+        if matchedSlotId == nil && !pendingSlots.isEmpty && (isSiteEvidence || hasSubstantiveSubject) {
             let observedText = [
                 effectiveSubject ?? "",
                 summary ?? "",
@@ -87,12 +90,13 @@ enum GemmaResponseParser {
             matchedSlotId = bestFuzzySlotMatch(observedText: observedText, pendingSlots: pendingSlots)
         }
 
-        let hasMatch = matchedSlotId != nil || category != .other || isSiteEvidence
+        let effectiveSiteEvidence = isSiteEvidence || matchedSlotId != nil
+        let hasMatch = matchedSlotId != nil || category != .other || effectiveSiteEvidence
         let confidence = min(1.0, max(0.0, decoded.confidence ?? (hasMatch ? 0.75 : 0.0)))
 
         return VisionRecognitionResult(
             matchedSlotId: matchedSlotId,
-            isSiteEvidence: isSiteEvidence,
+            isSiteEvidence: effectiveSiteEvidence,
             dynamicSubject: effectiveSubject,
             category: category,
             confidence: confidence,
@@ -537,12 +541,13 @@ import LiteRTLM
 actor GemmaLiteRTVisionEngine: OnDeviceVisionService {
     nonisolated let engineName = "Gemma 4 E2B (LiteRT-LM)"
     private var engine: Engine?
+    private var prepareTask: Task<Void, Error>?
     private var isBusy = false
 
-    private static let maxOutputTokens = 96
-    private static let maxNumTokens = 2048
-    private static let visualTokenBudget: Int32 = 140
-    private static let imageMaxDimension: CGFloat = 768
+    private static let maxOutputTokens = 72
+    private static let maxNumTokens = 512
+    private static let visualTokenBudget: Int32 = 70
+    private static let imageMaxDimension: CGFloat = 448
 
     nonisolated var isReady: Bool {
         GemmaRuntimeGuard.canActivateGemma
@@ -551,51 +556,59 @@ actor GemmaLiteRTVisionEngine: OnDeviceVisionService {
     private func buildDynamicPrompt(pendingSlots: [ChecklistSlot]) -> String {
         let slotList: String
         if pendingSlots.isEmpty {
-            slotList = "(no pending checklist slots — still detect useful building/technical site evidence)"
+            slotList = "(none)"
         } else {
             slotList = pendingSlots.enumerated().map { idx, slot in
-                "\(idx + 1). \(slot.title) — \(slot.prompt)"
+                "\(idx + 1). \(slot.title)"
             }.joined(separator: "\n")
         }
 
         return """
-        You are assisting a home energy technician taking site-visit photos.
-        1) Decide if this photo shows relevant building/technical site evidence (roof, electrical panel, meter, fuses, boiler, heating, pipes, heat pump, wallbox, basement, exterior wall) -> site_evidence: true. If it shows random unrelated things (laptop, desk, face, floor, hand) -> site_evidence: false.
-        2) If site_evidence is true, pick the closest matching checklist number below (or 0 if it is useful site evidence not on the list):
+        Home energy site-visit photo classifier.
+        Set site_evidence=true if the photo shows any building exterior, roof, wall, basement, room, electrical panel, meter, fuse, boiler, heating, pipes, heat pump, or wallbox. Set false only for unrelated objects (face, hand, keyboard).
+        Slots:
         \(slotList)
-
-        Reply with ONE compact JSON object only, no markdown:
+        Reply ONE JSON object only, no markdown:
         {"site_evidence":true,"slot_num":0,"subject":"<2-4 words>","confidence":0.9,"facts":[{"key":"<k>","value":"<v>"}]}
         Max 2 short facts.
         """
     }
 
     func prepare() async throws {
-        guard engine == nil else { return }
-        let availMB = GemmaRuntimeGuard.availableMemoryBytes() / 1_048_576
-        guard let modelURL = GemmaRuntimeGuard.locateModelURL() else {
-            DebugLog.log("Gemma", "prepare skipped: model file not found in Documents or Bundle")
+        if engine != nil { return }
+        if let existing = prepareTask {
+            try await existing.value
             return
         }
-        guard GemmaRuntimeGuard.hasEnoughMemory() else {
-            DebugLog.log("Gemma", "prepare skipped: low memory avail=\(availMB)MB < 1024MB")
-            return
+        let task = Task<Void, Error> {
+            let availMB = GemmaRuntimeGuard.availableMemoryBytes() / 1_048_576
+            guard let modelURL = GemmaRuntimeGuard.locateModelURL() else {
+                DebugLog.log("Gemma", "prepare skipped: model file not found in Documents or Bundle")
+                return
+            }
+            guard GemmaRuntimeGuard.hasEnoughMemory() else {
+                DebugLog.log("Gemma", "prepare skipped: low memory avail=\(availMB)MB < 1024MB")
+                return
+            }
+            DebugLog.log("Gemma", "Initializing LiteRT-LM Engine (GPU + CPU vision) path=\(modelURL.lastPathComponent) avail=\(availMB)MB")
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].path
+            let config = try EngineConfig(
+                modelPath: modelURL.path,
+                backend: .gpu,
+                visionBackend: .cpu(),
+                maxNumTokens: Self.maxNumTokens,
+                cacheDir: cacheDir
+            )
+            let created = Engine(engineConfig: config)
+            try await created.initialize()
+            self.engine = created
+            let secs = CFAbsoluteTimeGetCurrent() - t0
+            DebugLog.log("Gemma", "Engine initialized in \(String(format: "%.2f", secs))s (avail now=\(GemmaRuntimeGuard.availableMemoryBytes() / 1_048_576)MB)")
         }
-        DebugLog.log("Gemma", "Initializing LiteRT-LM Engine (GPU + CPU vision) path=\(modelURL.lastPathComponent) avail=\(availMB)MB")
-        let t0 = CFAbsoluteTimeGetCurrent()
-        let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].path
-        let config = try EngineConfig(
-            modelPath: modelURL.path,
-            backend: .gpu,
-            visionBackend: .cpu(),
-            maxNumTokens: Self.maxNumTokens,
-            cacheDir: cacheDir
-        )
-        let created = Engine(engineConfig: config)
-        try await created.initialize()
-        engine = created
-        let secs = CFAbsoluteTimeGetCurrent() - t0
-        DebugLog.log("Gemma", "Engine initialized in \(String(format: "%.2f", secs))s (avail now=\(GemmaRuntimeGuard.availableMemoryBytes() / 1_048_576)MB)")
+        prepareTask = task
+        defer { prepareTask = nil }
+        try await task.value
     }
 
     func analyze(jpegData: Data, activeChecklist: AuditChecklist) async throws -> VisionRecognitionResult {
@@ -626,7 +639,11 @@ actor GemmaLiteRTVisionEngine: OnDeviceVisionService {
         }
         let dynamicPrompt = buildDynamicPrompt(pendingSlots: pendingSlots)
         DebugLog.log("Gemma", "Sending frame (\(preparedData.count / 1024)KB), pendingSlots=\(pendingSlots.map(\.id).joined(separator: ","))")
-        let convConfig = ConversationConfig(visualTokenBudget: Self.visualTokenBudget)
+        let convConfig = ConversationConfig(
+            samplerConfig: try? SamplerConfig(topK: 1, topP: 1.0, temperature: 0.0),
+            thinkingConfig: ThinkingConfig(enableThinking: false, thinkingTokenBudget: 0),
+            visualTokenBudget: Self.visualTokenBudget
+        )
         let conversation = try await engine.createConversation(with: convConfig)
         let message = Message(contents: [.imageFile(tempURL.path), .text(dynamicPrompt)])
         let reply = try await conversation.sendMessage(message, maxOutputTokens: Self.maxOutputTokens)

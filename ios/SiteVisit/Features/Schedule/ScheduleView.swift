@@ -24,7 +24,7 @@ struct ScheduleView: View {
     private var monthHeaderTitle: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MMMM yyyy"
-        return formatter.string(from: selectedDate)
+        return formatter.string(from: visibleWeekDays.first ?? selectedDate)
     }
 
     private var selectedDayTitle: String {
@@ -177,14 +177,6 @@ struct ScheduleView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: 68)
-            .onChange(of: weekOffset) { _, newOffset in
-                let newDays = daysForWeek(offset: newOffset)
-                if !newDays.contains(where: { calendar.isDate($0, inSameDayAs: selectedDate) }) {
-                    // Keep the same weekday index when swiping between weeks.
-                    let weekday = calendar.component(.weekday, from: selectedDate)
-                    selectedDate = newDays.first(where: { calendar.component(.weekday, from: $0) == weekday }) ?? newDays[0]
-                }
-            }
         }
         .padding(.top, 8)
         .padding(.bottom, 10)

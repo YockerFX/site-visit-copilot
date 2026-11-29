@@ -144,6 +144,59 @@ struct ManualChecklistView: View {
                 }
             }
 
+            if !viewModel.audioNotes.isEmpty {
+                Section("Voice Notes (\(viewModel.audioNotes.count))") {
+                    ForEach(viewModel.audioNotes) { note in
+                        Button {
+                            viewModel.inspectingAudioNote = note
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "waveform.circle.fill")
+                                    .font(.title2)
+                                    .foregroundStyle(ReonicTheme.Colors.primaryBlue)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(formattedAudioDuration(note.durationSeconds))
+                                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                        Text("·")
+                                            .foregroundStyle(ReonicTheme.Colors.textTertiary)
+                                        Text(note.capturedAt.formatted(date: .omitted, time: .shortened))
+                                            .font(.caption)
+                                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                        Spacer()
+                                        if note.syncState == .synced {
+                                            Text("Synced")
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(ReonicTheme.Colors.success)
+                                        }
+                                    }
+
+                                    Text(note.transcriptPreview ?? "Tap to listen or edit note")
+                                        .font(.caption)
+                                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                        .lineLimit(2)
+                                }
+
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ReonicTheme.Colors.textTertiary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                Task { await viewModel.deleteAudioNote(noteId: note.id) }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+
             if showBottomSubmitButton {
                 Section {
                     ReonicPrimaryButton(
@@ -197,6 +250,11 @@ struct ManualChecklistView: View {
 
     private func currentSlot(for id: String) -> ChecklistSlot? {
         viewModel.checklist.allSlots.first(where: { $0.id == id })
+    }
+
+    private func formattedAudioDuration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 

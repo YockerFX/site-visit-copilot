@@ -11,7 +11,7 @@ struct PendingPhotoPreview: Equatable, Sendable {
 @MainActor
 @Observable
 final class AuditSessionViewModel {
-    static let maxAudioChunkSeconds: TimeInterval = 175.0 // ~8.4 MiB WAV, safely below 15 MiB backend cap
+    static let maxAudioChunkSeconds: TimeInterval = 60.0 // ~2.88 MiB WAV per chunk so stacked uploads stay fast and reliable
 
     let visitId: String
     var mode: CaptureMode
@@ -45,6 +45,7 @@ final class AuditSessionViewModel {
     private(set) var isSavingCameraReview = false
     var pendingPreviewPhoto: PendingPhotoPreview?
     var inspectingPhoto: CapturedPhoto?
+    var inspectingAudioNote: AudioNote?
     var inspectingSlot: ChecklistSlot?
     var skipTargetSlot: ChecklistSlot?
 
@@ -153,6 +154,12 @@ final class AuditSessionViewModel {
         isTorchEnabled = _cameraService.isTorchEnabled
 
         if localEnabled {
+            if visionService.isReady {
+                let service = visionService
+                Task.detached(priority: .utility) {
+                    try? await service.prepare()
+                }
+            }
             coordinator.start(at: ProcessInfo.processInfo.systemUptime)
             coachTickTask?.cancel()
             coachTickTask = Task { [weak self] in
@@ -591,6 +598,25 @@ final class AuditSessionViewModel {
         await persistAll()
     }
 
+    func deleteAudioNote(noteId: String) async {
+        if let existing = audioNotes.first(where: { $0.id == noteId }) {
+            try? FileManager.default.removeItem(at: existing.resolvedFileURL)
+        }
+        audioNotes.removeAll { $0.id == noteId }
+        totalWalkthroughAudioSeconds = audioNotes.reduce(0) { $0 + $1.durationSeconds }
+        if inspectingAudioNote?.id == noteId {
+            inspectingAudioNote = nil
+        }
+        await persistAll()
+    }
+
+    func updateAudioNoteTranscript(noteId: String, transcript: String?) async {
+        guard let index = audioNotes.firstIndex(where: { $0.id == noteId }) else { return }
+        let trimmed = transcript?.trimmingCharacters(in: .whitespacesAndNewlines)
+        audioNotes[index].transcriptPreview = (trimmed?.isEmpty == false) ? trimmed : nil
+        await persistAll()
+    }
+
     func toggleAudioRecording(zoneId: String?, slotId: String?) async {
         if isRecordingAudio {
             await stopAndPersistActiveAudio(
@@ -874,7 +900,7 @@ final class AuditSessionViewModel {
                 aiBannerText = "Clear frame detected"
             case .saved:
                 aiState = .sharp
-                aiBannerText = "Capturing..."
+                aiBannerText = "Checking frame..."
             case .cameraLost:
                 aiState = .cameraLost
                 aiBannerText = "Camera interrupted"

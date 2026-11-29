@@ -1275,6 +1275,8 @@ async def upload_visit_voice_note(
     language: Annotated[str, Form()] = "de",
     speaker: Annotated[str, Form()] = "consultant",
     sample_rate: Annotated[int, Form()] = 24_000,
+    defer_recompute: Annotated[bool, Query()] = False,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ) -> dict[str, Any]:
     """Upload a WAV/PCM voice note -> Gradium STT -> AI Layer VisitPipeline + live SSE."""
     import uuid
@@ -1344,10 +1346,11 @@ async def upload_visit_voice_note(
                     text=clean_text,
                 )
             ]
+            effective_key = idempotency_key or f"voice-note:{visit_id}:{note_id}"
             envelope = D2EventEnvelope(
                 event_id=f"evt-{note_id}",
                 visit_id=visit_id,
-                idempotency_key=f"voice-note:{visit_id}:{note_id}",
+                idempotency_key=effective_key,
                 sync_state=SyncState.SYNCED,
                 event_kind="voice_note",
                 payload=VoiceNotePayload(
@@ -1359,7 +1362,11 @@ async def upload_visit_voice_note(
                 ),
             )
             sync_res = await anyio.to_thread.run_sync(
-                functools.partial(pipeline.sync_events, visit_id, SyncBatchRequest(events=[envelope]))
+                functools.partial(
+                    pipeline.sync_events,
+                    visit_id,
+                    SyncBatchRequest(events=[envelope], defer_recompute=defer_recompute),
+                )
             )
             accepted_event_ids = list(sync_res.accepted_event_ids)
             visit_revision = sync_res.visit_revision
