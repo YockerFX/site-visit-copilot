@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import threading
 import time
 from collections import deque
@@ -254,10 +255,35 @@ def _sign(secret: bytes, signing_input: str) -> str:
 def issue_token(user: UserRecord, secret: bytes) -> tuple[str, int]:
     iat = int(_now())
     exp = iat + session_seconds()
-    payload = {"sub": user.username, "role": user.role, "iat": iat, "exp": exp, "ep": user.epoch}
+    # jti keeps two logins in the same second distinct, so logout revokes only its own token.
+    jti = secrets.token_urlsafe(9)
+    payload = {"sub": user.username, "role": user.role, "iat": iat, "exp": exp, "ep": user.epoch, "jti": jti}
     payload_b64 = _b64u(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
     signing_input = SESSION_PREFIX + payload_b64
     return f"{signing_input}.{_sign(secret, signing_input)}", exp
+
+
+# ponytail: in-memory logout denylist (per instance, lost on restart); a shared store or a
+# per-user epoch bump would be the upgrade path if Cloud Run scales beyond one instance.
+_revoked_lock = threading.Lock()
+_revoked: dict[str, int] = {}
+
+
+def _token_key(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8", "replace")).hexdigest()
+
+
+def revoke_session_token(token: str) -> bool:
+    """Deny a still-valid session token until it expires (logout). Returns True if revoked."""
+    principal = verify_session_token(token)
+    if principal is None or not principal.expires_at:
+        return False
+    now = _now()
+    with _revoked_lock:
+        for key in [k for k, exp in _revoked.items() if exp <= now]:
+            del _revoked[key]
+        _revoked[_token_key(token)] = int(principal.expires_at)
+    return True
 
 
 def verify_session_token(token: str) -> Principal | None:
@@ -268,6 +294,9 @@ def verify_session_token(token: str) -> Principal | None:
     parts = token.split(".")
     if len(parts) != 3 or parts[0] != "v1":
         return None
+    with _revoked_lock:
+        if _token_key(token) in _revoked:
+            return None
     signing_input = f"v1.{parts[1]}"
     if not hmac.compare_digest(parts[2].encode("ascii", "replace"), _sign(secret, signing_input).encode("ascii")):
         return None
@@ -499,8 +528,11 @@ def login(body: LoginBody, request: Request) -> Response:
 
 
 @router.post("/logout", status_code=204)
-def logout() -> Response:
-    """Tokens are stateless: the client discards its token. Revocation is by epoch or secret."""
+def logout(request: Request) -> Response:
+    """Revoke the caller's session token so it stops working before it expires."""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        revoke_session_token(auth[7:].strip())
     return Response(status_code=204)
 
 

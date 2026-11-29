@@ -298,9 +298,16 @@ def test_no_token_still_401_with_www_authenticate(setup):
     assert client.get("/api/health").status_code == 200
 
 
-def test_logout_is_204_and_stateless(setup):
+def test_logout_is_204_and_revokes_the_token(setup):
     client, *_ = setup
     assert client.post("/api/auth/logout").status_code == 204
+    token = login(client, "lisa").json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/api/visits", headers=headers).status_code == 200
+    assert client.post("/api/auth/logout", headers=headers).status_code == 204
+    assert client.get("/api/visits", headers=headers).status_code == 401
+    other = login(client, "lisa").json()["token"]
+    assert client.get("/api/visits", headers={"Authorization": f"Bearer {other}"}).status_code == 200
 
 
 def test_role_rules_table():
