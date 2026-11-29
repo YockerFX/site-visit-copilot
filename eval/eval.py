@@ -59,7 +59,7 @@ FLAG_PATTERNS: dict[str, str] = {
 }
 # "Missing required photo: <slot>" only matches MISSING-PHOTO flags whose text names the slot
 MISSING_PHOTO_PATTERNS: dict[str, str] = {
-    "hak_photo": r"house connection|hausanschluss|\bHAK\b",
+    "hak_photo": r"house connection|service connection|hausanschluss|\bHAK\b",
     "meter_cabinet_open": r"meter cabinet",
     "heater_photo": r"current heating system",
     "heater_nameplate": r"nameplate",

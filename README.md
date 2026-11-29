@@ -267,14 +267,14 @@ uv run python eval/eval.py --fast
 
 | Visit | Fields correct | Flags found | False critical flags | Invented answers |
 | :--- | :---: | :---: | :---: | :---: |
-| dark-basement | 8/13 | 0/1 | 0 | 0 |
-| demo-lindenweg | 11/26 | 1/6 | 0 | 0 |
+| dark-basement | 9/13 | 0/1 | 0 | 0 |
+| demo-lindenweg | 12/26 | 2/6 | 0 | 0 |
 | listed-neighbour | 9/13 | 0/3 | 0 | 0 |
-| missing-photos | 16/19 | 3/4 | 1 | 0 |
-| new-build-clean | 4/14 | 0/0 | 0 | 0 |
-| **Total** | **48/85 (56 %)** | **4/14** | **1** | **0** |
+| missing-photos | 17/19 | 4/4 | 1 | 0 |
+| new-build-clean | 5/14 | 0/0 | 0 | 0 |
+| **Total** | **52/85 (61 %)** | **6/14** | **1** | **0** |
 
-Of the 85 scored items, 13/46 expected filled/conflict items and 35/39 expected empty (missing/needs_human) items are correct. Offline mode runs no photo triage and no LLM extraction (only the offline transcript parser, rules and D3 priors), so empty items score well and filled items poorly by construction. Each visit lists its expected failures under `known_failures` in its `expected.json`; the eval prints them. Live numbers depend on the Gemini models and are not stated here.
+Of the 85 scored items, 17/46 expected filled/conflict items and 35/39 expected empty (missing/needs_human) items are correct. Offline mode runs no photo triage and no LLM extraction (only the offline transcript parser, rules and D3 priors), so empty items score well and filled items poorly by construction. Each visit lists its expected failures under `known_failures` in its `expected.json`; the eval prints them. Live numbers depend on the Gemini models and are not stated here.
 
 ### Limitations
 
