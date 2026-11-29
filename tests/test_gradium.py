@@ -3,16 +3,17 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
-import json
 import math
 import struct
 import wave
 
+import gradium.speech as gradium_speech
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app.clients import gradium
+from app.clients import gradium as gradium_client
 from app.voice import app as voice_app
 
 
@@ -43,7 +44,7 @@ def _make_wav_bytes(
     return buf.getvalue()
 
 
-def test_rust_preprocess_resamples_stereo_and_trims_silence():
+def test_preprocess_resamples_stereo_and_trims_silence():
     wav = _make_wav_bytes(
         sample_rate=16_000,
         channels=2,
@@ -51,22 +52,25 @@ def test_rust_preprocess_resamples_stereo_and_trims_silence():
         lead_silence_s=0.40,
         trail_silence_s=0.40,
     )
-    prepared = asyncio.run(gradium.preprocess_audio(wav, trim_silence=True))
+    prepared = asyncio.run(gradium_client.preprocess_audio(wav, trim_silence=True))
     assert prepared.input_rate == 16_000
     assert prepared.input_channels == 2
     assert prepared.output_rate == 24_000
     assert prepared.frame_samples == 1_920
     assert prepared.trimmed_frames > 0
-    assert prepared.frame_count == len(prepared.frames)
+    assert prepared.pcm_24k.dtype == np.dtype("<i2")
+    assert prepared.pcm_24k.size == prepared.frame_count * 1_920
     assert prepared.peak > 0.3
-    # Every frame must decode to exactly 1920 * 2 bytes (80 ms at 24 kHz s16le)
-    first_pcm = base64.b64decode(prepared.frames[0].audio_b64)
-    assert len(first_pcm) == 3_840
 
 
-def test_rust_wrap_pcm_produces_valid_wav():
+def test_preprocess_rejects_corrupt_wav():
+    with pytest.raises(ValueError, match="Invalid WAV"):
+        gradium_client.preprocess_audio_sync(b"RIFF\x00\x00\x00\x00WAVEbad")
+
+
+def test_wrap_pcm_produces_valid_wav():
     pcm = struct.pack("<480h", *([1000] * 480))
-    wav_bytes = asyncio.run(gradium.wrap_pcm_to_wav(pcm, sample_rate=48_000))
+    wav_bytes = gradium_client.wrap_pcm_to_wav(pcm, sample_rate=48_000)
     with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
         assert wf.getnchannels() == 1
         assert wf.getsampwidth() == 2
@@ -74,19 +78,18 @@ def test_rust_wrap_pcm_produces_valid_wav():
         assert wf.getnframes() == 480
 
 
-def test_gradium_ws_url_allowlist():
-    assert gradium.gradium_ws_url("asr", "eu") == "wss://eu.api.gradium.ai/api/speech/asr"
-    assert gradium.gradium_ws_url("tts", "us") == "wss://us.api.gradium.ai/api/speech/tts"
-    assert gradium.gradium_ws_url("asr", "default") == "wss://api.gradium.ai/api/speech/asr"
+def test_gradium_base_url_allowlist():
+    assert gradium_client.gradium_base_url("eu") == "https://eu.api.gradium.ai/api/"
+    assert gradium_client.gradium_base_url("us") == "https://us.api.gradium.ai/api/"
+    assert gradium_client.gradium_base_url("default") == "https://api.gradium.ai/api/"
     with pytest.raises(ValueError, match="Unsupported GRADIUM_REGION"):
-        gradium.gradium_ws_url("asr", "evil.example")
+        gradium_client.gradium_base_url("evil.example")
 
 
 def test_semantic_vad_tracker_requires_consecutive_steps():
-    vad = gradium.SemanticVadTracker(threshold=0.5, required_steps=3)
+    vad = gradium_client.SemanticVadTracker(threshold=0.5, required_steps=3)
     assert not vad.observe([{"horizon_s": 0.5, "inactivity_prob": 0.7}])
     assert not vad.observe([{"horizon_s": 0.5, "inactivity_prob": 0.8}])
-    # Interruption resets counter
     assert not vad.observe([{"horizon_s": 0.5, "inactivity_prob": 0.2}])
     assert not vad.observe([{"horizon_s": 0.5, "inactivity_prob": 0.9}])
     assert not vad.observe([{"horizon_s": 0.5, "inactivity_prob": 0.9}])
@@ -94,128 +97,120 @@ def test_semantic_vad_tracker_requires_consecutive_steps():
 
 
 def test_copilot_reply_handles_hazards_and_missing_slots():
-    r1 = gradium.build_copilot_reply("Das Dach sieht nach Faserzement aus", ["Hausanschlusskasten"])
+    r1 = gradium_client.build_copilot_reply("Das Dach sieht nach Faserzement aus", ["Hausanschlusskasten"])
     assert "Asbest" in r1
     assert "Hausanschlusskasten" in r1
 
-    r2 = gradium.build_copilot_reply("Im Keller sind alte Schraubsicherungen", [])
+    r2 = gradium_client.build_copilot_reply("Im Keller sind alte Schraubsicherungen", [])
     assert "Zählerschrank" in r2
     assert "komplett" in r2
 
 
-class _FakeGradiumWS:
-    """In-memory stub verifying exact Gradium STT/TTS JSON wire frames."""
+class _FakeSDKClient:
+    """Stub for gradium.client.GradiumClient verifying exact SDK arguments."""
 
-    def __init__(self, responses: list[dict], captured: list[dict]) -> None:
-        self._responses = list(responses)
-        self._captured = captured
+    def __init__(self, *, base_url: str, api_key: str) -> None:
+        self.base_url = base_url
+        self.api_key = api_key
+        self.stt_calls: list[tuple[dict, np.ndarray, int | None]] = []
+        self.tts_calls: list[tuple[dict, str]] = []
 
-    async def __aenter__(self):
-        return self
+    async def stt(self, setup: dict, audio: np.ndarray, sample_rate: int | None = None):
+        self.stt_calls.append((setup, audio, sample_rate))
+        return gradium_speech.STTResult(
+            text="Hausanschlusskasten im Keller",
+            text_with_timestamps=[
+                gradium_speech.TextWithTimestamps(
+                    text="Hausanschlusskasten im Keller",
+                    start_s=0.24,
+                    stop_s=1.60,
+                )
+            ],
+            request_id="req-123",
+        )
 
-    async def __aexit__(self, exc_type, exc, tb):
-        return False
-
-    async def send(self, raw: str) -> None:
-        self._captured.append(json.loads(raw))
-
-    async def recv(self) -> str:
-        return json.dumps(self._responses.pop(0))
-
-    def __aiter__(self):
-        return self
-
-    async def __anext__(self) -> str:
-        if not self._responses:
-            raise StopAsyncIteration
-        return json.dumps(self._responses.pop(0))
+    async def tts(self, setup: dict, text: str):
+        self.tts_calls.append((setup, text))
+        wav = gradium_client.wrap_pcm_to_wav(struct.pack("<240h", *([500] * 240)), sample_rate=48_000)
+        return gradium_speech.TTSResult(
+            raw_data=wav,
+            sample_rate=48_000,
+            output_format="wav",
+            request_id="tts-1",
+            text_with_timestamps=[],
+        )
 
 
-def test_transcribe_audio_live_wire_protocol(monkeypatch):
+def test_transcribe_audio_uses_official_gradium_sdk(monkeypatch):
     monkeypatch.setenv("MOCK_GRADIUM", "0")
     monkeypatch.setenv("GRADIUM_API_KEY", "test-gradium-key")
     monkeypatch.setenv("GRADIUM_REGION", "eu")
 
-    sent: list[dict] = []
-    connect_calls: list[tuple[str, dict]] = []
-    server_events = [
-        {"type": "ready", "request_id": "req-123", "residency": "pinned; zone=eu"},
-        {"type": "text", "text": "Hausanschlusskasten im Keller", "start_s": 0.24},
-        {"type": "end_text", "stop_s": 1.60},
-        {"type": "end_of_stream"},
-    ]
+    created: list[_FakeSDKClient] = []
 
-    def fake_connect(url, **kwargs):
-        connect_calls.append((url, kwargs))
-        return _FakeGradiumWS(server_events, sent)
+    def fake_sdk(*, base_url: str, api_key: str):
+        inst = _FakeSDKClient(base_url=base_url, api_key=api_key)
+        created.append(inst)
+        return inst
 
-    monkeypatch.setattr(gradium.websockets, "connect", fake_connect)
+    monkeypatch.setattr(gradium_client.gradium.client, "GradiumClient", fake_sdk)
 
-    wav = _make_wav_bytes(sample_rate=24_000, duration_s=0.16)
-    result = asyncio.run(gradium.transcribe_audio(wav, language="de"))
+    wav = _make_wav_bytes(sample_rate=16_000, duration_s=0.16)
+    result = asyncio.run(gradium_client.transcribe_audio(wav, language="de"))
 
-    assert connect_calls[0][0] == "wss://eu.api.gradium.ai/api/speech/asr"
-    assert connect_calls[0][1]["additional_headers"] == {"x-api-key": "test-gradium-key"}
-    assert sent[0]["type"] == "setup"
-    assert sent[0]["input_format"] == "pcm"
-    assert sent[0]["json_config"]["language"] == "de"
-    assert "Hausanschlusskasten" in sent[0]["json_config"]["keywords"]["words"]
-    assert any(m["type"] == "audio" for m in sent)
-    assert sent[-1] == {"type": "end_of_stream"}
+    assert len(created) == 1
+    assert created[0].base_url == "https://eu.api.gradium.ai/api/"
+    assert created[0].api_key == "test-gradium-key"
+    setup, pcm, sr = created[0].stt_calls[0]
+    assert setup["input_format"] == "pcm"
+    assert setup["json_config"]["language"] == "de"
+    assert "Hausanschlusskasten" in setup["json_config"]["keywords"]["words"]
+    assert sr == 24_000
+    assert pcm.dtype == np.dtype("<i2")
 
     assert result.text == "Hausanschlusskasten im Keller"
     assert result.segments[0].stop_s == 1.60
-    assert result.residency == "pinned; zone=eu"
-    assert result.engine == "rust-gradium"
+    assert result.request_id == "req-123"
+    assert result.engine == "gradium-sdk"
 
 
-def test_synthesize_speech_live_wire_protocol(monkeypatch):
+def test_synthesize_speech_uses_official_gradium_sdk(monkeypatch):
     monkeypatch.setenv("MOCK_GRADIUM", "0")
     monkeypatch.setenv("GRADIUM_API_KEY", "test-gradium-key")
 
-    sent: list[dict] = []
-    raw_pcm = struct.pack("<240h", *([500] * 240))
-    server_events = [
-        {"type": "ready", "request_id": "tts-1", "sample_rate": 48_000, "residency": "pinned; zone=eu"},
-        {"type": "audio", "audio": base64.b64encode(raw_pcm).decode("ascii")},
-        {"type": "end_of_stream"},
-    ]
+    created: list[_FakeSDKClient] = []
 
-    monkeypatch.setattr(
-        gradium.websockets, "connect", lambda url, **kwargs: _FakeGradiumWS(server_events, sent)
-    )
+    def fake_sdk(*, base_url: str, api_key: str):
+        inst = _FakeSDKClient(base_url=base_url, api_key=api_key)
+        created.append(inst)
+        return inst
 
-    out = asyncio.run(gradium.synthesize_speech("Foto vom Hausanschlusskasten fehlt noch."))
-    assert sent[0]["type"] == "setup"
-    assert sent[0]["json_config"] == {"rewrite_rules": "de"}
-    assert sent[1] == {"type": "text", "text": "Foto vom Hausanschlusskasten fehlt noch."}
-    assert sent[2] == {"type": "end_of_stream"}
+    monkeypatch.setattr(gradium_client.gradium.client, "GradiumClient", fake_sdk)
+
+    out = asyncio.run(gradium_client.synthesize_speech("Foto vom Hausanschlusskasten fehlt noch."))
+    setup, spoken_text = created[0].tts_calls[0]
+    assert setup["output_format"] == "wav"
+    assert setup["json_config"] == {"rewrite_rules": "de"}
+    assert spoken_text == "Foto vom Hausanschlusskasten fehlt noch."
     assert out.wav_bytes[:4] == b"RIFF"
-    assert out.residency == "pinned; zone=eu"
+    assert out.engine == "gradium-sdk"
 
 
 def test_api_endpoints_auth_transcribe_and_speak(monkeypatch):
     client = TestClient(voice_app)
     wav = _make_wav_bytes(sample_rate=16_000, duration_s=0.24)
 
-    # Health works without token and sees the compiled Rust binary
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json() == {"ok": True, "voice_engine": "rust"}
+    assert health.json() == {"ok": True, "voice_engine": "gradium-sdk"}
 
-    # Fail-closed when API_TOKEN is unset
     monkeypatch.delenv("API_TOKEN", raising=False)
-    res_unconfigured = client.post(
-        "/api/voice/speak",
-        json={"text": "Hallo Uwe"},
-    )
-    assert res_unconfigured.status_code == 503
+    assert client.post("/api/voice/speak", json={"text": "Hallo Uwe"}).status_code == 503
 
     monkeypatch.setenv("API_TOKEN", "demo-secret-token")
     monkeypatch.setenv("MOCK_GRADIUM", "1")
     headers = {"Authorization": "Bearer demo-secret-token"}
 
-    # Reject missing/wrong token
     assert client.post("/api/voice/speak", json={"text": "Hallo"}).status_code == 401
     assert (
         client.post(
@@ -226,7 +221,6 @@ def test_api_endpoints_auth_transcribe_and_speak(monkeypatch):
         == 401
     )
 
-    # Transcribe valid WAV
     resp = client.post(
         "/api/voice/transcribe",
         headers=headers,
@@ -235,13 +229,17 @@ def test_api_endpoints_auth_transcribe_and_speak(monkeypatch):
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["engine"] == "rust-mock"
+    assert body["engine"] == "mock"
     assert "Hausanschlusskasten" in body["text"]
     assert body["frame_count"] >= 1
-    assert body["rust_process_us"] >= 0
+    assert body["process_ms"] >= 0
     assert len(body["segments"]) == 2
+    # Directly compatible with Sammy's `extract_transcript(resp)` on ai-layer/pipeline
+    for idx, seg in enumerate(body["segments"]):
+        assert seg["segment"] == idx
+        assert seg["speaker"] == "consultant"
+        assert isinstance(seg["text"], str) and seg["text"]
 
-    # Reject disallowed extension
     bad_ext = client.post(
         "/api/voice/transcribe",
         headers=headers,
@@ -249,7 +247,6 @@ def test_api_endpoints_auth_transcribe_and_speak(monkeypatch):
     )
     assert bad_ext.status_code == 400
 
-    # Speak returns playable WAV
     speak_resp = client.post(
         "/api/voice/speak",
         headers=headers,
@@ -265,7 +262,6 @@ def test_websocket_live_copilot_auth_and_roundtrip(monkeypatch):
     monkeypatch.setenv("MOCK_GRADIUM", "1")
     client = TestClient(voice_app)
 
-    # Unauthorized WS connection rejected with 4401
     with (
         pytest.raises(WebSocketDisconnect) as exc_info,
         client.websocket_connect("/api/voice/live"),
@@ -289,7 +285,7 @@ def test_websocket_live_copilot_auth_and_roundtrip(monkeypatch):
         )
         ready = ws.receive_json()
         assert ready["type"] == "ready"
-        assert ready["engine"] == "rust-mock"
+        assert ready["engine"] == "mock"
 
         ws.send_bytes(wav)
         ws.send_json({"type": "commit"})
@@ -297,7 +293,7 @@ def test_websocket_live_copilot_auth_and_roundtrip(monkeypatch):
         transcript = ws.receive_json()
         assert transcript["type"] == "transcript"
         assert "Wärmepumpe" in transcript["text"]
-        assert transcript["rust_process_us"] >= 0
+        assert transcript["process_ms"] >= 0
 
         reply_text = ws.receive_json()
         assert reply_text["type"] == "reply_text"
@@ -312,3 +308,253 @@ def test_websocket_live_copilot_auth_and_roundtrip(monkeypatch):
         ws.send_json({"type": "stop"})
         eos = ws.receive_json()
         assert eos["type"] == "end_of_stream"
+
+
+def test_streaming_pcm_chunk_unpadded_and_pad_frame():
+    # 1024 samples at 24 kHz must NOT be zero-padded to 1920 mid-stream.
+    pcm = struct.pack("<1024h", *([2000] * 1024))
+    chunk = gradium_client.preprocess_pcm_chunk_sync(pcm, sample_rate=24_000)
+    assert chunk.size == 1024
+    assert chunk.dtype == np.dtype("<i2")
+
+    padded = gradium_client.pad_pcm_frame(chunk)
+    assert padded.size == gradium_client.FRAME_SAMPLES
+    assert int(padded[1023]) > 0
+    assert int(padded[1024]) == 0
+
+
+def test_make_gradium_client_caches_per_region_and_key(monkeypatch):
+    monkeypatch.setenv("GRADIUM_API_KEY", "cache-key-1")
+    monkeypatch.setenv("GRADIUM_REGION", "eu")
+    created: list[_FakeSDKClient] = []
+
+    class _TrackedClient(_FakeSDKClient):
+        def __init__(self, *, base_url: str, api_key: str) -> None:
+            super().__init__(base_url=base_url, api_key=api_key)
+            created.append(self)
+
+    monkeypatch.setattr(gradium_client.gradium.client, "GradiumClient", _TrackedClient)
+
+    c1 = gradium_client.make_gradium_client()
+    c2 = gradium_client.make_gradium_client()
+    assert c1 is c2
+    assert len(created) == 1
+
+    c3 = gradium_client.make_gradium_client(region="us")
+    assert c3 is not c1
+    assert len(created) == 2
+
+
+def test_websocket_live_validation_speaker_and_tts_resilience(monkeypatch):
+    monkeypatch.setenv("API_TOKEN", "demo-secret-token")
+    monkeypatch.setenv("MOCK_GRADIUM", "1")
+    client = TestClient(voice_app)
+    headers = {"Authorization": "Bearer demo-secret-token"}
+
+    # Invalid sample_rate rejected cleanly with 4400.
+    with client.websocket_connect("/api/voice/live", headers=headers) as ws:
+        ws.send_json({"type": "start", "sample_rate": "not-an-int"})
+        err = ws.receive_json()
+        assert err["type"] == "error"
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_json()
+        assert exc_info.value.code == 4400
+
+    # Invalid speaker rejected cleanly with 4400.
+    with client.websocket_connect("/api/voice/live", headers=headers) as ws:
+        ws.send_json({"type": "start", "speaker": "attacker"})
+        err = ws.receive_json()
+        assert err["type"] == "error"
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_json()
+        assert exc_info.value.code == 4400
+
+    # Malformed frames + transient TTS error must not crash the session, and speaker propagates.
+    async def broken_tts(*args, **kwargs):
+        raise RuntimeError("upstream tts timeout")
+
+    from app import voice as voice_mod
+
+    monkeypatch.setattr(voice_mod, "synthesize_speech", broken_tts)
+    wav = _make_wav_bytes(sample_rate=16_000, duration_s=0.16)
+
+    with client.websocket_connect("/api/voice/live", headers=headers) as ws:
+        ws.send_json(
+            {
+                "type": "start",
+                "language": "de",
+                "sample_rate": 16_000,
+                "speaker": "homeowner",
+                "speak_replies": True,
+            }
+        )
+        assert ws.receive_json()["type"] == "ready"
+
+        ws.send_text("{bad json")
+        assert ws.receive_json()["type"] == "error"
+
+        ws.send_json({"type": "audio", "audio": "%%%not-base64%%%"})
+        assert ws.receive_json()["type"] == "error"
+
+        ws.send_bytes(wav)
+        ws.send_json({"type": "commit"})
+
+        transcript = ws.receive_json()
+        assert transcript["type"] == "transcript"
+        assert all(seg["speaker"] == "homeowner" for seg in transcript["segments"])
+
+        reply_text = ws.receive_json()
+        assert reply_text["type"] == "reply_text"
+
+        tts_err = ws.receive_json()
+        assert tts_err["type"] == "tts_error"
+
+        ws.send_json({"type": "stop"})
+        assert ws.receive_json()["type"] == "end_of_stream"
+
+
+def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_path):
+    from app.adapters.clickhouse_store import ClickHouseStore
+    from app.main import create_app
+    from app.pipeline.orchestrator import VisitPipeline
+
+    monkeypatch.setenv("API_TOKEN", "demo-secret-token")
+    monkeypatch.setenv("MOCK_GRADIUM", "1")
+    monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("FACT_SOURCE", "native")
+
+    pipeline = VisitPipeline(
+        storage_dir=tmp_path / "visits",
+        ch_store=ClickHouseStore(force_mode="fallback_json"),
+    )
+    app = create_app(pipeline=pipeline)
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer demo-secret-token"}
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["ai_layer"] is True
+    assert health.json()["voice_engine"] == "gradium-sdk"
+
+    created = client.post(
+        "/api/visits",
+        json={
+            "postal_code": "10115",
+            "construction_year": 1968,
+            "project_scope": ["pv", "heat_pump"],
+            "visit_label": "Lindenweg 7",
+        },
+    )
+    assert created.status_code == 201
+    visit_id = created.json()["visit_id"]
+
+    wav = _make_wav_bytes(sample_rate=16_000, duration_s=0.2)
+    # 1. REST voice note into AI Layer VisitPipeline
+    assert client.post(
+        f"/api/visits/{visit_id}/voice-note",
+        files={"audio": ("n.wav", wav, "audio/wav")},
+    ).status_code == 401
+    vn = client.post(
+        f"/api/visits/{visit_id}/voice-note",
+        headers=headers,
+        files={"audio": ("n.wav", wav, "audio/wav")},
+        data={"language": "de", "speaker": "consultant"},
+    )
+    assert vn.status_code == 200
+    vn_body = vn.json()
+    assert vn_body["visit_id"] == visit_id
+    assert vn_body["voice_engine"] == "mock"
+    assert len(vn_body["accepted_event_ids"]) == 1
+    assert vn_body["copilot_reply"]
+
+    # 2. Live WebSocket into AI Layer VisitPipeline
+    with client.websocket_connect("/api/voice/live", headers=headers) as ws:
+        ws.send_json(
+            {
+                "type": "start",
+                "language": "de",
+                "sample_rate": 16_000,
+                "visit_id": visit_id,
+                "speak_replies": False,
+            }
+        )
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_bytes(wav)
+        ws.send_json({"type": "commit"})
+        assert ws.receive_json()["type"] == "transcript"
+        pipe_evt = ws.receive_json()
+        assert pipe_evt["type"] == "pipeline_update"
+        assert pipe_evt["visit_id"] == visit_id
+        assert len(pipe_evt["accepted_event_ids"]) == 1
+        assert ws.receive_json()["type"] == "reply_text"
+        ws.send_json({"type": "stop"})
+        assert ws.receive_json()["type"] == "end_of_stream"
+
+
+def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
+    from app.adapters.clickhouse_store import ClickHouseStore
+    from app.main import create_app
+    from app.pipeline.orchestrator import VisitPipeline
+
+    monkeypatch.setenv("MOCK_GEMINI", "1")
+    monkeypatch.setenv("FACT_SOURCE", "native")
+
+    pipeline = VisitPipeline(
+        storage_dir=tmp_path / "visits",
+        ch_store=ClickHouseStore(force_mode="fallback_json"),
+    )
+    client = TestClient(create_app(pipeline=pipeline))
+    created = client.post(
+        "/api/visits",
+        json={"postal_code": "10115", "construction_year": 1968, "project_scope": ["pv", "heat_pump"]},
+    )
+    assert created.status_code == 201
+    visit_id = created.json()["visit_id"]
+
+    # Vladi's iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
+    sync = client.post(
+        f"/api/visits/{visit_id}/sync",
+        json={
+            "client_batch_id": "ios-batch-001",
+            "answers": [{"client_id": "ans-1", "slot_id": "slot-1", "value": "Yes", "captured_at": "2026-11-28T20:00:00Z"}],
+            "photos": [],
+            "audio": [
+                {
+                    "client_id": "aud-1",
+                    "zone_id": "basement",
+                    "filename": "note.wav",
+                    "duration_s": 3.5,
+                    "captured_at": "2026-11-28T20:00:00Z",
+                    "transcript": "Zählerschrank hat alte Schraubsicherungen.",
+                }
+            ],
+            "draft_facts": [
+                {
+                    "key": "meter_cabinet.fuse_type",
+                    "value": "screw_fuse",
+                    "confidence": 0.91,
+                    "source": "on_device",
+                    "validated": False,
+                    "source_photo_id": "photo-1",
+                }
+            ],
+        },
+    )
+    assert sync.status_code == 200
+    body = sync.json()
+    assert body["accepted"] is True
+    assert body["followups"] == []
+    assert len(body["accepted_event_ids"]) == 2
+
+    # iOS submit route (normal + exception) must succeed (not 404).
+    sub = client.post(
+        f"/api/visits/{visit_id}/submit",
+        json={
+            "submission_completeness": "exception",
+            "exception_reason": "access_blocked",
+            "exception_note": "Garage locked",
+            "overridden_issue_ids": [],
+        },
+    )
+    assert sub.status_code == 200
+    assert sub.json()["ok"] is True

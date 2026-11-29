@@ -1,0 +1,26 @@
+[
+  {
+    "id": "old_meter_board",
+    "description": "Wooden or pertinax mounting board: cabinet predates current TAB rules.",
+    "when": [{"fact_key": "meter_cabinet.board_material", "op": "in", "value": ["wood", "pertinax"]}],
+    "flag": {"level": "high", "kind": "overlooked", "text": "Meter cabinet on wooden/pertinax board: replacement needed before PV or heat pump connection."}
+  },
+  {
+    "id": "screw_fuses",
+    "description": "Screw-in fuses instead of circuit breakers.",
+    "when": [{"fact_key": "meter_cabinet.fuse_type", "op": "eq", "value": "screw_fuse"}],
+    "flag": {"level": "medium", "kind": "overlooked", "text": "Screw-in fuses in the meter cabinet: sub-distribution likely needs an upgrade."}
+  },
+  {
+    "id": "no_hot_water_tank",
+    "description": "No storage tank: a heat pump needs one for domestic hot water.",
+    "when": [{"fact_key": "hot_water.tank_present", "op": "eq", "value": false}],
+    "flag": {"level": "medium", "kind": "overlooked", "text": "No hot water tank: plan a storage tank with the heat pump."}
+  },
+  {
+    "id": "main_fuse_unknown",
+    "description": "Main fuse rating unknown: grid connection cannot be assessed.",
+    "when": [{"fact_key": "house_connection.main_fuse_a", "op": "missing", "value": null}],
+    "flag": {"level": "medium", "kind": "overlooked", "text": "Main fuse rating unknown: grid connection capacity cannot be assessed."}
+  }
+]

@@ -79,3 +79,17 @@ def test_safe_upload_path_prevents_traversal(tmp_path: Path):
 def test_safe_upload_path_rejects_disallowed_extensions(tmp_path: Path, bad_name: str):
     with pytest.raises(ValueError, match="Unsupported upload extension"):
         safe_upload_path(tmp_path, bad_name)
+
+
+def test_verify_bearer_token_case_insensitive_and_ws_mode(monkeypatch):
+    from app.security import verify_bearer_token
+
+    monkeypatch.delenv("API_TOKEN", raising=False)
+    assert verify_bearer_token("Bearer any", raise_on_unconfigured=False) is False
+
+    monkeypatch.setenv("API_TOKEN", "top-token-123")
+    assert verify_bearer_token("Bearer top-token-123") is True
+    assert verify_bearer_token("bearer top-token-123") is True
+    assert verify_bearer_token("Basic top-token-123") is False
+    assert verify_bearer_token("Bearer wrong") is False
+    assert verify_bearer_token(None) is False
