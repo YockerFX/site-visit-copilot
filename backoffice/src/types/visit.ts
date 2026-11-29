@@ -1,3 +1,5 @@
+// UI view model rendered by the backoffice components. Wire shapes from the backend live in
+// reonic-contracts.ts and are mapped into this model by lib/checklistYAdapter.ts.
 import type {
   CanonicalFactView,
   ChecklistItemType,

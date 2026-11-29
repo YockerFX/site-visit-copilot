@@ -1,3 +1,5 @@
+// Client-side stand-in for the D3 priors engine, used only in standalone demo mode (no
+// VITE_API_URL). The backend app/pipeline/d3_engine.py is authoritative whenever it is reachable.
 import type {
   BuildingType,
   ChecklistParentType,
@@ -114,7 +116,7 @@ export function eraBucketToApproxYear(era: EraBucket): number {
   return map[era]
 }
 
-export function resolveVnbByPlz(plz: string): { vnbName: string; mastrId: string; gitterId: string } {
+function resolveVnbByPlz(plz: string): { vnbName: string; mastrId: string; gitterId: string } {
   const prefix = plz.slice(0, 2)
   if (plz.startsWith('86')) {
     return {

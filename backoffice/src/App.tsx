@@ -209,7 +209,7 @@ function nowTimeString(): string {
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
-export function App() {
+function App() {
   const [visits, setVisits] = useState<VisitRecord[]>(hydrateDemoVisits)
   const [activeVisitId, setActiveVisitId] = useState<string>(INITIAL_VISITS[0].id)
   const [roleView, setRoleView] = useState<WorkspaceRoleView>('overview')

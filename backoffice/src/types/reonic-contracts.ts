@@ -1,4 +1,5 @@
-export const CONTRACT_VERSION = '1.0.0' as const
+// Wire contract between backend and backoffice (JSON shapes of /api/* responses).
+// checklistYAdapter.ts maps these into the UI view model in types/visit.ts.
 
 // --- Shared Enums ---
 
@@ -283,7 +284,7 @@ export interface VisitSummaryView {
 }
 
 export interface ChecklistYView {
-  contract_version: typeof CONTRACT_VERSION
+  contract_version: '1.0.0'
   visit_id: string
   checklist_id: string
   checklist_type: ChecklistParentType
