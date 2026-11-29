@@ -88,6 +88,7 @@
 		3D24DC2FDF4CCDD020508B0B /* OnDeviceAITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088F069D91467CBEBEB595E6 /* OnDeviceAITests.swift */; };
 		8B100E6A6F73E262CB10814D /* GradiumTranscriptionAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2392D2C08F97ECAD277C6B85 /* GradiumTranscriptionAdapterTests.swift */; };
 		A5A31A9ADE0A8C530E58EDB1 /* PCM16WavEncoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48097FB2B05D6A79C7F658C6 /* PCM16WavEncoderTests.swift */; };
+		C9E7AEF4A0F48A685A3AFFEA /* APIClientErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388878BC7E6C1740C1BB2573 /* APIClientErrorTests.swift */; };
 		3BC44BA80687985186A6C010 /* AppTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15EEFBC8867CF1421D38D065 /* AppTabTests.swift */; };
 		6FF773C9F66440150B1441D9 /* ChecklistModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93BDB6F144FED446117ACB10 /* ChecklistModelsTests.swift */; };
 		F16201D905A33AF96394CDC0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 24DCE895EB831B221051B4C8 /* Assets.xcassets */; };
@@ -184,6 +185,7 @@
 		69F86CE7BEB0DD5CA56FED7A /* VoiceTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTranscriptionService.swift; sourceTree = "<group>"; };
 		DBAC4BE3CB3B9DA79BB951C4 /* SiteVisitAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteVisitAPI.swift; sourceTree = "<group>"; };
 		48508F9E04373A31BE5163B5 /* VoiceAudioService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAudioService.swift; sourceTree = "<group>"; };
+		388878BC7E6C1740C1BB2573 /* APIClientErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientErrorTests.swift; sourceTree = "<group>"; };
 		524BB06EDF4EB6D369E915D6 /* AdapterAndOfflineQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdapterAndOfflineQueueTests.swift; sourceTree = "<group>"; };
 		2FED53899C10E9A018492DF7 /* AppConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfigTests.swift; sourceTree = "<group>"; };
 		15EEFBC8867CF1421D38D065 /* AppTabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTabTests.swift; sourceTree = "<group>"; };
@@ -529,6 +531,7 @@
 				243DDD08D502716ECC709278 /* Models */,
 				E9B4458E06DC1932BB588A91 /* OnDeviceAI */,
 				0F6D68DAE50656713F235CE8 /* Voice */,
+				388878BC7E6C1740C1BB2573 /* APIClientErrorTests.swift */,
 				15EEFBC8867CF1421D38D065 /* AppTabTests.swift */,
 				93BDB6F144FED446117ACB10 /* ChecklistModelsTests.swift */,
 			);
@@ -805,6 +808,7 @@
 				3D24DC2FDF4CCDD020508B0B /* OnDeviceAITests.swift in Sources */,
 				8B100E6A6F73E262CB10814D /* GradiumTranscriptionAdapterTests.swift in Sources */,
 				A5A31A9ADE0A8C530E58EDB1 /* PCM16WavEncoderTests.swift in Sources */,
+				C9E7AEF4A0F48A685A3AFFEA /* APIClientErrorTests.swift in Sources */,
 				3BC44BA80687985186A6C010 /* AppTabTests.swift in Sources */,
 				6FF773C9F66440150B1441D9 /* ChecklistModelsTests.swift in Sources */,
 			);

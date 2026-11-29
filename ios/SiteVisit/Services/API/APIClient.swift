@@ -8,6 +8,10 @@ enum APIClientError: Error, LocalizedError {
         switch self {
         case .invalidResponse:
             return "Invalid response from backend server."
+        case .httpStatus(401, _):
+            return "Backend rejected the API token (401). Set API_TOKEN in Settings."
+        case .httpStatus(404, _):
+            return "Backend does not know this visit (404)."
         case .httpStatus(let code, let body):
             return "Server returned HTTP \(code): \(body)"
         }

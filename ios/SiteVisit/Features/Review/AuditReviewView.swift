@@ -160,6 +160,12 @@ struct AuditReviewView: View {
                     Text("\(photos.count) photos • \(audioNotes.count) voice notes captured")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    // Without this every 401/404 looked like "offline"; show the real cause.
+                    if case .backendUnavailable = viewModel.phase, let error = viewModel.errorMessage {
+                        Text(error)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(ReonicTheme.Colors.danger)
+                    }
                 }
             }
         }
