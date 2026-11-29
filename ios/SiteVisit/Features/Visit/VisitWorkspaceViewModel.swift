@@ -91,13 +91,13 @@ final class VisitWorkspaceViewModel {
 
             if let currentId = visit?.visitId {
                 visit = try await api.getVisit(visitId: currentId)
-            } else if let existingDemo = availableVisits.first(where: { $0.visitId == "lindenweg-7" }) {
+            } else if let existingDemo = availableVisits.first(where: { $0.visitId == "demo-lindenweg" }) {
                 visit = try await api.getVisit(visitId: existingDemo.visitId)
             } else if let first = availableVisits.first {
                 visit = try await api.getVisit(visitId: first.visitId)
             } else if createDefaultIfMissing {
                 let created = try await api.createVisit(
-                    visitId: "lindenweg-7",
+                    visitId: "demo-lindenweg",
                     templateId: config.selectedTemplateId
                 )
                 visit = created
