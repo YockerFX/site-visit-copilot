@@ -107,7 +107,7 @@ struct MainTabView: View {
                         Task { await session.updateChoice(slotId: slotId, choice: choice) }
                     }
                 },
-                onCompleted: { wasForcePassed, reasonLabel, note in
+                onCompleted: { wasForcePassed, reasonLabel, note, openItemCount in
                     container.config.activeVisitId = nil
                     Task {
                         await container.visitListViewModel.refresh()
@@ -118,13 +118,14 @@ struct MainTabView: View {
                             visitId: visitId,
                             wasForcePassed: wasForcePassed,
                             reasonLabel: reasonLabel,
-                            note: note
+                            note: note,
+                            openItemCount: openItemCount
                         )
                     )
                 }
             )
 
-        case .auditSubmitted(let visitId, let wasForcePassed, let reasonLabel, let note):
+        case .auditSubmitted(let visitId, let wasForcePassed, let reasonLabel, let note, let openItemCount):
             let session = container.auditSession(for: visitId, initialMode: .auto)
             AuditSubmittedView(
                 visit: container.visit(for: visitId),
@@ -134,11 +135,20 @@ struct MainTabView: View {
                 wasForcePassed: wasForcePassed,
                 reasonLabel: reasonLabel,
                 note: note,
+                openItemCount: openItemCount,
                 onRefreshSync: {
                     await container.refreshSyncSnapshot()
                 },
                 onRetryUploads: {
                     await container.retryFailedUploads()
+                },
+                onNothingCaptured: {
+                    session.stepNotice = "Nothing captured yet."
+                    session.focusStep(slotId: nil)
+                    // Pop submitted and review so the step screen is on top again.
+                    for _ in 0..<2 where !path.wrappedValue.isEmpty {
+                        path.wrappedValue.removeLast()
+                    }
                 }
             ) {
                 path.wrappedValue.removeAll()
@@ -206,7 +216,7 @@ private struct AuditReviewDestination: View {
     let container: AppContainer
     let onBackToCapture: (String?) -> Void
     let onResolveConflictChoice: (String?, String) -> Void
-    let onCompleted: (Bool, String?, String?) -> Void
+    let onCompleted: (Bool, String?, String?, Int) -> Void
 
     @State private var viewModel: AuditReviewViewModel?
 

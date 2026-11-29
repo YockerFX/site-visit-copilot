@@ -8,7 +8,7 @@ struct AuditReviewView: View {
     let draftFacts: [OnDeviceDraftFact]
     let onBackToCapture: (String?) -> Void
     var onResolveConflictChoice: ((String?, String) -> Void)? = nil
-    let onCompleted: (_ wasForcePassed: Bool, _ reasonLabel: String?, _ note: String?) -> Void
+    let onCompleted: (_ wasForcePassed: Bool, _ reasonLabel: String?, _ note: String?, _ openItemCount: Int) -> Void
 
     private let submissionSteps = [
         "Sending photos and voice notes",
@@ -18,9 +18,7 @@ struct AuditReviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                speechMuteControlRow
-
+            VStack(alignment: .leading, spacing: 16) {
                 switch viewModel.phase {
                 case .idle, .submitting:
                     submittingCard
@@ -28,8 +26,8 @@ struct AuditReviewView: View {
                     completingCard
                 case .passed, .actionRequired, .backendUnavailable, .submitted:
                     if let result = viewModel.result {
-                        gateSummaryBanner(result)
-                        orderedIssuesList(result)
+                        gateHeader(result)
+                        gateItemList
                     }
                 }
             }
@@ -37,8 +35,8 @@ struct AuditReviewView: View {
             .padding(.top, 14)
             .padding(.bottom, 28)
         }
-        .background(Color.white)
-        .navigationTitle("Finish Visit")
+        .background(ReonicTheme.Colors.canvas)
+        .navigationTitle("Finish visit")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .simultaneousGesture(
@@ -53,9 +51,10 @@ struct AuditReviewView: View {
             ForcePassSheetView(viewModel: viewModel) {
                 let reasonLabel = viewModel.selectedForcePassReason.label
                 let note = viewModel.forcePassNote.trimmingCharacters(in: .whitespacesAndNewlines)
+                let openCount = viewModel.orderedIssues.count
                 Task {
                     if await viewModel.confirmForcePass() {
-                        onCompleted(true, reasonLabel, note.isEmpty ? nil : note)
+                        onCompleted(true, reasonLabel, note.isEmpty ? nil : note, openCount)
                     }
                 }
             }
@@ -70,32 +69,8 @@ struct AuditReviewView: View {
         }
     }
 
-    private var speechMuteControlRow: some View {
-        Button {
-            viewModel.toggleSpeechMute()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: viewModel.isSpeechMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(viewModel.isSpeechMuted ? ReonicTheme.Colors.textSecondary : ReonicTheme.Colors.accentIndigo)
-                Text(viewModel.isSpeechMuted ? "Voice guidance: Muted" : "Voice guidance: On")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(viewModel.isSpeechMuted ? "Unmute" : "Mute")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(ReonicTheme.Colors.primaryBlue)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight)
-            .background(ReonicTheme.Colors.neutralTint)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute voice guidance" : "Mute voice guidance")
+    private var gateItems: [GateItem] {
+        GateItemBuilder.items(from: viewModel.result?.issues ?? [])
     }
 
     private func triggerSubmission() async {
@@ -115,12 +90,12 @@ struct AuditReviewView: View {
             currentStep = 0
         }
 
-        return ReonicAccentCard(accentColor: ReonicTheme.Colors.primaryBlue) {
+        return ReonicCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Checking your visit")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -130,15 +105,18 @@ struct AuditReviewView: View {
                         if index < currentStep {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(ReonicTheme.Colors.success)
+                                .accessibilityLabel("Done")
                         } else if index == currentStep {
                             ProgressView()
                                 .scaleEffect(0.85)
+                                .accessibilityLabel("In progress")
                         } else {
                             Image(systemName: "circle")
-                                .foregroundStyle(ReonicTheme.Colors.border)
+                                .foregroundStyle(ReonicTheme.Colors.ring)
+                                .accessibilityLabel("Waiting")
                         }
                         Text(title)
-                            .font(.system(size: 19, weight: index <= currentStep ? .bold : .medium))
+                            .font(index <= currentStep ? ReonicTheme.Typography.bodyStrong : ReonicTheme.Typography.body)
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -152,141 +130,162 @@ struct AuditReviewView: View {
     }
 
     private var completingCard: some View {
-        ReonicAccentCard(accentColor: ReonicTheme.Colors.success) {
+        ReonicCard {
             HStack(spacing: 12) {
                 ProgressView()
-                Text("Sending visit to office...")
-                    .font(.system(size: 22, weight: .bold))
+                Text("Sending visit to the office")
+                    .font(ReonicTheme.Typography.title)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 8)
         }
     }
 
-    private func gateSummaryBanner(_ result: VerificationResult) -> some View {
+    // MARK: - Header
+
+    private func gateHeader(_ result: VerificationResult) -> some View {
         let isOffline = result.outcome == .backendUnavailable
-        let openCount = viewModel.orderedIssues.count
-        let isAllClear = !isOffline && openCount == 0
-
-        let icon = isOffline ? "wifi.slash" : (isAllClear ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-        let accent = isOffline ? ReonicTheme.Colors.accentIndigo : (isAllClear ? ReonicTheme.Colors.success : ReonicTheme.Colors.warning)
-        let bg = isOffline ? ReonicTheme.Colors.accentIndigoTint : (isAllClear ? ReonicTheme.Colors.successTint : ReonicTheme.Colors.warningTint)
-        let headlineText = isOffline
-            ? (result.summaryMessage.isEmpty ? "Offline. Photos and notes are saved on this phone." : result.summaryMessage)
-            : viewModel.gateSummaryText
-
-        return ReonicAccentCard(accentColor: accent, backgroundColor: bg) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: icon)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(accent)
-                        .accessibilityHidden(true)
-
-                    Text(headlineText)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Text("\(photos.count) photos · \(audioNotes.count) voice notes")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary.opacity(0.8))
-            }
+        let items = gateItems
+        let summary: String
+        let icon: String
+        let iconColor: Color
+        if isOffline {
+            summary = result.summaryMessage.isEmpty
+                ? "Offline. Photos and notes are saved on this phone."
+                : result.summaryMessage
+            icon = "wifi.slash"
+            iconColor = ReonicTheme.Colors.warning
+        } else if items.isEmpty {
+            summary = "Everything is complete. Ready to send."
+            icon = "checkmark.circle.fill"
+            iconColor = ReonicTheme.Colors.success
+        } else {
+            summary = GateItemBuilder.summaryLine(for: items)
+            icon = "exclamationmark.triangle.fill"
+            iconColor = ReonicTheme.Colors.warning
         }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(items.isEmpty && !isOffline ? "Ready to finish" : "Before you leave")
+                    .reonicHeadline()
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                voiceButton
+            }
+
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: icon)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(iconColor)
+                    .accessibilityHidden(true)
+                Text(summary)
+                    .font(ReonicTheme.Typography.bodyStrong)
+                    .foregroundStyle(ReonicTheme.Colors.textBody)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("\(photos.count) photos \u{00B7} \(audioNotes.count) voice notes")
+                .font(ReonicTheme.Typography.caption)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+        }
+        .accessibilityElement(children: .contain)
     }
+
+    private var voiceButton: some View {
+        Button {
+            viewModel.toggleSpeechMute()
+        } label: {
+            Image(systemName: viewModel.isSpeechMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(viewModel.isSpeechMuted ? ReonicTheme.Colors.textSecondary : ReonicTheme.Colors.textPrimary)
+                .frame(minWidth: 48, minHeight: 48)
+                .background(Circle().fill(ReonicTheme.Colors.secondarySurface))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute voice guidance" : "Mute voice guidance")
+    }
+
+    // MARK: - Rows
 
     @ViewBuilder
-    private func orderedIssuesList(_ result: VerificationResult) -> some View {
-        let issues = viewModel.orderedIssues
-        if !issues.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(issues) { issue in
-                    issueCard(issue)
+    private var gateItemList: some View {
+        let items = gateItems
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(items) { item in
+                    gateRow(item)
                 }
             }
         }
     }
 
-    private func issueCard(_ issue: VerificationIssue) -> some View {
-        let accent: Color = issue.isPlannerRequest
-            ? ReonicTheme.Colors.danger
-            : severityColor(issue.severity)
+    private func iconColor(for tone: GateItemTone) -> Color {
+        switch tone {
+        case .required: return ReonicTheme.Colors.danger
+        case .check: return ReonicTheme.Colors.warning
+        case .request: return ReonicTheme.Colors.textSecondary
+        }
+    }
 
-        return ReonicAccentCard(accentColor: accent) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    if issue.isPlannerRequest {
-                        StatusBadge(
-                            title: "Planner Request",
-                            systemImage: "bell.badge.fill",
-                            foreground: ReonicTheme.Colors.danger,
-                            background: ReonicTheme.Colors.dangerTint
-                        )
-                    } else {
-                        StatusBadge.forSeverity(issue.severity)
+    private func gateRow(_ item: GateItem) -> some View {
+        ReonicCard {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: item.systemImage)
+                    .font(.title3)
+                    .foregroundStyle(iconColor(for: item.tone))
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(item.statusWord.uppercased())
+                        .reonicEyebrow()
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+                    Text(item.title)
+                        .font(ReonicTheme.Typography.title)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !item.reason.isEmpty {
+                        Text(item.reason)
+                            .font(ReonicTheme.Typography.body)
+                            .foregroundStyle(ReonicTheme.Colors.textBody)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                }
 
-                if issue.isPlannerRequest {
-                    Text(LeaveSiteGateBuilder.plannerRequestDisplayText(prompt: issue.instruction))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(issue.title)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(issue.instruction)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let detail = issue.reasonDetail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary.opacity(0.75))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if issue.kind == .conflict && !issue.choices.isEmpty {
-                    VStack(spacing: 10) {
-                        ForEach(issue.choices, id: \.self) { choice in
-                            ReonicPrimaryButton(
-                                title: choice,
-                                systemImage: "checkmark.circle.fill",
-                                fillColor: ReonicTheme.Colors.primaryBlue,
-                                minHeight: ReonicTheme.Metrics.fieldButtonHeight
-                            ) {
-                                viewModel.resolveConflictChoice(issueId: issue.id, choice: choice)
-                                onResolveConflictChoice?(issue.slotId, choice)
+                    if item.isConflict {
+                        VStack(spacing: 8) {
+                            ForEach(item.choices, id: \.self) { choice in
+                                ReonicSecondaryButton(title: choice) {
+                                    viewModel.resolveConflictChoice(issueId: item.id, choice: choice)
+                                    onResolveConflictChoice?(item.slotId, choice)
+                                }
                             }
                         }
-                    }
-                } else {
-                    ReonicPrimaryButton(
-                        title: "Do it now",
-                        systemImage: "camera.fill",
-                        fillColor: issue.isPlannerRequest ? ReonicTheme.Colors.danger : ReonicTheme.Colors.primaryBlue,
-                        minHeight: ReonicTheme.Metrics.fieldButtonHeight
-                    ) {
-                        viewModel.stopSpeaking()
-                        onBackToCapture(issue.slotId)
+                        .padding(.top, 4)
+                    } else {
+                        ReonicSecondaryButton(title: "Do it now") {
+                            viewModel.stopSpeaking()
+                            onBackToCapture(item.slotId)
+                        }
+                        .padding(.top, 4)
                     }
                 }
             }
         }
+        .accessibilityElement(children: .contain)
     }
+
+    // MARK: - Bottom action
 
     @ViewBuilder
     private var bottomActionArea: some View {
         if let result = viewModel.result, viewModel.phase != .idle {
-            VStack(spacing: 10) {
+            let items = gateItems
+            VStack(spacing: 0) {
                 Divider()
                 VStack(spacing: 10) {
                     if result.outcome == .backendUnavailable {
@@ -297,55 +296,41 @@ struct AuditReviewView: View {
                         ) {
                             Task { await triggerSubmission() }
                         }
-                        ReonicSecondaryButton(
-                            title: "Leave anyway",
-                            systemImage: "exclamationmark.shield",
-                            minHeight: 60
-                        ) {
+                        ReonicSecondaryButton(title: "Leave anyway", minHeight: ReonicTheme.Metrics.minButtonHeight) {
                             viewModel.isShowingForcePassSheet = true
-                        }
-                    } else if result.outcome == .passed || viewModel.orderedIssues.isEmpty {
-                        ReonicPrimaryButton(
-                            title: "Send to office",
-                            systemImage: "checkmark.circle.fill",
-                            fillColor: ReonicTheme.Colors.success,
-                            minHeight: ReonicTheme.Metrics.fieldButtonHeight
-                        ) {
-                            Task {
-                                if await viewModel.confirmStandardFinish() {
-                                    onCompleted(false, nil, nil)
-                                }
-                            }
                         }
                     } else {
-                        ReonicPrimaryButton(
-                            title: "Check again",
-                            systemImage: "arrow.clockwise",
-                            minHeight: ReonicTheme.Metrics.fieldButtonHeight
-                        ) {
-                            Task { await triggerSubmission() }
-                        }
-                        ReonicSecondaryButton(
-                            title: "Leave anyway",
-                            systemImage: "exclamationmark.shield",
-                            minHeight: 60
-                        ) {
-                            viewModel.isShowingForcePassSheet = true
+                        switch GateItemBuilder.bottomAction(itemCount: result.outcome == .passed ? 0 : items.count) {
+                        case .finishVisit:
+                            ReonicPrimaryButton(
+                                title: "Finish visit",
+                                minHeight: ReonicTheme.Metrics.fieldButtonHeight
+                            ) {
+                                Task {
+                                    if await viewModel.confirmStandardFinish() {
+                                        onCompleted(false, nil, nil, 0)
+                                    }
+                                }
+                            }
+                        case .doFirstItem:
+                            ReonicPrimaryButton(
+                                title: "Do it now",
+                                minHeight: ReonicTheme.Metrics.fieldButtonHeight
+                            ) {
+                                viewModel.stopSpeaking()
+                                onBackToCapture(items.first?.slotId)
+                            }
+                            ReonicSecondaryButton(title: "Leave anyway", minHeight: ReonicTheme.Metrics.minButtonHeight) {
+                                viewModel.isShowingForcePassSheet = true
+                            }
                         }
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
             }
-            .background(Color.white)
-        }
-    }
-
-    private func severityColor(_ severity: FlagSeverity) -> Color {
-        switch severity {
-        case .critical: return ReonicTheme.Colors.danger
-        case .warning: return ReonicTheme.Colors.warning
-        case .info: return ReonicTheme.Colors.primaryBlue
+            .background(ReonicTheme.Colors.canvas)
         }
     }
 }

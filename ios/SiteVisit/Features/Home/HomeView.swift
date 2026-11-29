@@ -52,7 +52,6 @@ struct HomeView: View {
                 Spacer(minLength: 8)
                 SyncStatusPill(snapshot: syncSnapshot)
             }
-            DomainAccentBar()
         }
     }
 

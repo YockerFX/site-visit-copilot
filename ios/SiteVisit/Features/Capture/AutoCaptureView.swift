@@ -347,7 +347,7 @@ struct AutoCaptureView: View {
         case .holdStill:
             return (ReonicTheme.Colors.warningTint, ReonicTheme.Colors.warning, ReonicTheme.Colors.warning, "hand.raised.fill")
         case .sharp:
-            return (ReonicTheme.DomainColors.electricalTint, ReonicTheme.Colors.primaryBlue, ReonicTheme.Colors.primaryBlue, "scope")
+            return (ReonicTheme.Colors.secondarySurface, ReonicTheme.Colors.primaryBlue, ReonicTheme.Colors.primaryBlue, "scope")
         case .autoCaptured:
             return (ReonicTheme.Colors.successTint, ReonicTheme.Colors.success, ReonicTheme.Colors.success, "checkmark.circle.fill")
         case .triggerAlert:

@@ -102,7 +102,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                         id: "retake-meter-blurry",
                         kind: .retakePhoto,
                         severity: .warning,
-                        title: "Meter cabinet photo is blurry or missing",
+                        title: basementPhotos.isEmpty ? "Meter cabinet photo is missing" : "Meter cabinet photo is blurry",
                         instruction: "Turn on torch and capture a sharp front photo of the open meter cabinet.",
                         reasonDetail: "Fuse ratings and free space cannot be read clearly.",
                         slotId: "meter_cabinet_open",

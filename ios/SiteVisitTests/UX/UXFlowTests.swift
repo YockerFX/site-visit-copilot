@@ -358,4 +358,181 @@ final class UXFlowTests: XCTestCase {
             "I didn't catch that. Say it again, or take a photo of the label."
         )
     }
+
+    // MARK: - Safe-to-Leave Variant (honesty rules)
+
+    private func queue(pending: Int = 0, syncing: Int = 0, failed: Int = 0, reason: String? = nil) -> SyncQueueSnapshot {
+        SyncQueueSnapshot(
+            isOnline: true,
+            pendingCount: pending,
+            syncingCount: syncing,
+            failedCount: failed,
+            uploadedCount: 4,
+            lastSyncedAt: nil,
+            lastFailureReason: reason
+        )
+    }
+
+    func testSafeToLeaveVariantSuccessOnlyWhenQueueEmptyCapturedAndNothingOpen() {
+        let v = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 3, capturedNoteCount: 0, openItemCount: 0, leftAnyway: false
+        )
+        XCTAssertEqual(v, .safeToLeave)
+        XCTAssertTrue(v.showsSuccess)
+        XCTAssertEqual(v.headline, "Everything sent to the office. Safe to leave.")
+
+        let notesOnly = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 0, capturedNoteCount: 1, openItemCount: 0, leftAnyway: false
+        )
+        XCTAssertEqual(notesOnly, .safeToLeave)
+    }
+
+    func testSafeToLeaveVariantStillSendingShowsLiveCountWithoutSuccess() {
+        let v = SafeToLeaveResolver.variant(
+            snapshot: queue(pending: 2, syncing: 1), capturedPhotoCount: 5, capturedNoteCount: 0, openItemCount: 0, leftAnyway: false
+        )
+        XCTAssertEqual(v, .stillSending(count: 3))
+        XCTAssertFalse(v.showsSuccess)
+        XCTAssertEqual(v.headline, "3 photos still sending. Keep the app open.")
+        XCTAssertNotEqual(v.systemImage, "checkmark.circle.fill")
+
+        let one = SafeToLeaveResolver.variant(
+            snapshot: queue(syncing: 1), capturedPhotoCount: 1, capturedNoteCount: 0, openItemCount: 2, leftAnyway: true
+        )
+        XCTAssertEqual(one.headline, "1 photo still sending. Keep the app open.")
+    }
+
+    func testSafeToLeaveVariantLeftAnywayWithOpenItemsIsNeutral() {
+        let v = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 3, capturedNoteCount: 1, openItemCount: 2, leftAnyway: true
+        )
+        XCTAssertEqual(v, .sentWithOpenItems(count: 2))
+        XCTAssertFalse(v.showsSuccess)
+        XCTAssertEqual(v.headline, "Sent to the office. 2 open items noted for the planner.")
+
+        let singular = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 1, capturedNoteCount: 0, openItemCount: 1, leftAnyway: true
+        )
+        XCTAssertEqual(singular.headline, "Sent to the office. 1 open item noted for the planner.")
+    }
+
+    func testSafeToLeaveVariantOpenItemsWithoutLeaveAnywayIsNotSuccess() {
+        let v = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 3, capturedNoteCount: 0, openItemCount: 1, leftAnyway: false
+        )
+        XCTAssertEqual(v, .openItemsRemain(count: 1))
+        XCTAssertFalse(v.showsSuccess)
+    }
+
+    func testSafeToLeaveVariantNothingCapturedNeverShowsSuccess() {
+        let v = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 0, capturedNoteCount: 0, openItemCount: 0, leftAnyway: false
+        )
+        XCTAssertEqual(v, .nothingCaptured)
+        XCTAssertFalse(v.showsSuccess)
+        XCTAssertEqual(v.headline, "Nothing captured yet.")
+
+        let leftAnyway = SafeToLeaveResolver.variant(
+            snapshot: queue(), capturedPhotoCount: 0, capturedNoteCount: 0, openItemCount: 3, leftAnyway: true
+        )
+        XCTAssertEqual(leftAnyway, .nothingCaptured)
+    }
+
+    func testSafeToLeaveVariantFailedUploadWinsOverEverything() {
+        let v = SafeToLeaveResolver.variant(
+            snapshot: queue(pending: 1, failed: 2, reason: "No network"), capturedPhotoCount: 0, capturedNoteCount: 0, openItemCount: 0, leftAnyway: false
+        )
+        XCTAssertEqual(v, .uploadFailed(count: 2, reason: "No network"))
+        XCTAssertFalse(v.showsSuccess)
+    }
+
+    // MARK: - Leave-Site Gate Rows
+
+    private func issue(
+        id: String,
+        kind: VerificationIssueKind,
+        severity: FlagSeverity = .warning,
+        title: String,
+        instruction: String = "Do the thing.",
+        reason: String? = nil,
+        choices: [String] = []
+    ) -> VerificationIssue {
+        VerificationIssue(
+            id: id,
+            kind: kind,
+            severity: severity,
+            title: title,
+            instruction: instruction,
+            reasonDetail: reason,
+            slotId: "slot-\(id)",
+            zoneId: nil,
+            itemId: nil,
+            photoId: nil,
+            blocking: true,
+            isResolved: false,
+            choices: choices
+        )
+    }
+
+    func testGateItemsAreSpecificWithToneAndSummaryLine() {
+        let issues = [
+            issue(id: "m1", kind: .retakePhoto, title: "Meter cabinet photo is blurry", reason: "Fuse ratings cannot be read."),
+            issue(id: "m2", kind: .missingItem, title: "House connection box photo is missing", reason: "Needed to confirm grid amperage."),
+            issue(id: "r1", kind: .riskFlag, severity: .critical, title: "Possible asbestos garage roof", reason: "1968 build year."),
+            issue(
+                id: "c1",
+                kind: .conflict,
+                title: "Hot water tank conflict",
+                instruction: "The photo and your note disagree about hot water.",
+                choices: ["150 L tank", "Instantaneous heater"]
+            ),
+        ]
+        let items = GateItemBuilder.items(from: issues)
+        XCTAssertEqual(items.count, 4)
+
+        let meter = items.first { $0.id == "m1" }
+        XCTAssertEqual(meter?.title, "Meter cabinet photo is blurry")
+        XCTAssertEqual(meter?.reason, "Fuse ratings cannot be read")
+        XCTAssertEqual(meter?.tone, .required)
+        XCTAssertEqual(meter?.statusWord, "Missing")
+
+        let hazard = items.first { $0.id == "r1" }
+        XCTAssertEqual(hazard?.tone, .required)
+        XCTAssertEqual(hazard?.statusWord, "Hazard")
+
+        let conflict = items.first { $0.id == "c1" }
+        XCTAssertEqual(conflict?.isConflict, true)
+        XCTAssertEqual(conflict?.tone, .check)
+        XCTAssertEqual(conflict?.choices, ["150 L tank", "Instantaneous heater"])
+        XCTAssertEqual(conflict?.reason, "The photo and your note disagree about hot water")
+
+        XCTAssertEqual(GateItemBuilder.summaryLine(for: items), "2 missing \u{00B7} 2 to check")
+    }
+
+    func testGateRequestRowIsNeutralAndSummaryMentionsPlanner() {
+        let request = VerificationIssue(
+            id: "request-7",
+            kind: .missingItem,
+            severity: .info,
+            title: "Request",
+            instruction: "house connection box, cover open",
+            reasonDetail: nil,
+            slotId: "hak_photo",
+            zoneId: nil,
+            itemId: nil,
+            photoId: nil,
+            blocking: true,
+            isResolved: false
+        )
+        let items = GateItemBuilder.items(from: [request])
+        XCTAssertEqual(items.first?.tone, .request)
+        XCTAssertEqual(items.first?.title, "Planner needs: house connection box, cover open")
+        XCTAssertEqual(GateItemBuilder.summaryLine(for: items), "1 from planner")
+    }
+
+    func testGateSummaryAndBottomActionWhenNothingRemains() {
+        XCTAssertEqual(GateItemBuilder.summaryLine(for: []), "Nothing open")
+        XCTAssertEqual(GateItemBuilder.bottomAction(itemCount: 0), .finishVisit)
+        XCTAssertEqual(GateItemBuilder.bottomAction(itemCount: 2), .doFirstItem)
+    }
 }

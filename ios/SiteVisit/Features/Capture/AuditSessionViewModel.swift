@@ -35,6 +35,8 @@ final class AuditSessionViewModel {
     var focusedSlotId: String?
     private(set) var plannerRequests: [VerificationIssue] = []
     private(set) var lastStepConfirmationMessage: String?
+    /// Neutral one-line note shown above the step, for example "Nothing captured yet."
+    var stepNotice: String?
     private(set) var postShotDecision: PostShotDecision?
     private(set) var slotCaptureAttempts: [String: Int] = [:]
     private(set) var lastTalkReadBack: String?
@@ -270,6 +272,7 @@ final class AuditSessionViewModel {
         if let slotId, let slot = checklist.allSlots.first(where: { $0.id == slotId }) {
             let phrase = GuidedStepPlanner.doneSpokenPhrase(for: slot)
             lastStepConfirmationMessage = phrase
+            stepNotice = nil
             speakTransition(phrase)
             if focusedSlotId == slotId {
                 focusedSlotId = nil

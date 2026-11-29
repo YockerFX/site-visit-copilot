@@ -20,6 +20,10 @@ struct GuidedStepView: View {
                         plannerRequestsBanner
                     }
 
+                    if let notice = viewModel.stepNotice {
+                        noticeBanner(message: notice)
+                    }
+
                     if let confirmation = viewModel.lastStepConfirmationMessage {
                         confirmationBanner(message: confirmation)
                     }
@@ -42,11 +46,11 @@ struct GuidedStepView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 24)
             }
-            .background(Color.white)
+            .background(ReonicTheme.Colors.canvas)
 
             fixedBottomActionBar
         }
-        .background(Color.white)
+        .background(ReonicTheme.Colors.canvas)
         .simultaneousGesture(
             TapGesture().onEnded {
                 viewModel.stopSpeech()
@@ -71,128 +75,123 @@ struct GuidedStepView: View {
         )
 
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button {
-                    viewModel.stopSpeech()
-                    onSaveAndExit()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 17, weight: .bold))
-                            .accessibilityHidden(true)
-                        Text("Back")
-                            .font(.system(size: 17, weight: .bold))
-                    }
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 48)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(ReonicTheme.Colors.neutralTint)
-                    )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    backChip
+                    progressChip(strip: strip)
+                    voiceChip
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Save and go back")
-
-                Button {
-                    viewModel.stopSpeech()
-                    onShowChecklist()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: strip.systemImage)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(stripColor(for: strip.tone))
-                            .accessibilityHidden(true)
-                        Text(strip.text)
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        backChip
+                        Spacer(minLength: 0)
+                        voiceChip
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(stripTint(for: strip.tone))
-                    )
+                    progressChip(strip: strip)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Visit progress: \(strip.text)")
-                .accessibilityHint("Opens full checklist")
-
-                Button {
-                    viewModel.toggleSpeechMute()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: viewModel.isSpeechMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 17, weight: .bold))
-                        Text(viewModel.isSpeechMuted ? "Muted" : "Voice")
-                            .font(.system(size: 15, weight: .bold))
-                    }
-                    .foregroundStyle(viewModel.isSpeechMuted ? ReonicTheme.Colors.textSecondary : ReonicTheme.Colors.textPrimary)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 48)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(ReonicTheme.Colors.neutralTint)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute spoken guidance" : "Mute spoken guidance")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color.white)
+            .background(ReonicTheme.Colors.canvas)
 
             Divider()
         }
     }
 
-    // MARK: - Planner Requests Banner (P1-3)
+    private var backChip: some View {
+        Button {
+            viewModel.stopSpeech()
+            onSaveAndExit()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text("Back")
+                    .font(ReonicTheme.Typography.bodyStrong)
+            }
+            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 48)
+            .background(Capsule().fill(ReonicTheme.Colors.secondarySurface))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Save and go back")
+    }
+
+    private func progressChip(strip: VisitStatusStrip) -> some View {
+        Button {
+            viewModel.stopSpeech()
+            onShowChecklist()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: strip.systemImage)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(stripColor(for: strip.tone))
+                    .accessibilityHidden(true)
+                Text(strip.text)
+                    .font(ReonicTheme.Typography.bodyStrong)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .fill(ReonicTheme.Colors.secondarySurface)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Visit progress: \(strip.text)")
+        .accessibilityHint("Opens full checklist")
+    }
+
+    private var voiceChip: some View {
+        Button {
+            viewModel.toggleSpeechMute()
+        } label: {
+            Image(systemName: viewModel.isSpeechMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(viewModel.isSpeechMuted ? ReonicTheme.Colors.textSecondary : ReonicTheme.Colors.textPrimary)
+                .frame(minWidth: 48, minHeight: 48)
+                .background(Circle().fill(ReonicTheme.Colors.secondarySurface))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(viewModel.isSpeechMuted ? "Unmute spoken guidance" : "Mute spoken guidance")
+    }
+
+    // MARK: - Planner Requests Banner
 
     private var plannerRequestsBanner: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(viewModel.plannerRequests) { request in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "bell.badge.fill")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(ReonicTheme.Colors.danger)
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(LeaveSiteGateBuilder.plannerRequestDisplayText(prompt: request.instruction))
-                            .font(.system(size: 20, weight: .bold))
+                ReonicCard {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "bell")
+                            .font(.title3.weight(.semibold))
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
 
-                        if let slotId = request.slotId {
-                            Button {
-                                viewModel.focusStep(slotId: slotId)
-                            } label: {
-                                Label("Do it now", systemImage: "arrow.right.circle.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 52)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(ReonicTheme.Colors.danger)
-                                    )
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(LeaveSiteGateBuilder.plannerRequestDisplayText(prompt: request.instruction))
+                                .font(ReonicTheme.Typography.bodyStrong)
+                                .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            if let slotId = request.slotId {
+                                ReonicPrimaryButton(
+                                    title: "Do it now",
+                                    minHeight: ReonicTheme.Metrics.minButtonHeight
+                                ) {
+                                    viewModel.focusStep(slotId: slotId)
+                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ReonicTheme.Colors.dangerTint)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(ReonicTheme.Colors.danger, lineWidth: 2)
-                )
             }
         }
     }
@@ -200,79 +199,78 @@ struct GuidedStepView: View {
     // MARK: - Confirmation & Talk Feedback Banners
 
     private func confirmationBanner(message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(ReonicTheme.Colors.success)
-                .accessibilityHidden(true)
-            Text(message)
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ReonicTheme.Colors.successTint)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(ReonicTheme.Colors.success, lineWidth: 1.5)
-        )
-        .accessibilityElement(children: .combine)
-    }
-
-    private var recordingStatusCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        ReonicCard {
             HStack(spacing: 10) {
-                Circle()
-                    .fill(ReonicTheme.Colors.danger)
-                    .frame(width: 16, height: 16)
-                Text("Recording")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(ReonicTheme.Colors.danger)
-                Spacer()
-                Text(formattedDuration(viewModel.audioDurationSeconds))
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-            }
-
-            if let live = viewModel.liveTranscriptText, !live.isEmpty {
-                Text(live)
-                    .font(.system(size: 20, weight: .semibold))
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(ReonicTheme.Colors.success)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(ReonicTheme.Typography.bodyStrong)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ReonicTheme.Colors.dangerTint)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(ReonicTheme.Colors.danger, lineWidth: 2)
-        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func noticeBanner(message: String) -> some View {
+        ReonicCard {
+            HStack(spacing: 10) {
+                Image(systemName: "info.circle")
+                    .font(.title3)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(ReonicTheme.Typography.bodyStrong)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var recordingStatusCard: some View {
+        ReonicCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(ReonicTheme.Colors.danger)
+                        .frame(width: 12, height: 12)
+                        .accessibilityHidden(true)
+                    Text("Recording")
+                        .font(ReonicTheme.Typography.title)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    Spacer()
+                    Text(formattedDuration(viewModel.audioDurationSeconds))
+                        .font(.system(.title3, design: .monospaced).weight(.semibold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                }
+
+                if let live = viewModel.liveTranscriptText, !live.isEmpty {
+                    Text(live)
+                        .font(ReonicTheme.Typography.body)
+                        .foregroundStyle(ReonicTheme.Colors.textBody)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 
     private func talkReadBackCard(text: String, isRecovery: Bool) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: isRecovery ? "exclamationmark.bubble.fill" : "quote.bubble.fill")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(isRecovery ? ReonicTheme.Colors.warning : ReonicTheme.Colors.primaryBlue)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+        ReonicCard {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: isRecovery ? "exclamationmark.triangle" : "text.bubble")
+                    .font(.title3)
+                    .foregroundStyle(isRecovery ? ReonicTheme.Colors.warning : ReonicTheme.Colors.textSecondary)
+                    .accessibilityHidden(true)
+                Text(text)
+                    .font(ReonicTheme.Typography.bodyStrong)
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isRecovery ? ReonicTheme.Colors.warningTint : ReonicTheme.DomainColors.electricalTint)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isRecovery ? ReonicTheme.Colors.warning : ReonicTheme.Colors.primaryBlue, lineWidth: 1.5)
-        )
         .accessibilityElement(children: .combine)
     }
 
@@ -282,172 +280,135 @@ struct GuidedStepView: View {
         let illustration = GuidedStepPlanner.referenceIllustration(for: slot)
 
         return VStack(alignment: .leading, spacing: 16) {
-            // Headline: 28-34 pt bold
-            Text("Next: \(slot.title)")
-                .font(.system(size: 30, weight: .bold))
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(slot.required ? "REQUIRED STEP" : "OPTIONAL STEP")
+                    .reonicEyebrow()
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
-            // Reference illustration + fixed coaching hint
-            HStack(spacing: 16) {
-                Image(systemName: illustration.systemImage)
-                    .font(.system(size: 44, weight: .bold))
+                Text("Next: \(slot.title)")
+                    .reonicHeadline()
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .frame(width: 76, height: 76)
-                    .background(ReonicTheme.Colors.neutralTint)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(slot.required ? "REQUIRED STEP" : "OPTIONAL STEP")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(slot.required ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.textSecondary)
-
-                    Label(illustration.coachingHint.phrase, systemImage: "viewfinder")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(ReonicTheme.Colors.textPrimary.opacity(0.25), lineWidth: 1.5)
-            )
-
-            // Instruction (>= 20 pt bold-ish, near-black on white)
-            Text(slot.prompt)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if let hint = slot.hint, !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(hint)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary.opacity(0.8))
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            // Inline input for number / freetext slots
+            ReonicCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(slot.prompt)
+                        .font(ReonicTheme.Typography.instruction)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let hint = slot.hint, !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(hint)
+                            .font(ReonicTheme.Typography.body)
+                            .foregroundStyle(ReonicTheme.Colors.textBody)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 10) {
+                        Image(systemName: illustration.systemImage)
+                            .font(.title3)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                            .accessibilityHidden(true)
+                        Text(illustration.coachingHint.phrase)
+                            .font(ReonicTheme.Typography.bodyStrong)
+                            .foregroundStyle(ReonicTheme.Colors.textBody)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
             if slot.kind == .number {
                 HStack(spacing: 10) {
                     TextField("Enter number", text: $numericInputText)
                         .keyboardType(.decimalPad)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                         .padding(14)
-                        .background(ReonicTheme.Colors.neutralTint)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(inputBackground)
                     if let unit = slot.unit {
                         Text(unit)
-                            .font(.system(size: 22, weight: .bold))
+                            .font(ReonicTheme.Typography.title)
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     }
                 }
             } else if slot.kind == .freetext {
                 TextField("Type a short note or tap Talk below", text: $freetextInputText, axis: .vertical)
                     .lineLimit(2...4)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(ReonicTheme.Typography.body)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     .padding(14)
-                    .background(ReonicTheme.Colors.neutralTint)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(inputBackground)
             }
 
-            // "Can't do this now" link/button for every item
-            Button {
+            ReonicTertiaryButton(
+                title: "Can't do this now",
+                accessibilityLabelText: "Can't do this now for \(slot.title)"
+            ) {
                 viewModel.stopSpeech()
                 viewModel.skipTargetSlot = slot
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "forward.end.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .accessibilityHidden(true)
-                    Text("Can't do this now")
-                        .font(.system(size: 19, weight: .bold))
-                }
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .padding(.vertical, 12)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(ReonicTheme.Colors.neutralTint)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Can't do this now for \(slot.title)")
         }
     }
 
-    private var allStepsCompleteContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 40, weight: .bold))
-                    .foregroundStyle(ReonicTheme.Colors.success)
-                Text("All steps complete")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private var inputBackground: some View {
+        RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+            .fill(ReonicTheme.Colors.card)
+            .overlay(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .stroke(ReonicTheme.Colors.ring, lineWidth: ReonicTheme.Metrics.borderWidth)
+            )
+    }
 
-            Text("Tap Finish visit to run the final check before you leave.")
-                .font(.system(size: 21, weight: .semibold))
+    private var allStepsCompleteContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("All steps complete")
+                .reonicHeadline()
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("Finish the visit to run the final check before you leave.")
+                .font(ReonicTheme.Typography.instruction)
+                .foregroundStyle(ReonicTheme.Colors.textBody)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 12)
     }
 
-    // MARK: - Fixed Bottom Action Buttons (>= 76 pt tall)
+    // MARK: - Fixed Bottom Action Buttons (76 pt field buttons)
 
     private var fixedBottomActionBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             Divider()
 
             VStack(spacing: 10) {
                 if let slot = viewModel.currentStepSlot {
                     primaryActionButtons(for: slot)
                     talkButton(for: slot)
+                    ReonicTertiaryButton(title: "Finish visit", minHeight: 48) {
+                        viewModel.stopSpeech()
+                        onFinishVisit()
+                    }
                 } else {
                     ReonicPrimaryButton(
                         title: "Finish visit",
-                        systemImage: "checkmark.circle.fill",
-                        fillColor: ReonicTheme.Colors.success,
                         minHeight: ReonicTheme.Metrics.fieldButtonHeight
                     ) {
                         viewModel.stopSpeech()
                         onFinishVisit()
                     }
                 }
-
-                if viewModel.currentStepSlot != nil {
-                    Button {
-                        viewModel.stopSpeech()
-                        onFinishVisit()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "flag.checkered")
-                                .font(.system(size: 16, weight: .bold))
-                                .accessibilityHidden(true)
-                            Text("Finish visit")
-                                .font(.system(size: 18, weight: .bold))
-                        }
-                        .foregroundStyle(ReonicTheme.Colors.primaryBlue)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.plain)
-                }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
         }
-        .background(Color.white)
+        .background(ReonicTheme.Colors.canvas)
     }
 
     @ViewBuilder
@@ -457,7 +418,6 @@ struct GuidedStepView: View {
             ReonicPrimaryButton(
                 title: "Take photo",
                 systemImage: "camera.fill",
-                fillColor: ReonicTheme.Colors.primaryBlue,
                 minHeight: ReonicTheme.Metrics.fieldButtonHeight
             ) {
                 viewModel.stopSpeech()
@@ -470,7 +430,6 @@ struct GuidedStepView: View {
                     ReonicPrimaryButton(
                         title: choice,
                         systemImage: slot.selectedChoice == choice ? "checkmark.circle.fill" : "circle",
-                        fillColor: ReonicTheme.Colors.primaryBlue,
                         minHeight: ReonicTheme.Metrics.fieldButtonHeight
                     ) {
                         Task { await viewModel.updateChoice(slotId: slot.id, choice: choice) }
@@ -481,8 +440,6 @@ struct GuidedStepView: View {
         case .number:
             ReonicPrimaryButton(
                 title: "Save answer",
-                systemImage: "checkmark.circle.fill",
-                fillColor: ReonicTheme.Colors.primaryBlue,
                 minHeight: ReonicTheme.Metrics.fieldButtonHeight,
                 isDisabled: Double(numericInputText.replacingOccurrences(of: ",", with: ".")) == nil
             ) {
@@ -496,8 +453,6 @@ struct GuidedStepView: View {
         case .freetext:
             ReonicPrimaryButton(
                 title: "Save note",
-                systemImage: "checkmark.circle.fill",
-                fillColor: ReonicTheme.Colors.primaryBlue,
                 minHeight: ReonicTheme.Metrics.fieldButtonHeight,
                 isDisabled: freetextInputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ) {
@@ -513,16 +468,24 @@ struct GuidedStepView: View {
         }
     }
 
+    @ViewBuilder
     private func talkButton(for slot: ChecklistSlot) -> some View {
-        let isRec = viewModel.isRecordingAudio
-        return ReonicPrimaryButton(
-            title: isRec ? "Stop talking · \(formattedDuration(viewModel.audioDurationSeconds))" : "Talk",
-            systemImage: isRec ? "stop.circle.fill" : "mic.fill",
-            fillColor: isRec ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textPrimary,
-            minHeight: ReonicTheme.Metrics.fieldButtonHeight
-        ) {
-            Task {
-                await viewModel.toggleAudioRecording(zoneId: slot.zoneId, slotId: slot.id)
+        if viewModel.isRecordingAudio {
+            ReonicPrimaryButton(
+                title: "Stop \u{00B7} \(formattedDuration(viewModel.audioDurationSeconds))",
+                systemImage: "stop.circle.fill",
+                fillColor: ReonicTheme.Colors.danger,
+                minHeight: ReonicTheme.Metrics.fieldButtonHeight
+            ) {
+                Task { await viewModel.toggleAudioRecording(zoneId: slot.zoneId, slotId: slot.id) }
+            }
+        } else {
+            ReonicSecondaryButton(
+                title: "Talk",
+                systemImage: "mic.fill",
+                minHeight: ReonicTheme.Metrics.fieldButtonHeight
+            ) {
+                Task { await viewModel.toggleAudioRecording(zoneId: slot.zoneId, slotId: slot.id) }
             }
         }
     }
@@ -543,18 +506,9 @@ struct GuidedStepView: View {
     private func stripColor(for tone: StatusStripTone) -> Color {
         switch tone {
         case .saved: return ReonicTheme.Colors.success
-        case .sending: return ReonicTheme.Colors.primaryBlue
+        case .sending: return ReonicTheme.Colors.textPrimary
         case .offline: return ReonicTheme.Colors.warning
         case .failed: return ReonicTheme.Colors.danger
-        }
-    }
-
-    private func stripTint(for tone: StatusStripTone) -> Color {
-        switch tone {
-        case .saved: return ReonicTheme.Colors.successTint
-        case .sending: return ReonicTheme.DomainColors.electricalTint
-        case .offline: return ReonicTheme.Colors.warningTint
-        case .failed: return ReonicTheme.Colors.dangerTint
         }
     }
 

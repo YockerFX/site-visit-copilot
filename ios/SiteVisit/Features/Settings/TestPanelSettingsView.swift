@@ -62,7 +62,7 @@ struct TestPanelSettingsView: View {
                         title: "Dev Build Flavor (Local Networking Enabled)",
                         systemImage: "hammer.fill",
                         foreground: ReonicTheme.Colors.accentIndigo,
-                        background: ReonicTheme.DomainColors.electricalTint
+                        background: ReonicTheme.Colors.secondarySurface
                     )
                 }
 
@@ -314,7 +314,7 @@ struct TestPanelSettingsView: View {
                                 .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight)
                                 .background(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(isSelected ? ReonicTheme.DomainColors.electricalTint : ReonicTheme.Colors.canvas)
+                                        .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.canvas)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -384,7 +384,7 @@ struct TestPanelSettingsView: View {
                         .frame(minHeight: 48)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isSelected ? ReonicTheme.DomainColors.electricalTint : ReonicTheme.Colors.canvas)
+                                .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.canvas)
                         )
                     }
                     .buttonStyle(.plain)

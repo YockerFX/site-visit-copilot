@@ -3,7 +3,7 @@ import SwiftUI
 struct ReonicPrimaryButton: View {
     let title: String
     var systemImage: String?
-    var fillColor: Color = ReonicTheme.Colors.primaryBlue
+    var fillColor: Color = ReonicTheme.Colors.ink
     var minHeight: CGFloat = ReonicTheme.Metrics.primaryCTAHeight
     var isLoading: Bool = false
     var isDisabled: Bool = false
@@ -14,25 +14,27 @@ struct ReonicPrimaryButton: View {
             HStack(spacing: 10) {
                 if isLoading {
                     ProgressView()
-                        .tint(.white)
+                        .tint(ReonicTheme.Colors.onInk)
                 } else if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.title3.weight(.bold))
+                        .font(.title3.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
                 Text(title)
-                    .font(.system(.title3, design: .default, weight: .bold))
+                    .font(ReonicTheme.Typography.button)
                     .multilineTextAlignment(.center)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(isDisabled || isLoading ? ReonicTheme.Colors.textSecondary : ReonicTheme.Colors.onInk)
             .frame(maxWidth: .infinity, minHeight: minHeight)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isDisabled || isLoading ? ReonicTheme.Colors.textSecondary.opacity(0.45) : fillColor)
+                Capsule()
+                    .fill(isDisabled || isLoading ? ReonicTheme.Colors.border : fillColor)
             )
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(isDisabled || isLoading)
@@ -42,7 +44,8 @@ struct ReonicPrimaryButton: View {
 struct ReonicSecondaryButton: View {
     let title: String
     var systemImage: String?
-    var foregroundColor: Color = ReonicTheme.Colors.textPrimary
+    var foregroundColor: Color = ReonicTheme.Colors.textBody
+    /// Kept for source compatibility. Secondary pills are filled, not outlined.
     var borderColor: Color = ReonicTheme.Colors.border
     var minHeight: CGFloat = ReonicTheme.Metrics.minButtonHeight
     var isDisabled: Bool = false
@@ -54,31 +57,76 @@ struct ReonicSecondaryButton: View {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.body.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
                 Text(title)
-                    .font(.system(.headline, design: .default, weight: .semibold))
+                    .font(ReonicTheme.Typography.bodyStrong)
                     .multilineTextAlignment(.center)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(isDisabled ? ReonicTheme.Colors.textSecondary : foregroundColor)
             .frame(maxWidth: .infinity, minHeight: minHeight)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(ReonicTheme.Colors.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(borderColor, lineWidth: 1.5)
-            )
+            .background(Capsule().fill(ReonicTheme.Colors.secondarySurface))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
     }
 }
 
+/// Text-only action for low-emphasis choices ("Can't do this now", "Finish visit").
+struct ReonicTertiaryButton: View {
+    let title: String
+    var systemImage: String?
+    var minHeight: CGFloat = 56
+    var accessibilityLabelText: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.body.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(ReonicTheme.Typography.bodyStrong)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(ReonicTheme.Colors.textBody)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabelText ?? title)
+    }
+}
+
+/// White surface, 1 pt zinc border, 10 pt radius, no shadow.
+struct ReonicCard<Content: View>: View {
+    var backgroundColor: Color = ReonicTheme.Colors.card
+    var padding: CGFloat = ReonicTheme.Metrics.cardPadding
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(backgroundColor)
+            .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .stroke(ReonicTheme.Colors.border, lineWidth: ReonicTheme.Metrics.borderWidth)
+            )
+    }
+}
+
+/// Source-compatible wrapper. The coloured accent stripe is intentionally not drawn any more.
 struct ReonicAccentCard<Content: View>: View {
     var accentColor: Color?
     var backgroundColor: Color = ReonicTheme.Colors.card
@@ -86,35 +134,7 @@ struct ReonicAccentCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        HStack(spacing: 0) {
-            if let accentColor {
-                Rectangle()
-                    .fill(accentColor)
-                    .frame(width: ReonicTheme.Metrics.accentStripeWidth)
-            }
-            content()
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
-        )
-    }
-}
-
-struct DomainAccentBar: View {
-    var body: some View {
-        HStack(spacing: 4) {
-            Capsule().fill(ReonicTheme.DomainColors.solarTint)
-            Capsule().fill(ReonicTheme.DomainColors.batteryTint)
-            Capsule().fill(ReonicTheme.DomainColors.electricalTint)
-            Capsule().fill(ReonicTheme.DomainColors.heatPumpTint)
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
+        ReonicCard(backgroundColor: backgroundColor, padding: padding, content: content)
     }
 }
 
@@ -126,142 +146,74 @@ struct JobTypeTagRow: View {
             ForEach(jobTypes) { type in
                 HStack(spacing: 5) {
                     Image(systemName: type.systemImage)
-                        .font(.caption.weight(.bold))
-                    Text(type.displayName)
                         .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text(type.displayName)
+                        .font(.footnote.weight(.semibold))
                 }
-                .foregroundStyle(ReonicTheme.DomainColors.foreground(for: type))
+                .foregroundStyle(ReonicTheme.Colors.textBody)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(ReonicTheme.DomainColors.tint(for: type))
-                )
+                .background(Capsule().fill(ReonicTheme.Colors.secondarySurface))
             }
         }
     }
 }
 
+/// Small neutral chip: coloured icon plus a word. The fill is always neutral.
 struct StatusBadge: View {
     let title: String
     let systemImage: String
     let foreground: Color
-    let background: Color
+    var background: Color = ReonicTheme.Colors.secondarySurface
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: systemImage)
-                .font(.caption.weight(.bold))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(foreground)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(ReonicTheme.Colors.textBody)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(foreground)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Capsule().fill(background))
+        .background(Capsule().fill(ReonicTheme.Colors.secondarySurface))
         .accessibilityElement(children: .combine)
     }
 
     static func forVisitStatus(_ status: VisitStatus) -> StatusBadge {
+        let color: Color
         switch status {
-        case .notStarted:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.textSecondary,
-                background: ReonicTheme.Colors.neutralTint
-            )
-        case .inProgress:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.primaryBlue,
-                background: ReonicTheme.DomainColors.electricalTint
-            )
-        case .needsFollowUp:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.warning,
-                background: ReonicTheme.Colors.warningTint
-            )
-        case .submitted:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.success,
-                background: ReonicTheme.Colors.successTint
-            )
-        case .forcePassed:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.warning,
-                background: ReonicTheme.Colors.warningTint
-            )
+        case .notStarted: color = ReonicTheme.Colors.textSecondary
+        case .inProgress: color = ReonicTheme.Colors.ink
+        case .needsFollowUp, .forcePassed: color = ReonicTheme.Colors.warning
+        case .submitted: color = ReonicTheme.Colors.success
         }
+        return StatusBadge(title: status.label, systemImage: status.systemImage, foreground: color)
     }
 
     static func forSlotStatus(_ status: SlotStatus) -> StatusBadge {
+        let color: Color
         switch status {
-        case .pending:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.textSecondary,
-                background: ReonicTheme.Colors.neutralTint
-            )
-        case .captured, .verified:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.success,
-                background: ReonicTheme.Colors.successTint
-            )
-        case .skipped:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.textSecondary,
-                background: ReonicTheme.Colors.neutralTint
-            )
-        case .retakeNeeded:
-            return StatusBadge(
-                title: status.label,
-                systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.danger,
-                background: ReonicTheme.Colors.dangerTint
-            )
+        case .pending, .skipped: color = ReonicTheme.Colors.textSecondary
+        case .captured, .verified: color = ReonicTheme.Colors.success
+        case .retakeNeeded: color = ReonicTheme.Colors.danger
         }
+        return StatusBadge(title: status.label, systemImage: status.systemImage, foreground: color)
     }
 
     static func forSeverity(_ severity: FlagSeverity) -> StatusBadge {
+        let color: Color
         switch severity {
-        case .info:
-            return StatusBadge(
-                title: severity.label,
-                systemImage: severity.systemImage,
-                foreground: ReonicTheme.Colors.primaryBlue,
-                background: ReonicTheme.DomainColors.electricalTint
-            )
-        case .warning:
-            return StatusBadge(
-                title: severity.label,
-                systemImage: severity.systemImage,
-                foreground: ReonicTheme.Colors.warning,
-                background: ReonicTheme.Colors.warningTint
-            )
-        case .critical:
-            return StatusBadge(
-                title: severity.label,
-                systemImage: severity.systemImage,
-                foreground: ReonicTheme.Colors.danger,
-                background: ReonicTheme.Colors.dangerTint
-            )
+        case .info: color = ReonicTheme.Colors.textSecondary
+        case .warning: color = ReonicTheme.Colors.warning
+        case .critical: color = ReonicTheme.Colors.danger
         }
+        return StatusBadge(title: severity.label, systemImage: severity.systemImage, foreground: color)
     }
 }
 
@@ -276,7 +228,7 @@ struct SyncStatusPill: View {
     private var displayTuple: (String, String, Color, Color) {
         let title = SyncStatusFormatter.statusText(for: snapshot)
         if snapshot.syncingCount > 0 {
-            return (title, "arrow.triangle.2.circlepath", ReonicTheme.Colors.primaryBlue, ReonicTheme.DomainColors.electricalTint)
+            return (title, "arrow.triangle.2.circlepath", ReonicTheme.Colors.ink, ReonicTheme.Colors.secondarySurface)
         }
         if snapshot.failedCount > 0 {
             return (title, "exclamationmark.icloud", ReonicTheme.Colors.danger, ReonicTheme.Colors.dangerTint)
@@ -323,7 +275,7 @@ struct WaveformCard: View {
                 ForEach(Array(barMultipliers.enumerated()), id: \.offset) { _, multiplier in
                     let activeLevel = isRecording ? max(0.2, CGFloat(meterLevel) * multiplier) : 0.18
                     Capsule()
-                        .fill(isRecording ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.border)
+                        .fill(isRecording ? ReonicTheme.Colors.ink : ReonicTheme.Colors.border)
                         .frame(width: 4, height: max(6, activeLevel * 28))
                 }
             }

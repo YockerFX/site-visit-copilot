@@ -1,61 +1,83 @@
 import SwiftUI
 
+/// Design tokens measured on reonic.com (Nov 2026). Monochrome first: colour is used only
+/// for status meaning, always paired with an icon and a word. No shadows, no gradients.
 enum ReonicTheme {
     enum Colors {
-        static let canvas = Color(hex: 0xF8F9FA)
+        // Surfaces
+        static let canvas = Color(hex: 0xFDFDFB)
         static let card = Color(hex: 0xFFFFFF)
-        static let border = Color(hex: 0xE5E7EB)
-        static let primaryBlue = Color(hex: 0x2563EB)
-        static let primaryBluePressed = Color(hex: 0x1D4ED8)
-        static let accentIndigo = Color(hex: 0x4338CA)
-        static let accentIndigoTint = Color(hex: 0xEEF2FF)
-        static let textPrimary = Color(hex: 0x111827)
-        static let textSecondary = Color(hex: 0x6B7280)
-        static let success = Color(hex: 0x16A34A)
-        static let successTint = Color(hex: 0xDCFCE7)
-        static let warning = Color(hex: 0xD97706)
-        static let warningTint = Color(hex: 0xFEF3C7)
-        static let danger = Color(hex: 0xDC2626)
-        static let dangerTint = Color(hex: 0xFEE2E2)
-        static let neutralTint = Color(hex: 0xF3F4F6)
-    }
+        static let border = Color(hex: 0xE4E4E7)
+        static let secondarySurface = Color(hex: 0xF4F4F5)
+        static let ring = Color(hex: 0xA1A1AA)
 
-    enum DomainColors {
-        static let solarTint = Color(hex: 0xFEF3C7)
-        static let solarForeground = Color(hex: 0x92400E)
-        static let batteryTint = Color(hex: 0xDCFCE7)
-        static let batteryForeground = Color(hex: 0x166534)
-        static let electricalTint = Color(hex: 0xDBEAFE)
-        static let electricalForeground = Color(hex: 0x1E40AF)
-        static let heatPumpTint = Color(hex: 0xFEE2E2)
-        static let heatPumpForeground = Color(hex: 0x991B1B)
+        // Ink and text
+        static let ink = Color(hex: 0x1B1D20)
+        static let onInk = Color(hex: 0xFDFDFB)
+        static let textPrimary = Color(hex: 0x1B1D20)
+        static let textBody = Color(hex: 0x3F3F46)
+        /// Brand zinc-500 (#71717A) darkened so it stays >= 4.5:1 on #F4F4F5 as well as on white.
+        static let textSecondary = Color(hex: 0x63636B)
 
-        static func tint(for jobType: JobType) -> Color {
-            switch jobType {
-            case .pv: return solarTint
-            case .battery: return batteryTint
-            case .wallbox: return electricalTint
-            case .heatPump: return heatPumpTint
-            }
-        }
+        // Status. Text-safe on white and on #F4F4F5 (>= 4.5:1). Never used alone to convey meaning.
+        static let success = Color(hex: 0x047857)
+        static let warning = Color(hex: 0xB45309)
+        /// Brand destructive is #E5533F; this is the same hue darkened for 4.5:1 text contrast.
+        static let danger = Color(hex: 0xC93B28)
 
-        static func foreground(for jobType: JobType) -> Color {
-            switch jobType {
-            case .pv: return solarForeground
-            case .battery: return batteryForeground
-            case .wallbox: return electricalForeground
-            case .heatPump: return heatPumpForeground
-            }
-        }
+        // Compatibility aliases for screens not yet reworked. They resolve to neutral
+        // monochrome values, so legacy call sites inherit the brand without colour blocks.
+        static let neutralTint = secondarySurface
+        static let successTint = secondarySurface
+        static let warningTint = secondarySurface
+        static let dangerTint = secondarySurface
+        static let primaryBlue = ink
+        static let primaryBluePressed = Color(hex: 0x33363B)
+        static let accentIndigo = textBody
+        static let accentIndigoTint = secondarySurface
     }
 
     enum Metrics {
         static let minButtonHeight: CGFloat = 60
         static let primaryCTAHeight: CGFloat = 64
         static let fieldButtonHeight: CGFloat = 76
-        static let cardCornerRadius: CGFloat = 14
+        static let cardCornerRadius: CGFloat = 10
         static let cardPadding: CGFloat = 16
+        static let borderWidth: CGFloat = 1
         static let accentStripeWidth: CGFloat = 4
+    }
+
+    /// SF Pro through system text styles, so every size follows Dynamic Type.
+    enum Typography {
+        static let display = Font.system(.largeTitle, design: .default, weight: .semibold)
+        static let headline = Font.system(.title, design: .default, weight: .semibold)
+        static let title = Font.system(.title3, design: .default, weight: .semibold)
+        static let instruction = Font.system(.title3, design: .default, weight: .regular)
+        static let body = Font.system(.body, design: .default, weight: .regular)
+        static let bodyStrong = Font.system(.body, design: .default, weight: .semibold)
+        static let button = Font.system(.title3, design: .default, weight: .semibold)
+        static let label = Font.system(.subheadline, design: .default, weight: .semibold)
+        static let caption = Font.system(.subheadline, design: .default, weight: .regular)
+    }
+}
+
+extension Text {
+    /// Semibold display headline with the slight negative tracking used on reonic.com.
+    func reonicHeadline() -> Text {
+        self.font(ReonicTheme.Typography.headline).tracking(-0.5)
+    }
+
+    func reonicDisplay() -> Text {
+        self.font(ReonicTheme.Typography.display).tracking(-0.7)
+    }
+
+    func reonicTitle() -> Text {
+        self.font(ReonicTheme.Typography.title).tracking(-0.3)
+    }
+
+    /// Small uppercase label such as "REQUIRED STEP".
+    func reonicEyebrow() -> Text {
+        self.font(ReonicTheme.Typography.label).tracking(0.6)
     }
 }
 

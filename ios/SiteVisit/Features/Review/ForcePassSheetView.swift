@@ -12,8 +12,8 @@ struct ForcePassSheetView: View {
                     summaryBox
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("SELECT EXCEPTION REASON")
-                            .font(.caption.weight(.bold))
+                        Text("REASON")
+                            .font(ReonicTheme.Typography.label)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
                         ForEach(ForcePassReason.allCases) { reason in
@@ -38,7 +38,7 @@ struct ForcePassSheetView: View {
                                 .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight, alignment: .leading)
                                 .background(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(isSelected ? ReonicTheme.DomainColors.electricalTint : ReonicTheme.Colors.card)
+                                        .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.card)
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -51,13 +51,13 @@ struct ForcePassSheetView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text(viewModel.selectedForcePassReason == .other
-                             ? "NOTE FOR OFFICE PLANNER (REQUIRED)"
-                             : "NOTE FOR OFFICE PLANNER (OPTIONAL)")
-                            .font(.caption.weight(.bold))
+                             ? "NOTE FOR THE PLANNER (REQUIRED)"
+                             : "NOTE FOR THE PLANNER (OPTIONAL)")
+                            .font(ReonicTheme.Typography.label)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
                         TextField(
-                            "Add a short note for the office planner (optional)",
+                            "Add a short note for the planner",
                             text: $viewModel.forcePassNote,
                             axis: .vertical
                         )
@@ -72,7 +72,7 @@ struct ForcePassSheetView: View {
                     }
 
                     Toggle(isOn: $viewModel.forcePassConfirmed) {
-                        Text("I confirm that all accessible site evidence is captured and ready for the office.")
+                        Text("I have captured everything I can reach on site.")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     }
@@ -88,20 +88,19 @@ struct ForcePassSheetView: View {
                 .padding(16)
             }
             .background(ReonicTheme.Colors.canvas)
-            .navigationTitle("Force Pass Audit")
+            .navigationTitle("Leave with open items")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
                     Divider()
                     VStack(spacing: 10) {
                         ReonicPrimaryButton(
-                            title: "Confirm Force Pass & Submit",
-                            systemImage: "checkmark.shield.fill",
-                            fillColor: ReonicTheme.Colors.warning,
+                            title: "Send to office",
+                            systemImage: "paperplane.fill",
                             isDisabled: !viewModel.canConfirmForcePass,
                             action: onConfirm
                         )
-                        ReonicSecondaryButton(title: "Go Back to Checks") {
+                        ReonicSecondaryButton(title: "Back to checks") {
                             dismiss()
                         }
                     }
@@ -117,15 +116,15 @@ struct ForcePassSheetView: View {
         let openIssues = viewModel.result?.unresolvedIssues ?? []
         let summaryText: String
         if openIssues.isEmpty {
-            summaryText = "Submitting with offline / manual field exception."
+            summaryText = "Sending with a field exception."
         } else {
             let titles = openIssues.map(\.title).joined(separator: ", ")
-            summaryText = "Overriding \(openIssues.count) open checks: \(titles)"
+            summaryText = "\(openIssues.count) open \(openIssues.count == 1 ? "item" : "items") will be noted for the planner: \(titles)"
         }
 
         return ReonicAccentCard(accentColor: ReonicTheme.Colors.warning, backgroundColor: ReonicTheme.Colors.warningTint) {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Field Exception Override", systemImage: "exclamationmark.shield.fill")
+                Label("Open items", systemImage: "exclamationmark.triangle.fill")
                     .font(.headline)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 Text(summaryText)
