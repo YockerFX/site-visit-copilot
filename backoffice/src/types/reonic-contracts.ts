@@ -116,6 +116,7 @@ export interface ProvenanceBadge {
   speaker?: string | null
   photo_id?: string | null
   confidence?: number | null // 0..1
+  candidate_value?: string | null // value this source asserted (conflict cards)
   captured_at?: string | null // ISO-8601 UTC
 }
 
@@ -321,6 +322,21 @@ export interface FlagPatchRequest {
   override_item_id?: string | null
   override_part_id?: string | null
   override_value?: string | null
+}
+
+export interface PhotoRequestCreate {
+  item_id: string
+  actor?: 'planner' | 'consultant'
+}
+
+export interface PhotoRequestView {
+  request_id: string
+  visit_id: string
+  item_id: string
+  item_title: string
+  status: 'open' | 'fulfilled'
+  requested_by: string
+  requested_at: string
 }
 
 // --- Stream: SSE (GET /api/visits/{id}/events) & Errors ---

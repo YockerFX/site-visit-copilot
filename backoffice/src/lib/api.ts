@@ -9,6 +9,8 @@ import type {
   FlagView,
   ItemPatchRequest,
   ItemView,
+  PhotoRequestCreate,
+  PhotoRequestView,
   ReonicStrictExport,
   SSEEventPayload,
   SyncPackResponse,
@@ -208,6 +210,24 @@ export async function createVisitFromD1(intake: D1Intake): Promise<ChecklistYVie
 export async function fetchChecklistY(visitId: string): Promise<ChecklistYView> {
   return requestJson<ChecklistYView>(
     `/api/visits/${encodeURIComponent(visitId)}/checklist-y`,
+    { method: 'GET' },
+  )
+}
+
+// Idempotent on the server: a second request for the same item returns the open one.
+export async function createPhotoRequest(
+  visitId: string,
+  payload: PhotoRequestCreate,
+): Promise<PhotoRequestView> {
+  return requestJson<PhotoRequestView>(
+    `/api/visits/${encodeURIComponent(visitId)}/photo-requests`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  )
+}
+
+export async function listPhotoRequests(visitId: string): Promise<PhotoRequestView[]> {
+  return requestJson<PhotoRequestView[]>(
+    `/api/visits/${encodeURIComponent(visitId)}/photo-requests`,
     { method: 'GET' },
   )
 }
