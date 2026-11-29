@@ -1084,7 +1084,7 @@ def _write_eval_run_to_clickhouse(
                 )
                 return True
             except Exception as exc:  # noqa: BLE001
-                log.warning("ClickHouse eval_runs insert failed; writing to fallback: %s", exc)
+                log.warning("ClickHouse eval_runs insert failed; writing to fallback: %s", type(exc).__name__)
         fallback = getattr(ch_store, "_fallback", None)
         if isinstance(fallback, InMemorySeedFallback):
             fallback._eval_runs.append(row)

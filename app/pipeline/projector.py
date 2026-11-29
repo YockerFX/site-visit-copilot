@@ -107,6 +107,8 @@ class VisitState:
     photo_idempotency: dict[str, str] = field(default_factory=dict)
     vision_observations: list[VisionObservationPayload] = field(default_factory=list)
     seen_sync_keys: set[str] = field(default_factory=set)
+    # Photos whose AI analysis failed; shown as a flag so 'not analysed' never looks like 'nothing found'.
+    analysis_failed_photos: set[str] = field(default_factory=set)
     patch_idempotency: dict[str, dict[str, Any]] = field(default_factory=dict)
     item_revisions: dict[str, int] = field(default_factory=dict)
     manual_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -1201,6 +1203,19 @@ class ChecklistProjector:
                         )
                     ],
                     flywheel_provenance=card.flywheel_provenance,
+                )
+            )
+
+        for photo_id in sorted(visit_state.analysis_failed_photos):
+            _append_flag(
+                FlagView(
+                    flag_id=f"flag:analysis_failed:{photo_id}",
+                    visit_id=visit_state.visit_id,
+                    reason=ReviewReason.LOW_CONFIDENCE,
+                    severity="warning",
+                    title=f"Photo not analysed ({photo_id})",
+                    detail="The AI photo step failed for this photo, so 'no finding' is not evidence. Check it by eye or upload it again.",
+                    rule_code="PHOTO-NOT-ANALYSED",
                 )
             )
 

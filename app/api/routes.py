@@ -201,10 +201,11 @@ class IOSSyncBatchIn(BaseModel):
     """Native iOS SyncBatchDTO compatibility payload."""
 
     client_batch_id: str = Field(min_length=1, max_length=128)
-    answers: list[IOSSyncAnswerIn] = Field(default_factory=list)
-    photos: list[IOSSyncPhotoIn] = Field(default_factory=list)
-    audio: list[IOSSyncAudioIn] = Field(default_factory=list)
-    draft_facts: list[IOSSyncDraftFactIn] = Field(default_factory=list)
+    # Bounded: every audio note and draft fact can trigger a paid model call downstream.
+    answers: list[IOSSyncAnswerIn] = Field(default_factory=list, max_length=500)
+    photos: list[IOSSyncPhotoIn] = Field(default_factory=list, max_length=100)
+    audio: list[IOSSyncAudioIn] = Field(default_factory=list, max_length=50)
+    draft_facts: list[IOSSyncDraftFactIn] = Field(default_factory=list, max_length=500)
 
 
 class IOSSubmitVisitIn(BaseModel):
@@ -509,6 +510,26 @@ def get_photo(visit_id: str, photo_id: str, pipeline: PipelineDep) -> Response:
     )
 
 
+# Vision observations over HTTP come from the phone's on-device model or any token holder, not
+# from our server-side Gemini step: below the autofill bar, so they never fill an item alone.
+CLIENT_VISION_MAX_CONFIDENCE = 0.6
+
+
+def _harden_client_events(payload: SyncBatchRequest) -> SyncBatchRequest:
+    """Cap client vision confidence and drop client-supplied storage paths (trust boundary)."""
+    from app.contracts.d2_ingest import VisionObservationPayload
+
+    events = []
+    for env in payload.events:
+        body = env.payload
+        if isinstance(body, VisionObservationPayload):
+            body = body.model_copy(update={"confidence": min(body.confidence, CLIENT_VISION_MAX_CONFIDENCE)})
+        elif isinstance(body, PhotoCapturePayload):
+            body = body.model_copy(update={"storage_uri": None})
+        events.append(env.model_copy(update={"payload": body}))
+    return payload.model_copy(update={"events": events})
+
+
 @router.post("/visits/{visit_id}/sync")
 async def sync_visit_events(
     visit_id: str,
@@ -518,7 +539,7 @@ async def sync_visit_events(
     """Ingest canonical D2EventEnvelope batches OR native iOS SyncBatchDTO payloads."""
     if "events" in raw_body:
         try:
-            payload = SyncBatchRequest.model_validate(raw_body)
+            payload = _harden_client_events(SyncBatchRequest.model_validate(raw_body))
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
         async with _per_visit_lock(pipeline, visit_id):
@@ -594,7 +615,7 @@ async def sync_visit_events(
                         photo_id=pid,
                         model_used="gemma-4-e2b-on-device",
                         extracted_facts=extracted_facts,
-                        confidence=conf_by_photo.get(pid, 0.75),
+                        confidence=min(conf_by_photo.get(pid, 0.75), CLIENT_VISION_MAX_CONFIDENCE),
                     ),
                 )
             )
@@ -741,7 +762,7 @@ async def stream_visit_events(
     request: Request,
     pipeline: PipelineDep,
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID", max_length=128)] = None,
-    heartbeat_seconds: Annotated[float, Query(ge=0.5, le=120.0)] = 15.0,
+    heartbeat_seconds: Annotated[float, Query(ge=5.0, le=120.0)] = 15.0,
     max_events: Annotated[int | None, Query(ge=1, le=1000)] = None,
 ) -> StreamingResponse:
     """Stream per-visit SSE updates with Last-Event-ID replay and periodic heartbeats."""

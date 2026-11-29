@@ -856,7 +856,7 @@ class ChecklistCompiler:
 
                 resp = decide(input_text, questions)
         except fallback_errors as exc:
-            log.warning("checklist_compiler.decision_mapper fallback_to_heuristics error=%s", exc)
+            log.warning("checklist_compiler.decision_mapper fallback_to_heuristics error=%s", type(exc).__name__)
             return {}
 
         answers = resp.get("answers") if isinstance(resp, Mapping) else None
