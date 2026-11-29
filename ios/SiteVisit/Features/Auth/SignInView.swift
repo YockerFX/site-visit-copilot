@@ -87,8 +87,10 @@ struct SignInView: View {
                 }
             }
             .padding(.horizontal, ReonicTheme.Spacing.xl)
-            .padding(.vertical, ReonicTheme.Spacing.xxl)
+            .padding(.top, ReonicTheme.Spacing.xxl * 2 + ReonicTheme.Spacing.xl)
+            .padding(.bottom, ReonicTheme.Spacing.xxl)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .background(ReonicTheme.Colors.canvas.ignoresSafeArea())
         .onChange(of: username) { _, _ in clearError() }

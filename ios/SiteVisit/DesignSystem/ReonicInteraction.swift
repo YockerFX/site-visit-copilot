@@ -230,6 +230,9 @@ extension String {
         for word in words {
             let letters = word.filter { $0.isLetter }
             if letters.isEmpty || word.contains(where: { $0.isNumber }) {
+                if !letters.isEmpty {
+                    seenLetterWord = true
+                }
                 result.append(word)
                 continue
             }
