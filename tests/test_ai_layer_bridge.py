@@ -556,3 +556,16 @@ def test_ingest_live_bundle_stores_base64_photos_and_projects_checklist(tmp_path
     replay = pipeline.ingest_live_bundle(v.visit_id, bundle)
     assert replay.accepted_event_ids == []
     assert len(replay.deduped_event_ids) == 4
+
+
+def test_photo_emits_early_event_before_vision_result(tmp_path, monkeypatch):
+    pipeline = make_pipeline(tmp_path, monkeypatch)
+    monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+    visit_id = new_visit(pipeline).visit_id
+    events = []
+    monkeypatch.setattr(pipeline.event_bus, "publish_sync", lambda e: events.append(e) or "1")
+    pipeline.ai_call = ASBESTOS_CALL
+    pipeline.store_photo(visit_id, jpeg(), "roof.jpg", hint_part_id="roof_covering_closeup")
+    photo_events = [e for e in events if e.event_type == "photo_processed"]
+    assert [e.message.split()[0] for e in photo_events] == ["Received", "Stored"]
+    assert photo_events[0].visit_revision < photo_events[1].visit_revision

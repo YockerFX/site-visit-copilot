@@ -1730,6 +1730,22 @@ class VisitPipeline:
             if defer_recompute and stored_mime in _PILLOW_PROCESSABLE_MIMES:
                 state.deferred_photo_ids.add(photo_id)
 
+            if not defer_recompute and self._ai_enabled():
+                # Cheap projection (~5 ms, no adjudicator) so the backoffice fills the slot
+                # before the multi-second vision call returns; the analysis emits a second event.
+                _, _, early_items = self._recompute_state(
+                    state, run_adjudicator=False, bump_revision=True
+                )
+                self.event_bus.publish_sync(
+                    SSEEventPayload(
+                        event_type="photo_processed",
+                        visit_id=state.visit_id,
+                        visit_revision=state.visit_revision,
+                        changed_item_ids=early_items,
+                        message=f"Received photo {photo_id}, analysing...",
+                    )
+                )
+
         # Model call runs without the pipeline lock so other requests are not blocked.
         ai_candidates, ai_vision_obs = self._ai_photo_analysis(
             persisted_bytes,

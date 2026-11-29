@@ -500,17 +500,20 @@ async def upload_photo(
                     "message": "Maximum number of photos per visit reached.",
                 },
             )
-        payload, _deduped = await anyio.to_thread.run_sync(
-            functools.partial(
-                pipeline.store_photo,
-                visit_id,
-                data=raw_bytes,
-                filename=filename,
-                hint_part_id=effective_hint,
-                idempotency_key=idempotency_key,
-                defer_recompute=defer_recompute,
-            )
+    # Lock covers only the cap check: store_photo dedupes the idempotency key under the
+    # pipeline lock, and holding the visit lock across the vision call serialized uploads.
+    # ponytail: cap can overshoot by in-flight uploads; reserve a slot under the lock if exactness matters.
+    payload, _deduped = await anyio.to_thread.run_sync(
+        functools.partial(
+            pipeline.store_photo,
+            visit_id,
+            data=raw_bytes,
+            filename=filename,
+            hint_part_id=effective_hint,
+            idempotency_key=idempotency_key,
+            defer_recompute=defer_recompute,
         )
+    )
     return payload
 
 
