@@ -173,6 +173,44 @@ final class AdapterAndOfflineQueueTests: XCTestCase {
         XCTAssertEqual(seenIds, [photo.id])
     }
 
+    func testOfflineQueueMarksJobFailedWithBackoffWhenTransportThrows() async throws {
+        struct TransportDown: Error {}
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("sitevisit-q-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        var attempts = 0
+        let lock = NSLock()
+        let queue = DefaultOfflineQueueService(store: LocalStorageStore(rootURL: tempRoot), startNetworkMonitor: false) { _ in
+            lock.withLock { attempts += 1 }
+            throw TransportDown()
+        }
+        _ = try await queue.enqueuePhoto(
+            visitId: "v-1",
+            slotId: "meter_cabinet_open",
+            jpegData: try makeTestJPEGWithEXIF(),
+            filename: "meter.jpg",
+            category: .meterCabinet,
+            source: .manualCamera,
+            sharpnessScore: 100
+        )
+
+        let beforeFlush = Date()
+        await queue.flushPendingJobs()
+
+        let jobs = await queue.allJobs()
+        let job = try XCTUnwrap(jobs.first)
+        XCTAssertEqual(job.state, .failed)
+        XCTAssertEqual(job.attemptCount, 1)
+        let retryAt = try XCTUnwrap(job.nextRetryAt)
+        XCTAssertGreaterThan(retryAt, beforeFlush)
+
+        // A second flush before nextRetryAt must not hit the transport again.
+        await queue.flushPendingJobs()
+        XCTAssertEqual(lock.withLock { attempts }, 1)
+        let snapshot = await queue.currentSnapshot()
+        XCTAssertEqual(snapshot.failedCount, 1)
+    }
+
     @MainActor
     func testOfflineQueuePreservesWavExtensionAndSyncBatchIncludesTranscript() async throws {
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("sitevisit-wav-\(UUID().uuidString)")
