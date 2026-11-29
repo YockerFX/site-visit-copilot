@@ -26,8 +26,8 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
+from app.adapters.event_bus import InMemoryEventBus
 from app.adapters.protocols import ClickHouseStoreProtocol
-from app.adapters.stub_ui_sse import InMemoryEventBus
 from app.adapters.visit_store import (
     SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE,
 )
