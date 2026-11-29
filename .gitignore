@@ -22,3 +22,4 @@ docs/knowledge-base/.obsidian/
 
 # Accounts (CLI-managed credentials)
 data/auth/
+data/
