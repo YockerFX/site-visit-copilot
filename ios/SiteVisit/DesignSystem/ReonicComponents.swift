@@ -3,7 +3,7 @@ import SwiftUI
 struct ReonicPrimaryButton: View {
     let title: String
     var systemImage: String?
-    var fillColor: Color = ReonicTheme.Colors.primaryBlue
+    var fillColor: Color = ReonicTheme.Colors.accentIndigo
     var minHeight: CGFloat = ReonicTheme.Metrics.primaryCTAHeight
     var isLoading: Bool = false
     var isDisabled: Bool = false
@@ -17,19 +17,19 @@ struct ReonicPrimaryButton: View {
                         .tint(.white)
                 } else if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.title3.weight(.bold))
+                        .font(.body.weight(.semibold))
                 }
                 Text(title)
-                    .font(.system(.title3, design: .default, weight: .bold))
+                    .font(ReonicTheme.Typography.headline)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: minHeight)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isDisabled || isLoading ? ReonicTheme.Colors.textSecondary.opacity(0.45) : fillColor)
+                Capsule()
+                    .fill(isDisabled || isLoading ? ReonicTheme.Colors.textSecondary.opacity(0.35) : fillColor)
             )
         }
         .buttonStyle(.plain)
@@ -40,7 +40,7 @@ struct ReonicPrimaryButton: View {
 struct ReonicSecondaryButton: View {
     let title: String
     var systemImage: String?
-    var foregroundColor: Color = ReonicTheme.Colors.textPrimary
+    var foregroundColor: Color = ReonicTheme.Colors.accentIndigo
     var borderColor: Color = ReonicTheme.Colors.border
     var minHeight: CGFloat = ReonicTheme.Metrics.minButtonHeight
     var isDisabled: Bool = false
@@ -54,20 +54,20 @@ struct ReonicSecondaryButton: View {
                         .font(.body.weight(.semibold))
                 }
                 Text(title)
-                    .font(.system(.headline, design: .default, weight: .semibold))
+                    .font(ReonicTheme.Typography.headline)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
             .foregroundStyle(isDisabled ? ReonicTheme.Colors.textSecondary : foregroundColor)
             .frame(maxWidth: .infinity, minHeight: minHeight)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                Capsule()
                     .fill(ReonicTheme.Colors.card)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(borderColor, lineWidth: 1.5)
+                Capsule()
+                    .strokeBorder(borderColor, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -75,6 +75,48 @@ struct ReonicSecondaryButton: View {
     }
 }
 
+/// Dashed photo upload row matching the Reonic "Dokumentation" screenshot ("+ Foto hinzufügen").
+struct ReonicDashedActionButton: View {
+    let title: String
+    var systemImage: String = "plus"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(ReonicTheme.Colors.accentIndigoTint)
+                    )
+                Text(title)
+                    .font(ReonicTheme.Typography.headline)
+                    .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .fill(ReonicTheme.Colors.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .stroke(
+                        ReonicTheme.Colors.checkboxBorder,
+                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Reonic white hairline card with optional inset 4 pt rounded capsule accent bar.
+/// No drop shadows — calm, crisp 1 pt border (#F0F0F2).
 struct ReonicAccentCard<Content: View>: View {
     var accentColor: Color?
     var backgroundColor: Color = ReonicTheme.Colors.card
@@ -82,55 +124,174 @@ struct ReonicAccentCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 12) {
             if let accentColor {
-                Rectangle()
+                Capsule()
                     .fill(accentColor)
                     .frame(width: ReonicTheme.Metrics.accentStripeWidth)
             }
             content()
-                .padding(padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(padding)
+        .background(
+            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                .fill(backgroundColor)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+                .strokeBorder(ReonicTheme.Colors.border, lineWidth: 1)
         )
     }
 }
 
-struct DomainAccentBar: View {
+/// Bold section header with right arrow ("Agenda →", "Tasks →") matching Reonic iOS.
+struct ReonicSectionHeader: View {
+    let title: String
+    var showArrow: Bool = true
+    var action: (() -> Void)? = nil
+
     var body: some View {
-        HStack(spacing: 4) {
-            Capsule().fill(ReonicTheme.DomainColors.solarTint)
-            Capsule().fill(ReonicTheme.DomainColors.batteryTint)
-            Capsule().fill(ReonicTheme.DomainColors.electricalTint)
-            Capsule().fill(ReonicTheme.DomainColors.heatPumpTint)
+        if let action {
+            Button(action: action) {
+                headerRow
+            }
+            .buttonStyle(.plain)
+        } else {
+            headerRow
         }
-        .frame(height: 6)
+    }
+
+    private var headerRow: some View {
+        HStack {
+            Text(title)
+                .font(ReonicTheme.Typography.section)
+                .foregroundStyle(ReonicTheme.Colors.textPrimary)
+            Spacer()
+            if showArrow {
+                Image(systemName: "arrow.right")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+            }
+        }
     }
 }
 
+/// Reonic floating "+" action button (#1C71EF circle with soft colored shadow).
+struct ReonicFAB: View {
+    var systemImage: String = "plus"
+    var accessibilityLabelText: String = "Quick actions"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: ReonicTheme.Metrics.fabSize, height: ReonicTheme.Metrics.fabSize)
+                .background(ReonicTheme.Colors.fabBlue, in: Circle())
+                .shadow(color: ReonicTheme.Colors.fabBlue.opacity(0.35), radius: 12, y: 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabelText)
+    }
+}
+
+/// Reonic rounded status chip (6 pt corner radius, Indigo tint, uppercase semibold) like "JETZT" / "NOW".
+struct ReonicChip: View {
+    let title: String
+    var foreground: Color = ReonicTheme.Colors.accentIndigo
+    var background: Color = ReonicTheme.Colors.accentIndigoTint
+
+    var body: some View {
+        Text(title.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.4)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.chipCornerRadius, style: .continuous)
+                    .fill(background)
+            )
+    }
+}
+
+/// Reonic rounded square checkbox matching "Aufgaben" in the App Store screenshots.
+struct ReonicCheckbox: View {
+    let isChecked: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(isChecked ? ReonicTheme.Colors.accentIndigo : Color.clear)
+                .frame(width: 22, height: 22)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(
+                    isChecked ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.checkboxBorder,
+                    lineWidth: 1.5
+                )
+                .frame(width: 22, height: 22)
+            if isChecked {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+    }
+}
+
+/// Reonic radio circle matching "Checkliste" in the App Store screenshots.
+struct ReonicRadioIndicator: View {
+    let isSelected: Bool
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(
+                    isSelected ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.checkboxBorder,
+                    lineWidth: 1.5
+                )
+                .frame(width: 22, height: 22)
+            if isSelected {
+                Circle()
+                    .fill(ReonicTheme.Colors.accentIndigo)
+                    .frame(width: 12, height: 12)
+            }
+        }
+    }
+}
+
+/// Subtle 1 pt hairline bar kept for backwards compatibility with callers.
+struct DomainAccentBar: View {
+    var body: some View {
+        Rectangle()
+            .fill(ReonicTheme.Colors.border)
+            .frame(height: 1)
+    }
+}
+
+/// Category tags rendered with calm neutral pill + Reonic category color dot.
 struct JobTypeTagRow: View {
     let jobTypes: [JobType]
 
     var body: some View {
         FlowWrapLayout(spacing: 8) {
             ForEach(jobTypes) { type in
-                HStack(spacing: 5) {
-                    Image(systemName: type.systemImage)
-                        .font(.caption.weight(.bold))
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(ReonicTheme.DomainColors.dot(for: type))
+                        .frame(width: 8, height: 8)
                     Text(type.displayName)
                         .font(.caption.weight(.semibold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
                 }
-                .foregroundStyle(ReonicTheme.DomainColors.foreground(for: type))
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
                 .background(
-                    Capsule()
-                        .fill(ReonicTheme.DomainColors.tint(for: type))
+                    RoundedRectangle(cornerRadius: ReonicTheme.Metrics.chipCornerRadius, style: .continuous)
+                        .fill(ReonicTheme.Colors.fill)
                 )
             }
         }
@@ -146,15 +307,18 @@ struct StatusBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: systemImage)
-                .font(.caption.weight(.bold))
+                .font(.caption2.weight(.bold))
             Text(title)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
         }
         .foregroundStyle(foreground)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(background))
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.chipCornerRadius, style: .continuous)
+                .fill(background)
+        )
     }
 
     static func forVisitStatus(_ status: VisitStatus) -> StatusBadge {
@@ -164,14 +328,14 @@ struct StatusBadge: View {
                 title: status.label,
                 systemImage: status.systemImage,
                 foreground: ReonicTheme.Colors.textSecondary,
-                background: ReonicTheme.Colors.neutralTint
+                background: ReonicTheme.Colors.fill
             )
         case .inProgress:
             return StatusBadge(
                 title: status.label,
                 systemImage: status.systemImage,
-                foreground: ReonicTheme.Colors.primaryBlue,
-                background: ReonicTheme.DomainColors.electricalTint
+                foreground: ReonicTheme.Colors.accentIndigo,
+                background: ReonicTheme.Colors.accentIndigoTint
             )
         case .needsFollowUp:
             return StatusBadge(
@@ -204,7 +368,7 @@ struct StatusBadge: View {
                 title: status.label,
                 systemImage: status.systemImage,
                 foreground: ReonicTheme.Colors.textSecondary,
-                background: ReonicTheme.Colors.neutralTint
+                background: ReonicTheme.Colors.fill
             )
         case .captured, .verified:
             return StatusBadge(
@@ -218,7 +382,7 @@ struct StatusBadge: View {
                 title: status.label,
                 systemImage: status.systemImage,
                 foreground: ReonicTheme.Colors.textSecondary,
-                background: ReonicTheme.Colors.neutralTint
+                background: ReonicTheme.Colors.fill
             )
         case .retakeNeeded:
             return StatusBadge(
@@ -236,8 +400,8 @@ struct StatusBadge: View {
             return StatusBadge(
                 title: severity.label,
                 systemImage: severity.systemImage,
-                foreground: ReonicTheme.Colors.primaryBlue,
-                background: ReonicTheme.DomainColors.electricalTint
+                foreground: ReonicTheme.Colors.accentIndigo,
+                background: ReonicTheme.Colors.accentIndigoTint
             )
         case .warning:
             return StatusBadge(
@@ -267,64 +431,76 @@ struct SyncStatusPill: View {
 
     private var displayTuple: (String, String, Color, Color) {
         if snapshot.syncingCount > 0 {
-            return ("Syncing...", "arrow.triangle.2.circlepath", ReonicTheme.Colors.primaryBlue, ReonicTheme.DomainColors.electricalTint)
+            return ("Syncing…", "arrow.triangle.2.circlepath", ReonicTheme.Colors.accentIndigo, ReonicTheme.Colors.accentIndigoTint)
         }
         if !snapshot.isOnline {
-            let text = snapshot.pendingCount > 0 ? "\(snapshot.pendingCount) Pending Offline" : "Offline Mode"
+            let text = snapshot.pendingCount > 0 ? "\(snapshot.pendingCount) Offline" : "Offline"
             return (text, "wifi.slash", ReonicTheme.Colors.warning, ReonicTheme.Colors.warningTint)
         }
         if snapshot.pendingCount > 0 {
             return ("\(snapshot.pendingCount) Pending", "icloud.and.arrow.up", ReonicTheme.Colors.warning, ReonicTheme.Colors.warningTint)
         }
         if snapshot.failedCount > 0 {
-            return ("\(snapshot.failedCount) Retry Needed", "exclamationmark.icloud", ReonicTheme.Colors.danger, ReonicTheme.Colors.dangerTint)
+            return ("\(snapshot.failedCount) Retry", "exclamationmark.icloud", ReonicTheme.Colors.danger, ReonicTheme.Colors.dangerTint)
         }
-        return ("Synced", "checkmark.icloud.fill", ReonicTheme.Colors.success, ReonicTheme.Colors.successTint)
+        return ("Offline-ready", "checkmark.icloud.fill", ReonicTheme.Colors.success, ReonicTheme.Colors.successTint)
     }
 }
 
+/// Meeting-Assistent style waveform card with Indigo bars and Now-Red REC indicator.
 struct WaveformCard: View {
     let isRecording: Bool
     let elapsedSeconds: TimeInterval
     let meterLevel: Float
     let title: String
 
-    private let barMultipliers: [CGFloat] = [0.35, 0.7, 0.5, 0.95, 0.65, 1.0, 0.55, 0.85, 0.45, 0.75, 0.4, 0.6]
+    private let barMultipliers: [CGFloat] = [
+        0.35, 0.72, 0.48, 0.95, 0.62, 1.0, 0.54, 0.86, 0.42, 0.78, 0.44, 0.68, 0.52, 0.9, 0.38
+    ]
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(isRecording ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textSecondary.opacity(0.4))
-                .frame(width: 12, height: 12)
+            ZStack {
+                Circle()
+                    .fill(isRecording ? ReonicTheme.Colors.nowRed : ReonicTheme.Colors.textPrimary)
+                    .frame(width: 34, height: 34)
+                Image(systemName: isRecording ? "stop.fill" : "mic.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Text(formattedDuration(elapsedSeconds))
-                    .font(.system(.caption, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(isRecording ? ReonicTheme.Colors.danger : ReonicTheme.Colors.textSecondary)
-            }
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 3) {
-                ForEach(Array(barMultipliers.enumerated()), id: \.offset) { _, multiplier in
-                    let activeLevel = isRecording ? max(0.2, CGFloat(meterLevel) * multiplier) : 0.18
-                    Capsule()
-                        .fill(isRecording ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.border)
-                        .frame(width: 4, height: max(6, activeLevel * 28))
+                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    ForEach(Array(barMultipliers.enumerated()), id: \.offset) { _, multiplier in
+                        let activeLevel = isRecording ? max(0.22, CGFloat(meterLevel) * multiplier) : 0.22 * multiplier
+                        Capsule()
+                            .fill(isRecording ? ReonicTheme.Colors.accentIndigo : ReonicTheme.Colors.checkboxBorder)
+                            .frame(width: 3, height: max(5, activeLevel * 24))
+                    }
                 }
+                .frame(height: 24)
             }
-            .frame(height: 30)
+
+            Spacer(minLength: 6)
+
+            Text(formattedDuration(elapsedSeconds))
+                .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                .contentTransition(.numericText())
+                .foregroundStyle(isRecording ? ReonicTheme.Colors.nowRed : ReonicTheme.Colors.textPrimary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(ReonicTheme.Colors.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                .fill(ReonicTheme.Colors.fill)
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(isRecording ? ReonicTheme.Colors.danger.opacity(0.6) : ReonicTheme.Colors.border, lineWidth: 1.5)
+            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                .strokeBorder(isRecording ? ReonicTheme.Colors.nowRed.opacity(0.45) : ReonicTheme.Colors.border, lineWidth: 1)
         )
     }
 
@@ -377,5 +553,36 @@ struct FlowWrapLayout: Layout {
             currentX += size.width + spacing
             lineHeight = max(lineHeight, size.height)
         }
+    }
+}
+
+/// Calm white card with a soft drop shadow and an optional top accent line.
+/// Used on the simplified field screens so each card reads as one thing.
+struct SoftCardModifier: ViewModifier {
+    var accent: Color?
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let accent {
+                Capsule()
+                    .fill(accent)
+                    .frame(width: 56, height: 5)
+                    .padding(.bottom, 14)
+            }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(ReonicTheme.Colors.card)
+                .shadow(color: ReonicTheme.Colors.navy.opacity(0.08), radius: 16, y: 6)
+        )
+    }
+}
+
+extension View {
+    func softCard(accent: Color? = nil) -> some View {
+        modifier(SoftCardModifier(accent: accent))
     }
 }

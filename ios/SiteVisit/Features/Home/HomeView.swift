@@ -1,225 +1,153 @@
 import SwiftUI
+import UIKit
 
+/// Home for a non-technical installer: one "now" card with one big button,
+/// then a short list of later visits. Nothing else competes for attention.
 struct HomeView: View {
     @Bindable var viewModel: VisitListViewModel
     let syncSnapshot: SyncQueueSnapshot
     let onSelectVisit: (VisitSummary) -> Void
+    var onQuickVoice: (() -> Void)? = nil
+    var onOpenSchedule: (() -> Void)? = nil
+
+    private var currentVisit: VisitSummary? {
+        viewModel.visits.first(where: \.isCurrentVisit) ?? viewModel.visits.first
+    }
+
+    private var laterVisits: [VisitSummary] {
+        // ponytail: "HH:MM – HH:MM" strings sort chronologically; parse if formats diverge.
+        viewModel.visits.filter { $0.id != currentVisit?.id }.sorted { ($0.scheduledWindow ?? "") < ($1.scheduledWindow ?? "") }
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                headerSection
+            VStack(alignment: .leading, spacing: 24) {
+                header
 
                 if viewModel.isLoading && viewModel.visits.isEmpty {
-                    loadingSection
+                    ProgressView("Loading visits…")
+                        .frame(maxWidth: .infinity, minHeight: 160)
                 } else if let error = viewModel.errorMessage, viewModel.visits.isEmpty {
-                    errorSection(message: error)
-                } else if viewModel.visits.isEmpty {
-                    emptySection
-                } else {
-                    if let error = viewModel.errorMessage {
-                        inlineErrorBanner(message: error)
+                    errorCard(message: error)
+                } else if let current = currentVisit {
+                    NowVisitCard(visit: current) { onSelectVisit(current) }
+
+                    if !laterVisits.isEmpty {
+                        Text("Later today")
+                            .font(ReonicTheme.Typography.section)
+                            .foregroundStyle(ReonicTheme.Colors.ink)
+
+                        VStack(spacing: 14) {
+                            ForEach(laterVisits) { visit in
+                                Button { onSelectVisit(visit) } label: {
+                                    LaterVisitRow(visit: visit)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    visitCardsSection
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
-        }
-        .background(ReonicTheme.Colors.canvas)
-        .navigationTitle("Home")
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable {
-            await viewModel.refresh()
-        }
-        .task {
-            await viewModel.loadVisits()
-        }
-    }
-
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Good morning, Uwe")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    Text("\(viewModel.visits.count) visits assigned today")
-                        .font(.subheadline)
+                } else {
+                    Text("No visits today.")
+                        .font(ReonicTheme.Typography.body)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                }
-                Spacer(minLength: 8)
-                SyncStatusPill(snapshot: syncSnapshot)
-            }
-            DomainAccentBar()
-        }
-    }
-
-    private var visitCardsSection: some View {
-        LazyVStack(spacing: 14) {
-            ForEach(viewModel.visits) { visit in
-                Button {
-                    onSelectVisit(visit)
-                } label: {
-                    VisitRowCard(visit: visit)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private var loadingSection: some View {
-        ReonicAccentCard {
-            HStack(spacing: 12) {
-                ProgressView()
-                Text("Loading today's visits...")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-        }
-    }
-
-    private func errorSection(message: String) -> some View {
-        ReonicAccentCard(accentColor: ReonicTheme.Colors.danger) {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Could not load visits", systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.danger)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                ReonicPrimaryButton(title: "Retry", systemImage: "arrow.clockwise") {
-                    Task { await viewModel.loadVisits() }
+                        .frame(maxWidth: .infinity, minHeight: 160)
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 120)
+        }
+        .background(ReonicTheme.Colors.fill.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .refreshable { await viewModel.refresh() }
+        .task { await viewModel.loadVisits() }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Hello, Uwe")
+                .font(ReonicTheme.Typography.largeTitle)
+                .foregroundStyle(ReonicTheme.Colors.ink)
+            Text(viewModel.visits.count == 1 ? "1 visit today" : "\(viewModel.visits.count) visits today")
+                .font(ReonicTheme.Typography.body)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
         }
     }
 
-    private func inlineErrorBanner(message: String) -> some View {
-        ReonicAccentCard(accentColor: ReonicTheme.Colors.warning, backgroundColor: ReonicTheme.Colors.warningTint) {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(ReonicTheme.Colors.warning)
-                Text(message)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Spacer()
-                Button("Retry") {
-                    Task { await viewModel.refresh() }
-                }
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(ReonicTheme.Colors.primaryBlue)
+    private func errorCard(message: String) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Could not load visits", systemImage: "exclamationmark.triangle.fill")
+                .font(ReonicTheme.Typography.headline)
+                .foregroundStyle(ReonicTheme.Colors.danger)
+            Text(message)
+                .font(ReonicTheme.Typography.subhead)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+            ReonicPrimaryButton(title: "Try again", systemImage: "arrow.clockwise", minHeight: 60) {
+                Task { await viewModel.loadVisits() }
             }
         }
-    }
-
-    private var emptySection: some View {
-        ReonicAccentCard {
-            VStack(spacing: 12) {
-                Image(systemName: "house")
-                    .font(.largeTitle)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                Text("No Visits Scheduled")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Text("Pull down to refresh or switch backend mode in Test Panel.")
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
-        }
+        .softCard(accent: ReonicTheme.Colors.danger)
     }
 }
 
-private struct VisitRowCard: View {
+private struct NowVisitCard: View {
+    let visit: VisitSummary
+    let onStart: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(visit.isCurrentVisit ? "Now" : "Next")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                .textCase(.uppercase)
+
+            Text(visit.streetAddress)
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(ReonicTheme.Colors.ink)
+
+            Text([visit.homeownerName, visit.scheduledWindow].compactMap { $0 }.joined(separator: " · "))
+                .font(ReonicTheme.Typography.body)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+
+            if visit.openFlagsCount > 0 {
+                Label(
+                    visit.openFlagsCount == 1 ? "1 thing to check" : "\(visit.openFlagsCount) things to check",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(ReonicTheme.Typography.headline)
+                .foregroundStyle(ReonicTheme.Colors.warning)
+                .padding(.top, 2)
+            }
+
+            ReonicPrimaryButton(title: "Open visit", systemImage: "arrow.right", minHeight: 64) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onStart()
+            }
+            .padding(.top, 8)
+        }
+        .softCard(accent: ReonicTheme.Colors.accentIndigo)
+    }
+}
+
+private struct LaterVisitRow: View {
     let visit: VisitSummary
 
     var body: some View {
-        ReonicAccentCard(accentColor: stripeColor) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(visit.streetAddress)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Text(subtitleText)
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if visit.isCurrentVisit {
-                            Text("NOW")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
-                        }
-                        if let window = visit.scheduledWindow {
-                            Text(window)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        }
-                    }
-                }
-
-                JobTypeTagRow(jobTypes: visit.jobTypes)
-
-                Text(visit.jobDescription)
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .lineLimit(1)
-
-                HStack(spacing: 8) {
-                    StatusBadge.forVisitStatus(visit.status)
-
-                    if visit.openFlagsCount > 0 {
-                        StatusBadge(
-                            title: "\(visit.openFlagsCount) Watch-Outs",
-                            systemImage: "flag.fill",
-                            foreground: ReonicTheme.Colors.warning,
-                            background: ReonicTheme.Colors.warningTint
-                        )
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                }
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(visit.streetAddress)
+                    .font(ReonicTheme.Typography.headline)
+                    .foregroundStyle(ReonicTheme.Colors.ink)
+                Text(visit.scheduledWindow ?? visit.city)
+                    .font(ReonicTheme.Typography.subhead)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
             }
-            .frame(minHeight: 88, alignment: .leading)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
         }
-    }
-
-    private var subtitleText: String {
-        if let homeowner = visit.homeownerName, !homeowner.isEmpty {
-            return "\(visit.fullAddressLine) • \(homeowner)"
-        }
-        return visit.fullAddressLine
-    }
-
-    private var stripeColor: Color {
-        if visit.isCurrentVisit {
-            return ReonicTheme.Colors.accentIndigo
-        }
-        switch visit.status {
-        case .needsFollowUp:
-            return ReonicTheme.Colors.warning
-        case .submitted, .forcePassed:
-            return ReonicTheme.Colors.success
-        case .inProgress, .notStarted:
-            return ReonicTheme.Colors.primaryBlue
-        }
+        .frame(minHeight: 44)
+        .softCard()
     }
 }

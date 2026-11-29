@@ -1,278 +1,134 @@
 import SwiftUI
 
+/// Visit start screen: who, where, what to watch out for, one big start button.
 struct ObjectDetailView: View {
     @Bindable var viewModel: ObjectDetailViewModel
     let onStartAudit: () -> Void
     var onOpenVoiceCopilot: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
+
+    private var watchOuts: [PriorRiskHint] { viewModel.brief?.priorRiskHints ?? [] }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                headerAndJobSection
-                objectDescriptionSection
-                collectedDataSection
-                checklistReadinessSection
+            VStack(alignment: .leading, spacing: 24) {
+                backButton
+                header
+                if !watchOuts.isEmpty { watchOutCard }
+                checklistState
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 32)
         }
-        .background(ReonicTheme.Colors.canvas)
-        .navigationTitle("Object Detail")
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) {
-            stickyBottomBar
+        .background(ReonicTheme.Colors.fill.ignoresSafeArea())
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom) { bottomBar }
+        .task { await viewModel.load() }
+    }
+
+    private var backButton: some View {
+        Button { dismiss() } label: {
+            Label("Back", systemImage: "chevron.left")
+                .font(ReonicTheme.Typography.headline)
+                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                .frame(minHeight: 44)
         }
-        .task {
-            await viewModel.load()
+        .buttonStyle(.plain)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(viewModel.visit.streetAddress)
+                .font(ReonicTheme.Typography.largeTitle)
+                .foregroundStyle(ReonicTheme.Colors.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text([viewModel.visit.homeownerName, viewModel.visit.scheduledWindow].compactMap { $0 }.joined(separator: " · "))
+                .font(ReonicTheme.Typography.body)
+                .foregroundStyle(ReonicTheme.Colors.textSecondary)
+            Text((viewModel.brief?.jobTypes ?? viewModel.visit.jobTypes).map(\.displayName).joined(separator: " + "))
+                .font(ReonicTheme.Typography.headline)
+                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
         }
     }
 
-    private var headerAndJobSection: some View {
-        ReonicAccentCard(accentColor: ReonicTheme.Colors.accentIndigo) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(viewModel.visit.streetAddress)
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        Text(viewModel.visit.fullAddressLine)
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
-                    Spacer()
-                    StatusBadge.forVisitStatus(viewModel.visit.status)
-                }
-
-                JobTypeTagRow(jobTypes: viewModel.brief?.jobTypes ?? viewModel.visit.jobTypes)
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("JOB DESCRIPTION")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    Text(viewModel.brief?.jobDescription ?? viewModel.visit.jobDescription)
-                        .font(.body)
+    // ponytail: titles only; norm refs and cost deltas live in the backoffice, not on site.
+    private var watchOutCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Watch out", systemImage: "exclamationmark.triangle.fill")
+                .font(ReonicTheme.Typography.section)
+                .foregroundStyle(ReonicTheme.Colors.warning)
+            ForEach(watchOuts) { hint in
+                HStack(alignment: .top, spacing: 10) {
+                    Circle()
+                        .fill(ReonicTheme.Colors.warning)
+                        .frame(width: 8, height: 8)
+                        .padding(.top, 8)
+                    Text(hint.title)
+                        .font(ReonicTheme.Typography.body)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-    }
-
-    private var objectDescriptionSection: some View {
-        ReonicAccentCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Object Description", systemImage: "building.2.fill")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                if let brief = viewModel.brief,
-                   brief.buildingType != nil || brief.constructionYear != nil || brief.objectSummary != nil {
-                    if brief.buildingType != nil || brief.constructionYear != nil || brief.eraLabel != nil {
-                        HStack(spacing: 12) {
-                            if let building = brief.buildingType {
-                                infoPill(icon: "house.fill", text: building.displayName)
-                            }
-                            if let year = brief.constructionYear {
-                                infoPill(icon: "calendar", text: "Built \(year)")
-                            } else if let era = brief.eraLabel {
-                                infoPill(icon: "calendar", text: era)
-                            }
-                        }
-                    }
-
-                    if let summary = brief.objectSummary, !summary.isEmpty {
-                        Text(summary)
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundStyle(ReonicTheme.Colors.primaryBlue)
-                        Text("Building details not recorded yet. Collect them during the house audit.")
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
-                }
-            }
-        }
+        .softCard(accent: ReonicTheme.Colors.warning)
     }
 
     @ViewBuilder
-    private var collectedDataSection: some View {
-        if let brief = viewModel.brief, brief.hasCollectedData {
-            VStack(alignment: .leading, spacing: 12) {
-                if !brief.priorRiskHints.isEmpty {
-                    ReonicAccentCard(accentColor: ReonicTheme.Colors.warning) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label("Prior Watch-Outs", systemImage: "exclamationmark.triangle.fill")
-                                .font(.headline)
-                                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                            ForEach(brief.priorRiskHints) { hint in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 8) {
-                                        StatusBadge.forSeverity(hint.severity)
-                                        if let norm = hint.normReference {
-                                            Text(norm)
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                                        }
-                                        if let cost = hint.costDeltaLabel {
-                                            Text(cost)
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(ReonicTheme.Colors.warning)
-                                        }
-                                    }
-                                    Text(hint.title)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                    Text(hint.detail)
-                                        .font(.footnote)
-                                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                                }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(ReonicTheme.Colors.canvas)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                        }
-                    }
-                }
-
-                if !brief.collectedNotes.isEmpty {
-                    ReonicAccentCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Collected Notes", systemImage: "note.text")
-                                .font(.headline)
-                                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                            ForEach(brief.collectedNotes, id: \.self) { note in
-                                HStack(alignment: .top, spacing: 8) {
-                                    Text("•")
-                                        .font(.body.weight(.bold))
-                                        .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                                    Text(note)
-                                        .font(.subheadline)
-                                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            ReonicAccentCard(accentColor: ReonicTheme.Colors.primaryBlue, backgroundColor: ReonicTheme.Colors.card) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("First Technical Visit", systemImage: "sparkles")
-                        .font(.headline)
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    Text("No prior site data collected yet. Only the job type is known.")
-                        .font(.subheadline)
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                }
-            }
-        }
-    }
-
-    private var checklistReadinessSection: some View {
-        ReonicAccentCard(
-            accentColor: viewModel.checklist != nil ? ReonicTheme.Colors.success : ReonicTheme.Colors.primaryBlue
-        ) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Visit Checklist", systemImage: "checklist")
-                    .font(.headline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                if viewModel.isLoadingChecklist {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        let jobLabel = viewModel.visit.jobTypes.map(\.displayName).joined(separator: " + ")
-                        Text("Loading checklist for \(jobLabel)...")
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    }
-                } else if let checklist = viewModel.checklist {
-                    Text(checklist.templateName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                    let photoCount = checklist.allSlots.filter { $0.kind == .photo }.count
-                    Text("\(photoCount) photo slots • \(checklist.zones.count) zones • \(checklist.completedRequiredCount)/\(checklist.totalRequiredCount) required done")
-                        .font(.footnote)
-                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-
-                    StatusBadge(
-                        title: "Saved on device for full visit",
-                        systemImage: "checkmark.shield.fill",
-                        foreground: ReonicTheme.Colors.success,
-                        background: ReonicTheme.Colors.successTint
-                    )
-                } else if let error = viewModel.errorMessage {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(ReonicTheme.Colors.danger)
-                    ReonicSecondaryButton(title: "Retry Loading Checklist", systemImage: "arrow.clockwise") {
-                        Task { await viewModel.retryChecklistLoad() }
-                    }
-                }
-            }
-        }
-    }
-
-    private var stickyBottomBar: some View {
-        VStack(spacing: 0) {
-            Divider()
+    private var checklistState: some View {
+        if viewModel.isLoadingChecklist {
             HStack(spacing: 10) {
-                ReonicPrimaryButton(
-                    title: viewModel.primaryButtonTitle,
-                    systemImage: "camera.viewfinder",
-                    minHeight: ReonicTheme.Metrics.primaryCTAHeight,
-                    isLoading: viewModel.isLoadingChecklist,
-                    isDisabled: !viewModel.canStartAudit,
-                    action: onStartAudit
-                )
-                if let onOpenVoiceCopilot {
-                    Button(action: onOpenVoiceCopilot) {
-                        VStack(spacing: 4) {
-                            Image(systemName: "waveform.circle.fill")
-                                .font(.title3)
-                            Text("Voice AI")
-                                .font(.caption.weight(.bold))
-                        }
-                        .foregroundStyle(ReonicTheme.Colors.primaryBlue)
-                        .frame(width: 82, height: ReonicTheme.Metrics.primaryCTAHeight)
-                        .background(
-                            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                                .fill(ReonicTheme.DomainColors.electricalTint)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
-                                .stroke(ReonicTheme.Colors.primaryBlue.opacity(0.35), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
+                ProgressView()
+                Text("Preparing checklist…")
+                    .font(ReonicTheme.Typography.subhead)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+            }
+        } else if let checklist = viewModel.checklist {
+            Label(
+                "\(checklist.completedRequiredCount) of \(checklist.totalRequiredCount) done · works offline",
+                systemImage: "checkmark.circle.fill"
+            )
+            .font(ReonicTheme.Typography.subhead)
+            .foregroundStyle(ReonicTheme.Colors.success)
+        } else if let error = viewModel.errorMessage {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(error)
+                    .font(ReonicTheme.Typography.subhead)
+                    .foregroundStyle(ReonicTheme.Colors.danger)
+                ReonicSecondaryButton(title: "Try again", systemImage: "arrow.clockwise") {
+                    Task { await viewModel.retryChecklistLoad() }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 12)
+            .softCard(accent: ReonicTheme.Colors.danger)
         }
-        .background(ReonicTheme.Colors.card)
     }
 
-    private func infoPill(icon: String, text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.caption)
-            Text(text)
-                .font(.caption.weight(.semibold))
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            ReonicPrimaryButton(
+                title: viewModel.hasExistingProgress ? "Continue visit" : "Start visit",
+                systemImage: "camera.fill",
+                minHeight: 64,
+                isLoading: viewModel.isLoadingChecklist,
+                isDisabled: !viewModel.canStartAudit,
+                action: onStartAudit
+            )
+            if let onOpenVoiceCopilot {
+                Button(action: onOpenVoiceCopilot) {
+                    Image(systemName: "mic.fill")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                        .frame(width: 64, height: 64)
+                        .background(Circle().fill(ReonicTheme.Colors.accentIndigoTint))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Talk to assistant")
+            }
         }
-        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(ReonicTheme.Colors.neutralTint))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(ReonicTheme.Colors.fill)
     }
 }
