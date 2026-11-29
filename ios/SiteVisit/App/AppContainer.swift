@@ -209,7 +209,8 @@ final class AppContainer {
         activeSessions.removeAll()
         cachedChecklists.removeAll()
         cachedVisitsById.removeAll()
-        await visitListViewModel.refresh()
+        // refresh() keeps the old list on error, which left demo visits on screen after switching to an unreachable live server.
+        await visitListViewModel.reloadForNewSource()
         await refreshSyncSnapshot()
     }
 
