@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Site Visit Copilot — 2:00 Pitch Video Preview & Veo 3 Storyboard</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: #0f172a;
+    --border: rgba(148, 163, 184, 0.16);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    gap: 16px;
+  }
+  header {
+    width: 100%;
+    max-width: 1120px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+  .brand span { color: var(--emerald); }
+  .pill {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .stage-wrap {
+    width: 100%;
+    max-width: 1120px;
+    aspect-ratio: 16 / 9;
+    background: #020617;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+  }
+  .scene-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+    pointer-events: none;
+  }
+  .scene-layer.active { opacity: 1; pointer-events: auto; }
+  .scene-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.0);
+    transition: transform 8.5s linear;
+  }
+  .scene-layer.active .scene-img.ken-in { transform: scale(1.08); }
+  .scene-layer.active .scene-img.ken-pan { transform: scale(1.07) translateX(-1.8%); }
+  .vignette {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(2,6,23,0.42) 0%, rgba(2,6,23,0.05) 28%, rgba(2,6,23,0.12) 64%, rgba(2,6,23,0.88) 100%);
+    pointer-events: none;
+  }
+  .top-hud {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .shot-badge {
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .shot-badge .tag { color: var(--emerald); margin-right: 8px; }
+  .time-badge {
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .subtitle-bar {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    bottom: 28px;
+    z-index: 20;
+    text-align: center;
+    pointer-events: none;
+  }
+  .subtitle-text {
+    display: inline-block;
+    background: rgba(2, 6, 23, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    font-size: clamp(14px, 1.75vw, 20px);
+    line-height: 1.42;
+    padding: 10px 18px;
+    border-radius: 10px;
+    max-width: 900px;
+  }
+
+  /* Custom Animated UI Mockup Scenes inside 16:9 Stage */
+  .ui-canvas {
+    width: 100%;
+    height: 100%;
+    background: #0b1120;
+    padding: 58px 34px 96px;
+    display: grid;
+    gap: 16px;
+  }
+  .ui-grid-2 { grid-template-columns: 1.2fr 1fr; }
+  .ui-grid-split { grid-template-columns: 1fr 1fr; }
+  .card {
+    background: #111827;
+    border: 1px solid rgba(148,163,184,0.18);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .card.amber { border-color: rgba(245,158,11,0.65); box-shadow: 0 0 28px rgba(245,158,11,0.12); }
+  .card.emerald { border-color: rgba(16,185,129,0.6); box-shadow: 0 0 28px rgba(16,185,129,0.12); }
+  .card.red { border-color: rgba(239,68,68,0.6); }
+  .card h3 { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .chip {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .chip-green { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+  .chip-amber { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+  .chip-red { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+  .chip-blue { background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(59,130,246,0.4); }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 12px;
+    background: rgba(15,23,42,0.85);
+    border: 1px solid rgba(148,163,184,0.12);
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  .row.highlight { border-color: rgba(16,185,129,0.55); background: rgba(16,185,129,0.08); }
+  .row.warn { border-color: rgba(245,158,11,0.55); background: rgba(245,158,11,0.08); }
+  .reonic-head {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 6px;
+    color: #fff;
+    display: inline-block;
+    width: fit-content;
+  }
+  .thumb {
+    width: 100%;
+    height: 100%;
+    max-height: 230px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  pre.code-box {
+    background: #020617;
+    border: 1px solid rgba(148,163,184,0.18);
+    border-radius: 10px;
+    padding: 16px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #e2e8f0;
+    overflow: hidden;
+  }
+  .kw { color: #c084fc; }
+  .fn { color: #38bdf8; }
+  .str { color: #34d399; }
+  .cm { color: #64748b; }
+  table.eval-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.eval-tbl th, table.eval-tbl td {
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(148,163,184,0.14);
+  }
+  table.eval-tbl th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Controls */
+  .controls {
+    width: 100%;
+    max-width: 1120px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #334155; }
+  button.primary { background: var(--emerald); color: #022c22; border-color: transparent; }
+  button.primary:hover { background: #34d399; }
+  .timeline {
+    display: grid;
+    grid-template-columns: repeat(15, 1fr);
+    gap: 4px;
+    width: 100%;
+  }
+  .seg {
+    height: 10px;
+    border-radius: 4px;
+    background: #1e293b;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+  .seg.done { background: rgba(16,185,129,0.55); }
+  .seg.active { background: #334155; outline: 1px solid var(--emerald); }
+  .seg-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0%;
+    background: var(--emerald);
+  }
+  .prompt-panel {
+    width: 100%;
+    max-width: 1120px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .prompt-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .prompt-body {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Site Visit Copilot <span>• 2:00 Pitch Preview (15 × 8s Veo Storyboard)</span></div>
+  <div class="pill">Lindenweg 7 · Static Core + DB-Triggered Modular Checklists</div>
+</header>
+
+<div class="stage-wrap" id="stage">
+  <div class="top-hud">
+    <div class="shot-badge"><span class="tag" id="hudTag">SHOT 01 / 15</span><span id="hudTitle">Meet Uwe at Lindenweg 7</span></div>
+    <div class="time-badge" id="hudTime">0:00 / 2:00</div>
+  </div>
+  <div id="sceneContainer"></div>
+  <div class="vignette"></div>
+  <div class="subtitle-bar"><div class="subtitle-text" id="subtitleText"></div></div>
+</div>
+
+<div class="controls">
+  <div class="timeline" id="timeline"></div>
+  <div class="ctrl-row">
+    <button class="primary" id="playBtn">Play 2:00 Preview</button>
+    <button id="prevBtn">Prev Shot</button>
+    <button id="nextBtn">Next Shot</button>
+    <button id="restartBtn">Restart</button>
+    <button id="voiceBtn">Voice Preview: ON</button>
+    <span style="margin-left:auto; font-size:12px; color:var(--muted);" id="metaNote">Tip: Click any timeline bar to jump directly to a shot.</span>
+  </div>
+</div>
+
+<div class="prompt-panel">
+  <div class="prompt-head">
+    <span>Veo 3 Prompt for Current Shot (8s)</span>
+    <button id="copyPromptBtn">Copy Veo Prompt</button>
+  </div>
+  <div class="prompt-body" id="veoPromptText"></div>
+</div>
+
+<script>
+const SHOTS = [
+  {
+    id: "01", dur: 8, title: "Meet Uwe at Lindenweg 7",
+    kind: "image", src: "./uwe-keyframes/uwe_01_yard_roof_look.png", motion: "ken-in",
+    vo: "Meet Uwe. He's on a first site visit at Lindenweg 7 — a 1968 house that wants solar and a heat pump.",
+    veo: "Handheld 35mm documentary shot. Uwe (58, navy work jacket) walks across the driveway of a 1968 German house, pausing to look up at the tiled roof and attached garage while holding his smartphone."
+  },
+  {
+    id: "02", dur: 8, title: "What Slips Through Gets Expensive",
+    kind: "image", src: "./uwe-keyframes/uwe_02_garage_asbestos_photo.png", motion: "ken-pan",
+    vo: "Filling out a Reonic checklist by hand is slow — and if an asbestos roof or old meter cabinet slips through today, it becomes a twenty-thousand-euro surprise on installation day.",
+    veo: "Over-the-shoulder 35mm documentary shot. Uwe holds his smartphone with both hands photographing the weathered grey corrugated fibre-cement garage roof."
+  },
+  {
+    id: "03", dur: 8, title: "Heading Down to the Basement",
+    kind: "image", src: "./uwe-keyframes/uwe_03_basement_stairs.png", motion: "ken-in",
+    vo: "We built Site Visit Copilot to walk through the house with him — turning messy photos and spoken notes into a verified checklist.",
+    veo: "Rear three-quarter documentary tracking shot. Uwe descends narrow concrete basement stairs lighting masonry walls with his smartphone flashlight."
+  },
+  {
+    id: "04", dur: 8, title: "Old Wooden Meter Cabinet",
+    kind: "image", src: "./uwe-keyframes/uwe_04_meter_cabinet_old.png", motion: "ken-in",
+    vo: "Down in the basement, he snaps an outdated wooden meter cabinet with ceramic screw fuses — no free meter slot, high replacement risk.",
+    veo: "Authentic dim cellar documentary shot. Uwe leans toward the open vintage wooden meter cabinet with Ferraris meter and screw-in fuses, photographing closely with phone light."
+  },
+  {
+    id: "05", dur: 8, title: "Push-to-Talk Voice Note Beside Boiler",
+    kind: "image", src: "./uwe-keyframes/uwe_05_boiler_voice_note.png", motion: "ken-pan",
+    vo: "Beside the gas boiler and hot-water tank, he records a quick push-to-talk note via Gradium while the homeowner chats about the house.",
+    veo: "Medium documentary shot in a boiler room. Uwe speaks a push-to-talk voice note into his phone while gesturing toward the white gas boiler and 160L hot-water storage tank."
+  },
+  {
+    id: "06", dur: 8, title: "4-Stage Grounded Pipeline",
+    kind: "image", src: "./02_video_architecture_4stage.png", motion: "ken-in",
+    vo: "Behind the scenes, this isn't one giant prompt — it's a four-stage Gemini pipeline: blind photo triage and quality gate, speaker-split facts, grounded fill, and deterministic rules.",
+    veo: "Sleek dark-mode SaaS animation from the 4-stage pipeline diagram: glowing emerald pulses move across Blind Photo Triage, Fact Extraction, Grounded Fill, and light up amber Stage 4 DB Flags -> Modular Checks."
+  },
+  {
+    id: "07", dur: 8, title: "Static Reonic Core Filled With Evidence",
+    kind: "html",
+    html: `
+      <div class="ui-canvas ui-grid-2">
+        <div class="card">
+          <div class="reonic-head" style="background:#5a8f29;">Reonic Static Core — PV (h360Offer)</div>
+          <div class="row"><span>Roof tile type</span><span class="chip chip-green">Frankfurt pan tile • 0.94</span></div>
+          <div class="row highlight"><span>Meter cabinet replacement needed?</span><span class="chip chip-amber">Yes • Photo Evidence</span></div>
+          <div class="row"><span>Can scaffolding be set up?</span><span class="chip chip-green">Yes • 0.91</span></div>
+          <div class="row"><span>Consultant signature</span><span class="chip chip-blue">Human Required (Locked)</span></div>
+          <div class="row"><span>Service connection box (HAK)</span><span class="chip chip-red">Missing • No fact_id</span></div>
+        </div>
+        <div class="card emerald">
+          <h3>Evidence Drawer <span class="chip chip-green">fact_id: p5-1</span></h3>
+          <img class="thumb" src="../../eval/visits/demo-lindenweg/photos/05_meter_cabinet_old.jpg" />
+          <div style="font-size:13px; color:#cbd5e1;">Detected: wooden backing board, Ferraris rotating meter, 6 Diazed screw-in fuses, 0 free meter slots.</div>
+        </div>
+      </div>`,
+    vo: "Reonic's static first-contact checklist fills itself automatically. Every single answer links directly to its exact photo or verbatim transcript quote.",
+    veo: "Clean modern web app walkthrough showing Reonic h360Offer checklist auto-populating; clicking Meter Cabinet Replacement slides open the vintage meter cabinet evidence drawer."
+  },
+  {
+    id: "08", dur: 8, title: "Photo Quality Gate & Zero Hallucinations",
+    kind: "html",
+    html: `
+      <div class="ui-canvas ui-grid-2">
+        <div class="card red">
+          <h3>Reonic Photo Quality Check <span class="chip chip-red">Retake Needed</span></h3>
+          <img class="thumb" src="../../eval/visits/demo-lindenweg/photos/07_basement_blurry_dark.jpg" />
+          <div style="font-size:13px; color:#fca5a5;">Issues detected: motion_blur, underexposed, flash_glare, finger_in_frame</div>
+        </div>
+        <div class="card">
+          <h3>Hard Grounding Policy <span class="chip chip-green">Enforced in Code</span></h3>
+          <div class="row"><span>No distracting reflections</span><span class="chip chip-red">Failed</span></div>
+          <div class="row"><span>Correct brightness</span><span class="chip chip-red">Failed</span></div>
+          <div class="row"><span>No fingers / shadows in picture</span><span class="chip chip-red">Failed</span></div>
+          <div class="row highlight"><span>Unverified field fallback</span><span class="chip chip-blue">Forced -> missing</span></div>
+        </div>
+      </div>`,
+    vo: "Our quality gate catches blurry, dark shots automatically — and in Python code, any field without a verified fact ID is forced to missing. Zero hallucinations.",
+    veo: "Clean software UI cutaway showing the built-in Reonic Photo Quality Check flagging a dark motion-blurred photo with thumb in frame as Retake Needed."
+  },
+  {
+    id: "09", dur: 8, title: "USP: DB Flag Unlocks Modular Asbestos Check",
+    kind: "html",
+    html: `
+      <div class="ui-canvas ui-grid-2">
+        <div class="card amber">
+          <h3>Modular Check Unlocked <span class="chip chip-amber">DB Flag: possible_asbestos_roof</span></h3>
+          <div style="font-size:13px; color:#fde68a;">Not in static Reonic template — auto-injected because corrugated fibre cement + 1968 roof detected.</div>
+          <div class="row warn"><span>1. Close-up sheet edge / AF stamp</span><span class="chip chip-amber">Requested on Phone</span></div>
+          <div class="row warn"><span>2. Roof renovated after 1993?</span><span class="chip chip-amber">Ask Homeowner</span></div>
+          <div class="row"><span>Planner Action</span><span class="chip chip-red">Hold PV • TRGS 519 (€20k–35k risk)</span></div>
+        </div>
+        <div class="card">
+          <h3>Trigger Evidence <span class="chip chip-amber">fact_id: p3-1</span></h3>
+          <img class="thumb" src="../../eval/visits/demo-lindenweg/photos/03_garage_roof_asbestos.jpg" />
+          <div style="font-size:13px; color:#cbd5e1;">Weathered corrugated fibre-cement sheets on attached 1968 garage roof.</div>
+        </div>
+      </div>`,
+    vo: "Here is the core shift. Reonic's static template has no asbestos section — the moment our rule engine flags corrugated fibre cement in ClickHouse, a modular Asbestos Check activates automatically.",
+    veo: "Smooth SaaS UI reveal: ClickHouse risk flag possible_asbestos_roof dynamically unlocks an amber Asbestos Roof Check card showing trigger photo and new required follow-up slots."
+  },
+  {
+    id: "10", dur: 8, title: "Cross-Modal Conflict Detection",
+    kind: "html",
+    html: `
+      <div class="ui-canvas ui-grid-split">
+        <div class="card red">
+          <h3>Transcript Evidence <span class="chip chip-amber">Homeowner Guess</span></h3>
+          <div style="font-size:17px; line-height:1.5; color:#f8fafc; padding:18px; background:#020617; border-radius:10px; border:1px solid rgba(245,158,11,0.35);">
+            "We just have a small instantaneous heater under the sink."
+          </div>
+          <div style="font-size:12px; color:#94a3b8;">Segment #14 • Speaker: Homeowner • fact_id: t14-1</div>
+          <div style="margin-top:auto; display:flex; gap:10px;">
+            <span class="chip chip-green" style="padding:8px 14px;">1-Click: Trust Photo</span>
+            <span class="chip chip-blue" style="padding:8px 14px;">Trust Transcript</span>
+          </div>
+        </div>
+        <div class="card emerald">
+          <h3>Photo Evidence <span class="chip chip-green">Visual Fact</span></h3>
+          <img class="thumb" src="../../eval/visits/demo-lindenweg/photos/06_heating_gas_boiler_with_tank.jpg" />
+          <div style="font-size:13px; color:#cbd5e1;">Gas boiler visibly piped to 160L cylindrical hot-water storage tank (fact_id: p6-1).</div>
+        </div>
+      </div>`,
+    vo: "At the same time, cross-check catches a photo-versus-transcript conflict: the homeowner guessed a small heater, while the basement photo clearly shows a hot-water tank.",
+    veo: "Split comparison SaaS card showing red Conflict badge on Hot Water Supply: left side transcript quote, right side basement photo of gas boiler + 160L storage tank."
+  },
+  {
+    id: "11", dur: 8, title: "Before Leaving: Uwe Gets the Alert at His Van",
+    kind: "image", src: "./uwe-keyframes/uwe_06_driveway_alert_followup.png", motion: "ken-in",
+    vo: "Before Uwe drives off, the copilot alerts him on site to snap the missing service-connection-box photo and an asbestos sheet-edge close-up.",
+    veo: "Handheld 35mm documentary shot beside a white installer van on the driveway. Uwe pauses at the door, checks a missing-photo alert on his phone, nods, and turns back toward the garage."
+  },
+  {
+    id: "12", dur: 8, title: "Live Refinement Loop: Instant Update",
+    kind: "html",
+    html: `
+      <div class="ui-canvas ui-grid-2">
+        <div class="card emerald">
+          <h3>Incremental Rerun Complete <span class="chip chip-green">2.1s</span></h3>
+          <div class="row highlight"><span>Hot water supply (Storage tank)</span><span class="chip chip-green">Human Verified • Locked</span></div>
+          <div class="row highlight"><span>Service connection box (HAK)</span><span class="chip chip-green">Filled • p8-1</span></div>
+          <div class="row highlight"><span>Asbestos edge close-up</span><span class="chip chip-green">Uploaded • No AF Stamp</span></div>
+          <div class="row"><span>Pipeline rerun scope</span><span class="chip chip-blue">Affected items only</span></div>
+        </div>
+        <div class="card">
+          <h3>Live Uploaded Follow-Ups</h3>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <img class="thumb" style="max-height:185px;" src="../../eval/visits/demo-lindenweg/photos/08_hak_service_connection_box.jpg" />
+            <img class="thumb" style="max-height:185px;" src="../../eval/visits/demo-lindenweg/photos/04_garage_roof_asbestos_closeup.jpg" />
+          </div>
+          <div style="font-size:12px; color:#94a3b8;">Both HAK and corrugated fibre-cement edge captured before leaving the driveway.</div>
+        </div>
+      </div>`,
+    vo: "In the office, one click locks the planner's decision as human-verified — and as Uwe's follow-up photos arrive, only the affected steps rerun, clearing the flags in seconds.",
+    veo: "Crisp SaaS interaction: clicking Trust Photo locks the field emerald Human Verified; HAK and asbestos close-up photos drop in live and clear missing flags in seconds."
+  },
+  {
+    id: "13", dur: 8, title: "Under the Hood: Grounding & Deterministic Rules",
+    kind: "html",
+    html: `
+      <div class="ui-canvas">
+        <div class="card">
+          <h3>app/pipeline/fill.py & app/rules.py <span class="chip chip-blue">Deterministic Guardrails</span></h3>
+          <pre class="code-box"><span class="cm"># 1. Grounding enforced in Python — never left to prompt vibes</span>
+<span class="kw">if</span> item.status == <span class="str">"filled"</span> <span class="kw">and not</span> <span class="fn">has_valid_fact_id</span>(item.evidence, known_facts):
+    item.status = <span class="str">"missing"</span>
+    item.value = <span class="kw">None</span>
+
+<span class="cm"># 2. Explicit German domain rule -> ClickHouse flag -> Unlock modular checklist</span>
+<span class="kw">if</span> facts.roof.material == <span class="str">"fibre_cement"</span> <span class="kw">or</span> (facts.roof.year <span class="kw">and</span> facts.roof.year &lt; 1993):
+    <span class="fn">log_clickhouse_flag</span>(visit_id, <span class="str">"possible_asbestos_roof"</span>, level=<span class="str">"high"</span>)
+    <span class="fn">activate_module</span>(visit_id, <span class="str">"asbestos_check_trgs519"</span>, evidence=facts.evidence)</pre>
+        </div>
+      </div>`,
+    vo: "Under the hood, grounding is enforced in Python — never left to prompt vibes — and German hazard triggers run as explicit deterministic rules logged to ClickHouse.",
+    veo: "Crisp dark-mode code editor view gliding gently over syntax-highlighted Python grounding guard and deterministic asbestos rule logging to ClickHouse."
+  },
+  {
+    id: "14", dur: 8, title: "ClickHouse 5-Visit Eval & Clean Counter-Example",
+    kind: "html",
+    html: `
+      <div class="ui-canvas ui-grid-2">
+        <div class="card">
+          <h3>ClickHouse Eval Scoreboard <span class="chip chip-green">Aikido: 0 High Findings</span></h3>
+          <table class="eval-tbl">
+            <thead><tr><th>Test Visit</th><th>Hazards</th><th>Mod. Blocks</th><th>Halluc.</th></tr></thead>
+            <tbody>
+              <tr><td><strong>demo-lindenweg</strong> (1968)</td><td><span class="chip chip-green">6 / 6</span></td><td>2 active</td><td>0%</td></tr>
+              <tr><td><strong>new-build-clean</strong> (2023)</td><td><span class="chip chip-green">0 false</span></td><td><strong>0 active</strong></td><td>0%</td></tr>
+              <tr><td><strong>dark-basement</strong></td><td><span class="chip chip-green">Quality Flag</span></td><td>0 active</td><td>0%</td></tr>
+              <tr><td><strong>missing-photos</strong></td><td><span class="chip chip-green">All Missing</span></td><td>0 active</td><td>0%</td></tr>
+              <tr><td><strong>listed-neighbour</strong></td><td><span class="chip chip-amber">Known Limit</span></td><td>1 active</td><td>0%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card emerald">
+          <h3>Clean Control: new-build-clean <span class="chip chip-green">0 False Triggers</span></h3>
+          <img class="thumb" src="../../eval/visits/new-build-clean/photos/01_roof_modern_clean.jpg" />
+          <div style="font-size:12px; color:#cbd5e1;">Simple house = short static checklist only. Zero popup spam.</div>
+        </div>
+      </div>`,
+    vo: "Across our five-visit ClickHouse benchmark, Lindenweg 7 catches every planted risk, while a clean new-build triggers zero false modular blocks — plus honest tracking of obscured-fuse edge cases.",
+    veo: "Dark-mode ClickHouse analytics dashboard contrasting demo-lindenweg (6/6 risks caught) with new-build-clean (0 false modular blocks) plus Aikido security badge."
+  },
+  {
+    id: "15", dur: 8, title: "Static Core. Modular Guardrails.",
+    kind: "image", src: "./03_video_endcard.png", motion: "ken-in",
+    vo: "A lean static core when a house is simple — and automatic modular guardrails before anything expensive slips through. Full code, README, and evals are live on GitHub. Thanks for watching.",
+    veo: "Minimalist dark navy closing endcard with subtle emerald radial glow: Site Visit Copilot — Static Core. Modular Guardrails. Nothing Slips Through. Built for Reonic • Big Berlin Hack 2026."
+  }
+];
+
+const container = document.getElementById("sceneContainer");
+const timeline = document.getElementById("timeline");
+const hudTag = document.getElementById("hudTag");
+const hudTitle = document.getElementById("hudTitle");
+const hudTime = document.getElementById("hudTime");
+const subtitleText = document.getElementById("subtitleText");
+const veoPromptText = document.getElementById("veoPromptText");
+const playBtn = document.getElementById("playBtn");
+const voiceBtn = document.getElementById("voiceBtn");
+
+let idx = 0;
+let playing = false;
+let voiceOn = true;
+let shotElapsed = 0;
+let lastTick = 0;
+let rafId = null;
+
+// Build DOM layers & timeline segments
+SHOTS.forEach((s, i) => {
+  const layer = document.createElement("div");
+  layer.className = "scene-layer";
+  layer.id = "scene-" + i;
+  if (s.kind === "image") {
+    layer.innerHTML = `<img class="scene-img ${s.motion || 'ken-in'}" src="${s.src}" alt="${s.title}" />`;
+  } else {
+    layer.innerHTML = s.html;
+  }
+  container.appendChild(layer);
+
+  const seg = document.createElement("div");
+  seg.className = "seg";
+  seg.title = `Shot ${s.id}: ${s.title}`;
+  seg.innerHTML = `<div class="seg-fill" id="fill-${i}"></div>`;
+  seg.addEventListener("click", () => {
+    goToShot(i, playing);
+  });
+  timeline.appendChild(seg);
+});
+
+function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function speakShot(text) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  if (!voiceOn) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  u.rate = 1.04;
+  window.speechSynthesis.speak(u);
+}
+
+function renderState() {
+  const s = SHOTS[idx];
+  document.querySelectorAll(".scene-layer").forEach((el, i) => {
+    el.classList.toggle("active", i === idx);
+  });
+  document.querySelectorAll(".seg").forEach((el, i) => {
+    el.classList.toggle("done", i < idx);
+    el.classList.toggle("active", i === idx);
+    const fill = document.getElementById("fill-" + i);
+    if (i < idx) fill.style.width = "100%";
+    else if (i > idx) fill.style.width = "0%";
+    else fill.style.width = `${Math.min(100, (shotElapsed / s.dur) * 100)}%`;
+  });
+  const totalBefore = SHOTS.slice(0, idx).reduce((a, b) => a + b.dur, 0);
+  hudTag.textContent = `SHOT ${s.id} / ${SHOTS.length}`;
+  hudTitle.textContent = s.title;
+  hudTime.textContent = `${fmtTime(totalBefore + shotElapsed)} / 2:00`;
+  subtitleText.textContent = s.vo;
+  veoPromptText.textContent = s.veo;
+}
+
+function goToShot(newIdx, shouldSpeak = true) {
+  idx = Math.max(0, Math.min(SHOTS.length - 1, newIdx));
+  shotElapsed = 0;
+  // Reset ken burns transition cleanly
+  const img = document.querySelector(`#scene-${idx} .scene-img`);
+  if (img) {
+    img.style.transition = "none";
+    img.style.transform = "scale(1.0)";
+    void img.offsetWidth;
+    img.style.transition = "";
+    img.style.transform = "";
+  }
+  renderState();
+  if (shouldSpeak) speakShot(SHOTS[idx].vo);
+}
+
+function loop(ts) {
+  if (!playing) return;
+  if (!lastTick) lastTick = ts;
+  const dt = (ts - lastTick) / 1000;
+  lastTick = ts;
+  shotElapsed += dt;
+  const curDur = SHOTS[idx].dur;
+  if (shotElapsed >= curDur) {
+    if (idx < SHOTS.length - 1) {
+      goToShot(idx + 1, true);
+    } else {
+      playing = false;
+      shotElapsed = curDur;
+      playBtn.textContent = "Replay 2:00 Preview";
+      renderState();
+      return;
+    }
+  } else {
+    renderState();
+  }
+  rafId = requestAnimationFrame(loop);
+}
+
+playBtn.addEventListener("click", () => {
+  if (playing) {
+    playing = false;
+    playBtn.textContent = "Resume Preview";
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    cancelAnimationFrame(rafId);
+  } else {
+    if (idx === SHOTS.length - 1 && shotElapsed >= SHOTS[idx].dur) {
+      idx = 0;
+      shotElapsed = 0;
+    }
+    playing = true;
+    lastTick = 0;
+    playBtn.textContent = "Pause";
+    speakShot(SHOTS[idx].vo);
+    rafId = requestAnimationFrame(loop);
+  }
+});
+
+document.getElementById("prevBtn").addEventListener("click", () => goToShot(idx - 1, playing));
+document.getElementById("nextBtn").addEventListener("click", () => goToShot(idx + 1, playing));
+document.getElementById("restartBtn").addEventListener("click", () => {
+  playing = true;
+  lastTick = 0;
+  playBtn.textContent = "Pause";
+  goToShot(0, true);
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(loop);
+});
+
+voiceBtn.addEventListener("click", () => {
+  voiceOn = !voiceOn;
+  voiceBtn.textContent = voiceOn ? "Voice Preview: ON" : "Voice Preview: OFF";
+  if (!voiceOn && "speechSynthesis" in window) window.speechSynthesis.cancel();
+});
+
+document.getElementById("copyPromptBtn").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(SHOTS[idx].veo);
+  const btn = document.getElementById("copyPromptBtn");
+  btn.textContent = "Copied!";
+  setTimeout(() => (btn.textContent = "Copy Veo Prompt"), 1200);
+});
+
+renderState();
+</script>
+</body>
+</html>
