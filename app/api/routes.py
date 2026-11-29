@@ -50,6 +50,8 @@ from app.contracts.ui_views import (
     FlagView,
     ItemPatchRequest,
     ItemView,
+    PhotoRequestCreate,
+    PhotoRequestView,
     ReonicStrictExport,
     SSEEventPayload,
     VisitSummaryView,
@@ -754,6 +756,28 @@ async def patch_flag(
         return await anyio.to_thread.run_sync(
             functools.partial(pipeline.patch_flag, visit_id, flag_id, payload)
         )
+
+
+@router.post("/visits/{visit_id}/photo-requests", response_model=PhotoRequestView)
+async def create_photo_request(
+    visit_id: str,
+    payload: PhotoRequestCreate,
+    pipeline: PipelineDep,
+    response: Response,
+) -> PhotoRequestView:
+    """Ask the consultant for a missing photo; 201 on create, 200 with the open request on retry."""
+    async with _per_visit_lock(pipeline, visit_id):
+        request_view, created = await anyio.to_thread.run_sync(
+            functools.partial(pipeline.request_photo, visit_id, payload)
+        )
+    response.status_code = 201 if created else 200
+    return request_view
+
+
+@router.get("/visits/{visit_id}/photo-requests", response_model=list[PhotoRequestView])
+def list_photo_requests(visit_id: str, pipeline: PipelineDep) -> list[PhotoRequestView]:
+    """List the visit's open photo requests (fulfilled ones drop out once a photo is attached)."""
+    return pipeline.list_photo_requests(visit_id)
 
 
 @router.get("/visits/{visit_id}/events")

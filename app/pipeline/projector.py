@@ -113,6 +113,8 @@ class VisitState:
     item_revisions: dict[str, int] = field(default_factory=dict)
     manual_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     flag_dispositions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # item_id -> planner request for the consultant to capture a missing photo.
+    photo_requests: dict[str, dict[str, Any]] = field(default_factory=dict)
     rules_result: Any = None  # RuleEvaluationResult | None
     adjudication_result: Any = None  # AdjudicationResult | None
     pipeline_traces: list[PipelineStageTrace] = field(default_factory=list)

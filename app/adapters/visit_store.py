@@ -48,6 +48,7 @@ VisitEventType = Literal[
     "d2_event",
     "item_patched",
     "flag_patched",
+    "photo_requested",
     "snapshot_saved",
     "idempotency_recorded",
 ]

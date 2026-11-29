@@ -114,6 +114,8 @@ class ProvenanceBadge(BaseModel):
     bbox: list[int] | None = Field(default=None, min_length=4, max_length=4)  # [ymin, xmin, ymax, xmax], 0-1000
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     captured_at: datetime | None = None
+    # Candidate value this source asserted; lets the planner pick a side in a conflict.
+    candidate_value: str | None = Field(default=None, max_length=2000)
 
 
 class FlywheelProvenance(BaseModel):
@@ -502,6 +504,27 @@ class FlagPatchRequest(BaseModel):
     override_item_id: str | None = Field(default=None, max_length=128)
     override_part_id: str | None = Field(default=None, max_length=128)
     override_value: str | None = Field(default=None, max_length=2000)
+
+
+class PhotoRequestCreate(BaseModel):
+    """Planner asks the consultant for a missing photo via POST /api/visits/{id}/photo-requests."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9:_-]+$")
+    actor: Literal["planner", "consultant"] = "planner"
+
+
+class PhotoRequestView(BaseModel):
+    """Open (or fulfilled) request for a consultant to capture a missing checklist photo."""
+
+    request_id: str
+    visit_id: str
+    item_id: str
+    item_title: str
+    status: Literal["open", "fulfilled"] = "open"
+    requested_by: str = "planner"
+    requested_at: datetime = Field(default_factory=utc_now)
 
 
 class SSEEventPayload(BaseModel):

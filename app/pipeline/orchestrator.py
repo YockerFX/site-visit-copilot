@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -71,6 +71,8 @@ from app.contracts.ui_views import (
     FlywheelProvenance,
     ItemPatchRequest,
     ItemView,
+    PhotoRequestCreate,
+    PhotoRequestView,
     PipelineStageTrace,
     ReonicStrictExport,
     SSEEventPayload,
@@ -419,6 +421,19 @@ def _find_item_in_y(checklist_y: ChecklistYView, item_id: str) -> ItemView | Non
     return None
 
 
+def _photo_request_status(item: ItemView | None) -> Literal["open", "fulfilled"]:
+    """A request is fulfilled once any photo is attached to the item (or the item is gone)."""
+    if item is None or any(part.attachment_ids for part in item.parts):
+        return "fulfilled"
+    return "open"
+
+
+def _open_critical_flags(summary_y: ChecklistYView | None) -> int:
+    if summary_y is None:
+        return 0
+    return sum(1 for f in summary_y.flags if f.status == "open" and f.severity == "critical")
+
+
 def _find_flag_in_y(checklist_y: ChecklistYView, flag_id: str) -> FlagView | None:
     for flag in checklist_y.flags:
         if flag.flag_id == flag_id:
@@ -577,6 +592,7 @@ class VisitPipeline:
                 }
                 for fid, d in state.flag_dispositions.items()
             },
+            "photo_requests": state.photo_requests,
             "pipeline_traces": [t.model_dump(mode="json") for t in state.pipeline_traces[-50:]],
         }
         state_file = self._state_path(state.visit_id)
@@ -692,6 +708,11 @@ class VisitPipeline:
                 },
                 manual_overrides=dict(raw.get("manual_overrides") or {}),
                 flag_dispositions=flag_disps,
+                photo_requests={
+                    str(k): dict(v)
+                    for k, v in (raw.get("photo_requests") or {}).items()
+                    if isinstance(v, dict)
+                },
                 pipeline_traces=traces,
             )
             # Rehydrate deterministic rules + projection cleanly without bumping visit_revision.
@@ -1068,15 +1089,86 @@ class VisitPipeline:
             )
 
     def list_visits(self) -> list[VisitSummaryView]:
-        """Return VisitSummaryView records ordered most-recently-updated first."""
+        """Return VisitSummaryView records: open critical (HIGH) flags first, then most recent."""
         with self._lock:
-            summaries: list[VisitSummaryView] = []
+            ranked: list[tuple[int, VisitSummaryView]] = []
             for state in self._visits.values():
                 y = state.last_checklist_y or self.projector.build_checklist_y(state)
                 state.last_checklist_y = y
-                summaries.append(y.summary)
-            summaries.sort(key=lambda s: s.updated_at, reverse=True)
-            return summaries
+                ranked.append((_open_critical_flags(y), y.summary))
+            ranked.sort(key=lambda r: r[1].updated_at, reverse=True)
+            ranked.sort(key=lambda r: r[0], reverse=True)
+            return [summary for _, summary in ranked]
+
+    def _photo_request_view(
+        self, state: VisitState, record: dict[str, Any], item: ItemView | None
+    ) -> PhotoRequestView:
+        return PhotoRequestView(
+            request_id=str(record["request_id"]),
+            visit_id=state.visit_id,
+            item_id=str(record["item_id"]),
+            item_title=item.title if item is not None else str(record.get("item_title") or ""),
+            status=_photo_request_status(item),
+            requested_by=str(record.get("requested_by") or "planner"),
+            requested_at=datetime.fromisoformat(str(record["requested_at"])),
+        )
+
+    def request_photo(
+        self, visit_id: str, payload: PhotoRequestCreate
+    ) -> tuple[PhotoRequestView, bool]:
+        """Ask the consultant for a missing photo; idempotent while the request is still open.
+
+        Returns ``(request, created)``.
+        """
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            item = _find_item_in_y(current_y, payload.item_id)
+            if item is None:
+                raise ItemNotFoundError(visit_id, payload.item_id)
+            if item.item_type != "Image":
+                raise ValidationDomainError(
+                    "Photo requests are only possible for photo items.",
+                    error_code="NOT_A_PHOTO_ITEM",
+                )
+
+            existing = state.photo_requests.get(item.item_id)
+            if existing is not None and _photo_request_status(item) == "open":
+                return self._photo_request_view(state, existing, item), False
+
+            record: dict[str, Any] = {
+                "request_id": f"preq_{uuid.uuid4().hex[:12]}",
+                "item_id": item.item_id,
+                "item_title": item.title,
+                "requested_by": payload.actor,
+                "requested_at": utc_now().isoformat(),
+            }
+            state.photo_requests[item.item_id] = record
+            self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                current_y,
+                event_type="photo_requested",
+                event_payload={
+                    "request_id": record["request_id"],
+                    "item_id": item.item_id,
+                    "actor": payload.actor,
+                },
+            )
+            return self._photo_request_view(state, record, item), True
+
+    def list_photo_requests(self, visit_id: str) -> list[PhotoRequestView]:
+        """Return the visit's still-open photo requests, oldest first."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            views = [
+                self._photo_request_view(state, record, _find_item_in_y(current_y, item_id))
+                for item_id, record in state.photo_requests.items()
+            ]
+            return sorted(
+                (v for v in views if v.status == "open"), key=lambda v: v.requested_at
+            )
 
     def _ai_kwargs(self) -> dict[str, Any]:
         return {"call": self.ai_call} if self.ai_call is not None else {}
