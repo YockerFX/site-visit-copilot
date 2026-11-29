@@ -304,19 +304,26 @@ export async function fetchReonicStrictExport(visitId: string): Promise<ReonicSt
 
 export async function previewD3Analysis(intake: D1Intake): Promise<D3PreviewResponse> {
   const raw = await requestJson<
-    D3PreviewResponse | { d3_insights?: D3InsightCard[]; elapsed_ms?: number; vnb_name?: string }
+    Partial<D3PreviewResponse> & {
+      insights?: D3InsightCard[]
+      server_elapsed_ms?: number
+      plz?: string
+      street_twin?: Record<string, unknown> | null
+    }
   >('/api/d3/preview', {
     method: 'POST',
     body: JSON.stringify(intake),
   })
-  const insights = raw.d3_insights ?? []
+  const insights = raw.d3_insights ?? raw.insights ?? []
   return {
-    elapsed_ms: raw.elapsed_ms ?? 3.4,
-    era_bucket: 'era_bucket' in raw && raw.era_bucket ? raw.era_bucket : (intake.era_bucket ?? '1958_1968'),
-    postal_code: intake.postal_code,
+    elapsed_ms: raw.elapsed_ms ?? raw.server_elapsed_ms ?? 0,
+    era_bucket: raw.era_bucket ?? intake.era_bucket ?? '1958_1968',
+    postal_code: raw.postal_code ?? raw.plz ?? intake.postal_code,
     vnb_name: raw.vnb_name ?? insights.find((i) => i.vnb_name)?.vnb_name ?? null,
-    silent_by_default: insights.length === 0,
+    silent_by_default:
+      typeof raw.silent_by_default === 'boolean' ? raw.silent_by_default : insights.length === 0,
     d3_insights: insights,
+    street_twin: raw.street_twin ?? null,
   }
 }
 
@@ -327,8 +334,160 @@ export async function fetchSyncPack(visitId: string): Promise<SyncPackResponse> 
   )
 }
 
+interface RawBackendEvalLeaderboardRow {
+  visit_id?: string
+  label?: string
+  suite_id?: string
+  model_name?: string
+  runs?: number
+  field_accuracy?: number
+  avg_field_accuracy?: number
+  flag_recall?: number
+  avg_flag_recall?: number
+  false_positives?: number
+  invented_answers?: number
+  hallucinated_fields?: number
+  avg_latency_ms?: number
+  status?: 'pass' | 'warn'
+  known_failure?: string | null
+}
+
+interface RawBackendEvalBin {
+  bin?: number
+  bin_index?: number
+  range_label?: string
+  sample_count?: number
+  count?: number
+  accuracy?: number
+  empirical_accuracy?: number
+  avg_confidence?: number
+}
+
+interface RawEvalResponse extends Omit<Partial<EvalDashboardResponse>, 'leaderboard'> {
+  leaderboard?: RawBackendEvalLeaderboardRow[]
+  calibration?: {
+    ece_10bin?: number
+    total_samples?: number
+    bins?: RawBackendEvalBin[]
+    total_cost_usd?: number
+    total_baseline_cost_usd?: number
+    cost_saved_pct?: number
+  }
+  server_elapsed_ms?: number
+}
+
+function toPercent(value: number): number {
+  const pct = value <= 1 ? value * 100 : value
+  return Math.round(pct * 10) / 10
+}
+
 export async function fetchEvalDashboard(): Promise<EvalDashboardResponse> {
-  return requestJson<EvalDashboardResponse>('/api/eval', { method: 'GET' })
+  const raw = await requestJson<RawEvalResponse>('/api/eval', { method: 'GET' })
+
+  // Backward-compatible fast path if payload already conforms to EvalDashboardResponse
+  if (Array.isArray(raw.calibration_bins) && typeof raw.ece_10_bin === 'number') {
+    return {
+      source: raw.source ?? (raw.engine_mode === 'fallback_json' ? 'backend_seed' : 'clickhouse_live'),
+      evaluated_visits: raw.evaluated_visits ?? raw.leaderboard?.length ?? 0,
+      avg_field_accuracy: raw.avg_field_accuracy ?? 0,
+      avg_flag_recall: raw.avg_flag_recall ?? 0,
+      invented_answers_total: raw.invented_answers_total ?? 0,
+      ece_10_bin: raw.ece_10_bin,
+      cost_saved_pct: raw.cost_saved_pct ?? 0,
+      cost_per_visit_eur: raw.cost_per_visit_eur ?? 0,
+      all_llm_cost_per_visit_eur: raw.all_llm_cost_per_visit_eur ?? 0,
+      d3_p50_latency_ms: raw.d3_p50_latency_ms ?? raw.server_elapsed_ms ?? 0,
+      calibration_bins: raw.calibration_bins,
+      leaderboard: (raw.leaderboard ?? []) as EvalDashboardResponse['leaderboard'],
+      calibrated_thresholds: raw.calibrated_thresholds ?? null,
+      engine_mode: raw.engine_mode,
+      updated_at: raw.updated_at ?? new Date().toISOString(),
+    }
+  }
+
+  const rawRows = Array.isArray(raw.leaderboard) ? raw.leaderboard : []
+  let totalRuns = 0
+  let weightedAccSum = 0
+  let weightedRecallSum = 0
+  let inventedTotal = 0
+
+  const leaderboard: EvalDashboardResponse['leaderboard'] = rawRows.map((row, idx) => {
+    const runs = typeof row.runs === 'number' && row.runs > 0 ? row.runs : 1
+    const fieldAccuracy = toPercent(row.field_accuracy ?? row.avg_field_accuracy ?? 0)
+    const flagRecall = toPercent(row.flag_recall ?? row.avg_flag_recall ?? 0)
+    const falsePositives = Number(row.false_positives ?? 0)
+    const inventedAnswers = Number(row.invented_answers ?? row.hallucinated_fields ?? 0)
+
+    totalRuns += runs
+    weightedAccSum += fieldAccuracy * runs
+    weightedRecallSum += flagRecall * runs
+    inventedTotal += inventedAnswers
+
+    const defaultLabel = [
+      row.model_name ?? `Run #${idx + 1}`,
+      row.suite_id ? `· ${row.suite_id}` : '',
+      typeof row.runs === 'number' ? `(${row.runs}x)` : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+    return {
+      visit_id: row.visit_id ?? `${row.suite_id ?? 'eval'}-${row.model_name ?? idx}`,
+      label: row.label ?? defaultLabel,
+      field_accuracy: fieldAccuracy,
+      flag_recall: flagRecall,
+      false_positives: falsePositives,
+      invented_answers: inventedAnswers,
+      status:
+        row.status ??
+        (fieldAccuracy >= 85 && flagRecall >= 85 && inventedAnswers === 0 ? 'pass' : 'warn'),
+      known_failure: row.known_failure ?? null,
+    }
+  })
+
+  const rawBins = Array.isArray(raw.calibration?.bins) ? raw.calibration.bins : []
+  const maxBinIdx = rawBins.reduce((max, b, i) => Math.max(max, b.bin ?? b.bin_index ?? i), 0)
+  const isZeroIndexed = maxBinIdx <= 9
+
+  const calibrationBins: EvalDashboardResponse['calibration_bins'] = rawBins
+    .map((b, idx) => {
+      const binNum = b.bin ?? b.bin_index ?? idx
+      const upperTenths = isZeroIndexed ? binNum + 1 : binNum
+      return {
+        bin_index: binNum,
+        range_label: b.range_label ?? (upperTenths / 10).toFixed(1),
+        avg_confidence: Number(b.avg_confidence ?? 0),
+        empirical_accuracy: Number(b.empirical_accuracy ?? b.accuracy ?? 0),
+        count: Number(b.count ?? b.sample_count ?? 0),
+      }
+    })
+    .sort((a, b) => a.bin_index - b.bin_index)
+
+  const evaluatedVisits = raw.evaluated_visits ?? totalRuns
+  const divisor = Math.max(evaluatedVisits, 1)
+  const totalCost = Number(raw.calibration?.total_cost_usd ?? 0)
+  const totalBaselineCost = Number(raw.calibration?.total_baseline_cost_usd ?? 0)
+
+  return {
+    source:
+      raw.source ?? (raw.engine_mode === 'fallback_json' ? 'backend_seed' : 'clickhouse_live'),
+    evaluated_visits: evaluatedVisits,
+    avg_field_accuracy:
+      raw.avg_field_accuracy ?? (totalRuns > 0 ? Math.round((weightedAccSum / totalRuns) * 10) / 10 : 0),
+    avg_flag_recall:
+      raw.avg_flag_recall ?? (totalRuns > 0 ? Math.round((weightedRecallSum / totalRuns) * 10) / 10 : 0),
+    invented_answers_total: raw.invented_answers_total ?? inventedTotal,
+    ece_10_bin: Number(raw.calibration?.ece_10bin ?? 0),
+    cost_saved_pct: Number(raw.calibration?.cost_saved_pct ?? raw.cost_saved_pct ?? 0),
+    cost_per_visit_eur: raw.cost_per_visit_eur ?? totalCost / divisor,
+    all_llm_cost_per_visit_eur: raw.all_llm_cost_per_visit_eur ?? totalBaselineCost / divisor,
+    d3_p50_latency_ms: Number(raw.d3_p50_latency_ms ?? raw.server_elapsed_ms ?? 0),
+    calibration_bins: calibrationBins,
+    leaderboard,
+    calibrated_thresholds: raw.calibrated_thresholds ?? null,
+    engine_mode: raw.engine_mode,
+    updated_at: raw.updated_at ?? new Date().toISOString(),
+  }
 }
 
 // --- Live SSE Subscriber (GET /api/visits/{id}/events) with Last-Event-ID ---

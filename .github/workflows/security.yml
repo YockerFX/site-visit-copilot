@@ -44,5 +44,27 @@ jobs:
 
       - name: Audit Python dependencies for CVEs
         run: |
-          uv export --frozen --no-hashes --no-dev -o /tmp/requirements-audit.txt
-          uvx pip-audit==2.10.1 -r /tmp/requirements-audit.txt
+          uv export --frozen --no-hashes --no-dev -o "$RUNNER_TEMP/requirements-audit.txt"
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements-audit.txt"
+
+  backoffice-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "backoffice/package-lock.json"
+
+      - name: Install and audit backoffice dependencies
+        working-directory: backoffice
+        run: npm ci && npm audit --audit-level=high

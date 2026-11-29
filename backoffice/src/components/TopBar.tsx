@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronDown,
   ChevronUp,
-  ClipboardList,
   Download,
   FileText,
   MoreHorizontal,
@@ -87,9 +86,11 @@ export function TopBar({
             onClick={onOpenVisitList}
             className="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium text-[#3F3F46] transition-colors hover:bg-[#ECE9E1] cursor-pointer"
           >
-            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#1C71EF] text-white">
-              <ClipboardList className="h-3 w-3" />
-            </span>
+            <img
+              src="/favicon.svg"
+              alt="Reonic Copilot"
+              className="h-6 w-6 rounded-md"
+            />
             <span>Vor-Ort-Besuche</span>
           </button>
 

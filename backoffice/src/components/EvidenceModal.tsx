@@ -11,6 +11,25 @@ interface EvidenceModalProps {
   onClose: () => void
 }
 
+type BboxTuple = [number, number, number, number]
+
+function parseValidBbox(raw: unknown): BboxTuple | null {
+  if (!Array.isArray(raw) || raw.length !== 4) return null
+  const [ymin, xmin, ymax, xmax] = raw
+  if (
+    typeof ymin !== 'number' ||
+    typeof xmin !== 'number' ||
+    typeof ymax !== 'number' ||
+    typeof xmax !== 'number'
+  ) {
+    return null
+  }
+  if (ymin < 0 || xmin < 0 || ymax > 1000 || xmax > 1000 || ymax <= ymin || xmax <= xmin) {
+    return null
+  }
+  return [ymin, xmin, ymax, xmax]
+}
+
 export function EvidenceModal({
   evidence,
   secondaryEvidence,
@@ -19,6 +38,17 @@ export function EvidenceModal({
   onClose,
 }: EvidenceModalProps) {
   if (!evidence) return null
+
+  const activeBbox =
+    parseValidBbox((evidence as EvidenceItem & { bbox?: unknown }).bbox) ??
+    parseValidBbox(
+      canonicalFact?.provenance.find(
+        (p) =>
+          p.bbox &&
+          (p.source_id === evidence.fact_id ||
+            (evidence.photoId != null && p.photo_id === evidence.photoId)),
+      )?.bbox,
+    )
 
   return (
     <div
@@ -54,13 +84,38 @@ export function EvidenceModal({
         {/* Body */}
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
-            <div className="relative overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
-              <AuthedImg
-                src={evidence.url}
-                alt={evidence.file ?? title}
-                className="max-h-[52vh] w-full rounded-[15px] object-contain"
-              />
-              {evidence.highlightLabel && (
+            <div className="relative flex justify-center overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
+              <div className="relative inline-block max-w-full">
+                <AuthedImg
+                  src={evidence.url}
+                  alt={evidence.file ?? title}
+                  className="block max-h-[52vh] max-w-full rounded-[15px] object-contain"
+                />
+                {activeBbox && (
+                  <div
+                    className="pointer-events-none absolute rounded-md border-2 border-[#FFDA44] bg-[#FFDA44]/12 shadow-[0_0_0_2px_rgba(27,29,32,0.55),0_0_16px_rgba(255,218,68,0.65)]"
+                    style={{
+                      top: `${activeBbox[0] / 10}%`,
+                      left: `${activeBbox[1] / 10}%`,
+                      height: `${(activeBbox[2] - activeBbox[0]) / 10}%`,
+                      width: `${(activeBbox[3] - activeBbox[1]) / 10}%`,
+                    }}
+                    aria-label={evidence.highlightLabel ?? 'Erkannter Bildbereich'}
+                  >
+                    {evidence.highlightLabel && (
+                      <span
+                        className={`absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#1B1D20]/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#FFDA44] shadow-sm ${
+                          activeBbox[0] < 80 ? 'top-1' : '-top-6'
+                        }`}
+                      >
+                        <ShieldAlert className="h-3 w-3" />
+                        <span>{evidence.highlightLabel}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+              {!activeBbox && evidence.highlightLabel && (
                 <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#1B1D20]/84 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
                   <ShieldAlert className="h-3.5 w-3.5 text-[#FFDA44]" />
                   <span>{evidence.highlightLabel}</span>
