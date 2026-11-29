@@ -295,7 +295,7 @@ export function App() {
     }
   }, [activeId, activeIsLive])
 
-  // Bootstrap live visits from Matteo's backend when VITE_API_URL is configured
+  // Bootstrap live visits from the backend when VITE_API_URL is configured
   useEffect(() => {
     if (!isBackendConfigured()) return
     let cancelled = false
@@ -882,7 +882,7 @@ export function App() {
     )
   }
 
-  // Flag disposition + live ClickHouse Bayesian Flywheel update (75.0% -> 77.3% animation!)
+  // Flag disposition + live ClickHouse posterior update (e.g. 75.0% -> 77.3%)
   async function handlePatchFlagStatus(
     flagId: string,
     status: 'confirmed' | 'dismissed' | 'resolved',
@@ -1306,8 +1306,10 @@ export function App() {
     if (isBackendConfigured() && visit.isLiveBackend) {
       try {
         payload = await fetchReonicStrictExport(visit.id)
-      } catch {
+      } catch (err) {
+        console.warn('reonic export fallback to local build', err instanceof Error ? err.message : err)
         payload = buildStrictReonicExport(visit)
+        notify('Backend nicht erreichbar – lokaler Export angezeigt')
       }
     } else {
       payload = buildStrictReonicExport(visit)
@@ -1336,10 +1338,13 @@ export function App() {
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, pack)
       const kb = (pack.byte_size / 1024).toFixed(1)
       notify(`Offline Sync-Pack geladen (${kb} KB < 150 KB)`)
-    } catch {
+    } catch (err) {
+      console.warn('sync pack fallback to local build', err instanceof Error ? err.message : err)
       const fallback = buildLocalSyncPack(visit)
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, fallback)
-      notify(`Offline Sync-Pack geladen (${(fallback.byte_size / 1024).toFixed(1)} KB)`)
+      notify(
+        `Backend nicht erreichbar – lokales Sync-Pack geladen (${(fallback.byte_size / 1024).toFixed(1)} KB)`,
+      )
     }
   }
 

@@ -47,7 +47,7 @@ export const DEMO_REONIC_ITEM_UUIDS: Record<
     },
   },
   meter_cabinet_upgrade: {
-    // Matches the exact UUID in Matteo's handoff example (Section 4C)
+    // Matches the UUID in the backend handoff example (Section 4C)
     itemUuid: '9e18fc3f-02f8-4064-bc94-9179ee9393de',
     partUuids: {
       'Ja — Kompletttausch (VDE-AR-N 4100)': 'b174a574-ffc1-40ec-9b8d-82e9fa590dd1',
@@ -296,7 +296,7 @@ export function computeLocalD3Preview(intake: D1Intake): D3PreviewResponse {
   }
 }
 
-// Computes Bayesian Beta-Binomial posterior update matching Matteo's ClickHouse flywheel formula
+// Computes Bayesian Beta-Binomial posterior update matching the backend ClickHouse posterior formula
 // Example: alpha_prior=10, posterior_before=0.750 (alpha=7.5, beta=2.5) + 1 confirmed => 8.5/11 = 0.7727 (~0.773)
 export function applyBayesianFlywheelUpdate(
   card: D3InsightCard,
@@ -881,76 +881,73 @@ export function createVisitRecordFromD1(
   }
 }
 
+// HACK: standalone demo shows the last measured offline eval run.
+// Source: `uv run python eval/eval.py --fast` on 2026-11-29 (MOCK_GEMINI=1, no photo triage,
+// no LLM extraction). Values the fast run does not measure (ECE, cost, latency, calibration)
+// stay null and render as "nicht gemessen".
 export const DEMO_EVAL_DASHBOARD: EvalDashboardResponse = {
   source: 'demo_fallback',
+  run_label: 'Offline-Mock-Lauf (ohne Gemini) · 29.11.2026',
   evaluated_visits: 5,
-  avg_field_accuracy: 93.4,
-  avg_flag_recall: 96.6,
+  avg_field_accuracy: 56.5,
+  avg_flag_recall: 28.6,
   invented_answers_total: 0,
-  ece_10_bin: 0.038,
-  cost_saved_pct: 71.4,
-  cost_per_visit_eur: 0.09,
-  all_llm_cost_per_visit_eur: 0.31,
-  d3_p50_latency_ms: 3.4,
-  calibration_bins: [
-    { bin_index: 1, range_label: '0.1', avg_confidence: 0.12, empirical_accuracy: 0.1, count: 4 },
-    { bin_index: 2, range_label: '0.2', avg_confidence: 0.21, empirical_accuracy: 0.2, count: 5 },
-    { bin_index: 3, range_label: '0.3', avg_confidence: 0.31, empirical_accuracy: 0.33, count: 6 },
-    { bin_index: 4, range_label: '0.4', avg_confidence: 0.42, empirical_accuracy: 0.4, count: 8 },
-    { bin_index: 5, range_label: '0.5', avg_confidence: 0.51, empirical_accuracy: 0.5, count: 10 },
-    { bin_index: 6, range_label: '0.6', avg_confidence: 0.61, empirical_accuracy: 0.58, count: 14 },
-    { bin_index: 7, range_label: '0.7', avg_confidence: 0.71, empirical_accuracy: 0.69, count: 19 },
-    { bin_index: 8, range_label: '0.8', avg_confidence: 0.81, empirical_accuracy: 0.8, count: 28 },
-    { bin_index: 9, range_label: '0.9', avg_confidence: 0.91, empirical_accuracy: 0.92, count: 42 },
-    { bin_index: 10, range_label: '1.0', avg_confidence: 0.97, empirical_accuracy: 0.98, count: 51 },
-  ],
+  ece_10_bin: null,
+  cost_saved_pct: null,
+  cost_per_visit_eur: null,
+  all_llm_cost_per_visit_eur: null,
+  d3_p50_latency_ms: null,
+  calibration_bins: [],
   leaderboard: [
     {
       visit_id: 'demo-lindenweg',
-      label: 'Lindenweg 7 (Praxis-Ausnahme)',
-      field_accuracy: 94,
-      flag_recall: 100,
+      label: 'Lindenweg 7',
+      field_accuracy: 42,
+      flag_recall: 17,
       false_positives: 0,
       invented_answers: 0,
-      status: 'pass',
+      status: 'warn',
+      known_failure: 'Offline ohne Foto-Triage: Asbest, Zählerschrank und Warmwasser-Konflikt werden nicht erkannt.',
     },
     {
       visit_id: 'new-build-clean',
-      label: 'Sonnenallee 12 (Neubau · Silent-by-Default)',
-      field_accuracy: 100,
-      flag_recall: 100,
+      label: 'Neubau ohne Auffälligkeiten',
+      field_accuracy: 29,
+      flag_recall: null,
       false_positives: 0,
       invented_answers: 0,
-      status: 'pass',
+      status: 'warn',
+      known_failure: 'Offline-Parser erkennt die meisten Antworten nicht; viele Felder bleiben leer.',
     },
     {
       visit_id: 'dark-basement',
       label: 'Keller dunkel / unscharf',
-      field_accuracy: 91,
-      flag_recall: 100,
+      field_accuracy: 62,
+      flag_recall: 0,
       false_positives: 0,
       invented_answers: 0,
-      status: 'pass',
+      status: 'warn',
+      known_failure: 'Ohne Foto-Triage kann kein Foto als unbrauchbar erkannt werden.',
     },
     {
       visit_id: 'missing-photos',
       label: 'Lückenhafte Fotos',
-      field_accuracy: 96,
-      flag_recall: 100,
+      field_accuracy: 84,
+      flag_recall: 75,
       false_positives: 1,
       invented_answers: 0,
       status: 'pass',
     },
     {
       visit_id: 'listed-neighbour',
-      label: 'Denkmalschutz + <5m WP',
-      field_accuracy: 86,
-      flag_recall: 83,
+      label: 'Denkmalschutz + Nachbar nah',
+      field_accuracy: 69,
+      flag_recall: 0,
       false_positives: 0,
       invented_answers: 0,
       status: 'warn',
-      known_failure: 'Abstandsschätzung aus schrägem Weitwinkelfoto teils ungenau (5–10 m vs. <5 m).',
+      known_failure: 'Offline-Parser liest nur englische Abstandsangaben; Lärm-Flag kann nicht feuern.',
     },
   ],
-  updated_at: '2026-11-28T18:50:00Z',
+  updated_at: '2026-11-29T00:00:00Z',
 }

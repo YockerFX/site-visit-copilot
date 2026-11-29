@@ -278,14 +278,3 @@ export interface VisitRecord {
   postVisitAction?: PostVisitAction
   homeownerFollowupDraft?: string | null
 }
-
-export interface EvalVisitMetric {
-  id: string
-  name: string
-  fieldAccuracy: number
-  flagRecall: number
-  falsePositives: number
-  inventedAnswers: number
-  status: 'pass' | 'warn'
-  knownFailure?: string
-}

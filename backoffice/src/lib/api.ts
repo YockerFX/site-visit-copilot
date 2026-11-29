@@ -60,7 +60,7 @@ export function isBackendUrl(url: string): boolean {
   return API_BASE_URL.length > 0 && url.startsWith(`${API_BASE_URL}/api/`)
 }
 
-// ponytail: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
+// NOTE: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
 export function fetchAuthedBlobUrl(url: string): Promise<string> {
   let pending = blobUrlCache.get(url)
   if (!pending) {
