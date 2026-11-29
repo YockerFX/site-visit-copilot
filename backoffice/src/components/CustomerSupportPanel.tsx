@@ -268,7 +268,7 @@ export function CustomerSupportPanel({
                 ) : (
                   <>
                     <Send className="h-3.5 w-3.5" />
-                    <span>Senden & in Chronik loggen</span>
+                    <span>In Chronik protokollieren</span>
                   </>
                 )}
               </button>

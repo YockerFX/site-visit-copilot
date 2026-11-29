@@ -11,9 +11,7 @@ import {
   Download,
   Loader2,
   Plus,
-  Send,
   ShieldCheck,
-  Smartphone,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -232,121 +230,6 @@ export function VisitListDrawer({
 
 /* ---------------- 2. Follow-Up / Nachforderung Modal ---------------- */
 
-interface FollowUpModalProps {
-  open: boolean
-  visit: VisitRecord
-  onSend: (recipient: 'uwe' | 'customer', message: string) => void
-  onClose: () => void
-}
-
-export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalProps) {
-  const [recipient, setRecipient] = useState<'uwe' | 'customer'>('customer')
-  const [message, setMessage] = useState(
-    visit.homeownerFollowupDraft ||
-      'Bitte noch 1 scharfes Foto vom Hausanschlusskasten (HAK) mit lesbarer Hauptsicherung sowie eine neue Aufnahme vom Kellerzugang mit Licht über unseren sicheren Upload-Link senden.',
-  )
-
-  if (!open) return null
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Nachforderung senden"
-    >
-      <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-4">
-          <div>
-            <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-              Fehlende Fotos / Angaben nachfordern
-            </h3>
-            <p className="text-[12px] text-[#616161]">
-              {visit.orderNumber} · {visit.title}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setRecipient('customer')}
-              className={cn(
-                'flex items-center gap-2 rounded-xl border p-3 text-left transition-colors cursor-pointer',
-                recipient === 'customer'
-                  ? 'border-[#1A1A1A] bg-[#F7F7F7]'
-                  : 'border-[#E5E5E5] hover:bg-[#FAFAFA]',
-              )}
-            >
-              <Send className="h-4 w-4 text-[#1A1A1A]" />
-              <div>
-                <p className="text-[13px] font-semibold text-[#1A1A1A]">An Hausbesitzer</p>
-                <p className="text-[11px] text-[#616161]">Sicherer Upload-Link (SMS)</p>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRecipient('uwe')}
-              className={cn(
-                'flex items-center gap-2 rounded-xl border p-3 text-left transition-colors cursor-pointer',
-                recipient === 'uwe'
-                  ? 'border-[#1A1A1A] bg-[#F7F7F7]'
-                  : 'border-[#E5E5E5] hover:bg-[#FAFAFA]',
-              )}
-            >
-              <Smartphone className="h-4 w-4 text-[#1A1A1A]" />
-              <div>
-                <p className="text-[13px] font-semibold text-[#1A1A1A]">An Uwe (iOS App)</p>
-                <p className="text-[11px] text-[#616161]">Push + Sprachhinweis</p>
-              </div>
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[12.5px] font-medium text-[#1A1A1A]">
-              Nachricht & angeforderte Positionen
-            </label>
-            <textarea
-              rows={4}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              className="w-full rounded-xl border border-[#D4D4D4] p-3 text-[13px] text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onClose} className="shopify-pill-btn">
-              Abbrechen
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSend(recipient, message)
-                onClose()
-              }}
-              className="shopify-primary-pill"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>Nachforderung absenden</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /* ---------------- 3. Eval Scorecard Modal (Live GET /api/eval + 10-Bin ECE) ---------------- */
 

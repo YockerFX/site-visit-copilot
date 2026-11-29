@@ -124,13 +124,7 @@ export function RightSidebar({
       {/* Kunde */}
       <div className="space-y-1.5 border-b border-[#E6E3DC] pb-5 text-[13px]">
         <h3 className="pb-1 text-[13.5px] font-semibold text-[#1B1D20]">Kunde</h3>
-        <button
-          type="button"
-          onClick={() => onNotify(`Projekt ${visit.customer.projectCode}`)}
-          className="block font-medium text-[#1C71EF] hover:underline cursor-pointer"
-        >
-          {visit.customer.name}
-        </button>
+        <p className="font-medium text-[#1B1D20]">{visit.customer.name}</p>
         <p className="text-[#71717A]">{visit.customer.visitCountLabel}</p>
         <a
           href={`mailto:${visit.customer.email}`}

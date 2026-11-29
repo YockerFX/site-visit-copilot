@@ -3,6 +3,7 @@ import { Camera, CheckCircle2, Layers, Mic, ShieldAlert, X } from 'lucide-react'
 import type { CanonicalFactView } from '@/types/reonic-contracts'
 import type { EvidenceItem } from '@/types/visit'
 import { AuthedImg } from '@/components/AuthedImg'
+import { evidenceSourceLabel, isSpokenEvidence } from '@/lib/conflictChoice'
 
 interface EvidenceModalProps {
   evidence: EvidenceItem | null
@@ -103,7 +104,13 @@ export function EvidenceModal({
             </div>
           )}
 
-          {evidence.type === 'transcript' && (
+          {evidence.type === 'transcript' && !isSpokenEvidence(evidence) && (
+            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-4 text-[14px] leading-relaxed text-[#1A1A1A]">
+              {evidence.quote ?? evidence.text}
+            </div>
+          )}
+
+          {isSpokenEvidence(evidence) && (
             <div className="rounded-xl border border-[#E9D5FF] bg-[#FAF5FF] p-4 space-y-2">
               <div className="flex items-center gap-2 text-[12px] font-semibold text-[#6B21A8]">
                 <Mic className="h-4 w-4" />
@@ -128,7 +135,12 @@ export function EvidenceModal({
                 ) : (
                   <Mic className="h-4 w-4 text-[#7C3AED]" />
                 )}
-                <span>{evidence.file ?? `Transkript-Segment #${evidence.segment ?? 1}`}</span>
+                <span>
+                  {evidence.file ??
+                    (isSpokenEvidence(evidence)
+                      ? `Transkript${evidence.segment ? ` · Segment #${evidence.segment}` : ''}`
+                      : evidenceSourceLabel(evidence))}
+                </span>
               </span>
               <div className="flex items-center gap-1.5">
                 {typeof evidence.confidence === 'number' && (

@@ -44,11 +44,9 @@ import { PhotoSlotsCard } from '@/components/PhotoSlotsCard'
 import { BlocksAndTimeline } from '@/components/BlocksAndTimeline'
 import { RightSidebar } from '@/components/RightSidebar'
 import { EvidenceModal } from '@/components/EvidenceModal'
-import { CopilotBar } from '@/components/CopilotBar'
 import { D1IntakeModal } from '@/components/D1IntakeModal'
 import {
   EvalScorecardModal,
-  FollowUpModal,
   HouseBriefModal,
   ReonicExportModal,
   VisitListDrawer,
@@ -211,6 +209,27 @@ function hydrateDemoVisits(): VisitRecord[] {
   })
 }
 
+// The backend has no planner-workspace endpoints (review status, owner, notes, tags, comments),
+// so every server refetch would wipe them. Keep local timeline events (ids "ev-") always and the
+// workspace fields once the planner touched them. Known limit: a page reload still drops them.
+function keepLocalWorkspace(curr: VisitRecord, fresh: VisitRecord): VisitRecord {
+  const localEvents = curr.timeline.filter((e) => e.id.startsWith('ev-'))
+  const merged = { ...fresh, timeline: [...localEvents, ...fresh.timeline] }
+  if (!curr.workspaceTouched) return merged
+  return {
+    ...merged,
+    workspaceTouched: true,
+    reviewStatus: curr.reviewStatus,
+    workflowStage: curr.workflowStage,
+    currentOwnerId: curr.currentOwnerId,
+    nextActionSummary: curr.nextActionSummary,
+    lastActivityLabel: curr.lastActivityLabel,
+    notes: curr.notes,
+    tags: curr.tags,
+    customer: { ...fresh.customer, lastContactedLabel: curr.customer.lastContactedLabel },
+  }
+}
+
 function nowTimeString(): string {
   const now = new Date()
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -234,7 +253,6 @@ function App() {
 
   const [visitListOpen, setVisitListOpen] = useState(false)
   const [newVisitOpen, setNewVisitOpen] = useState(false)
-  const [followUpOpen, setFollowUpOpen] = useState(false)
   const [evalModalOpen, setEvalModalOpen] = useState(false)
   const [houseBriefOpen, setHouseBriefOpen] = useState(false)
   const [exportModalPayload, setExportModalPayload] = useState<ReonicStrictExport | null>(null)
@@ -411,7 +429,7 @@ function App() {
       fetchChecklistY(event.visit_id)
         .then((fresh) => {
           const mapped = mapChecklistYToVisitRecord(fresh)
-          updateVisitById(event.visit_id, () => mapped)
+          updateVisitById(event.visit_id, (curr) => keepLocalWorkspace(curr, mapped))
           if (event.message) notify(event.message)
         })
         .catch(() => {
@@ -490,7 +508,9 @@ function App() {
     if (!isBackendConfigured() || !target?.isLiveBackend) return
     fetchChecklistY(targetId)
       .then((fresh) => {
-        updateVisitById(targetId, () => mapChecklistYToVisitRecord(fresh))
+        updateVisitById(targetId, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
       })
       .catch((err: unknown) => {
         console.warn('live visit refresh failed', err instanceof Error ? err.message : err)
@@ -524,6 +544,7 @@ function App() {
               : curr.workflowStage
       return {
         ...curr,
+        workspaceTouched: true,
         currentOwnerId: ownerId,
         workflowStage: nextStage,
         lastActivityLabel: `${nextOwner.name} · ${now}`,
@@ -555,6 +576,7 @@ function App() {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
+      workspaceTouched: true,
       workflowStage: stage,
       reviewStatus: stage === 'offer_ready' ? 'approved' : curr.reviewStatus,
       lastActivityLabel: `${stageNames[stage]} · ${now}`,
@@ -582,6 +604,7 @@ function App() {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
+      workspaceTouched: true,
       reviewStatus: status,
       workflowStage:
         status === 'approved'
@@ -641,7 +664,9 @@ function App() {
       try {
         await patchChecklistItem(visit.id, item.id, requestPayload)
         const fresh = await fetchChecklistY(visit.id)
-        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
         setApiBannerError(null)
         notify('Änderung gespeichert (Live Backend)')
         return
@@ -651,7 +676,9 @@ function App() {
             `Revisionskonflikt (409) bei „${item.label}“ — lade aktuellen Stand neu.`,
           )
           const fresh = await fetchChecklistY(visit.id).catch(() => null)
-          if (fresh) updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+          if (fresh) updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
           return
         }
         setApiBannerError(
@@ -948,7 +975,7 @@ function App() {
         const updatedFlag = res.flag
         const fresh = await fetchChecklistY(visit.id)
         const mappedFresh = mapChecklistYToVisitRecord(fresh)
-        updateVisitById(visit.id, () => mappedFresh)
+        updateVisitById(visit.id, (curr) => keepLocalWorkspace(curr, mappedFresh))
 
         // Trigger D3 flywheel highlight flash cleanly for both direct FlagView and wrapped responses.
         const flashedIds = new Set<string>()
@@ -1036,9 +1063,13 @@ function App() {
   }
 
   function handleD3CardDisposition(card: D3InsightCard, outcome: 'confirmed' | 'dismissed') {
-    const linkedFlag = visit.flags.find(
-      (f) => f.d3FactId === card.d3_fact_id || card.linked_item_ids.includes(f.itemId),
-    )
+    // Backend flags carry no d3_fact_id but embed its slug (d3:VDE4100-APZ-RFZ -> ..._vde4100_apz_rfz_...).
+    // The item-id fallback only looks at open flags, else every meter-cabinet card hits the first flag.
+    const factSlug = card.d3_fact_id.replace(/^d3:/, '').toLowerCase().replace(/-/g, '_')
+    const linkedFlag =
+      visit.flags.find((f) => f.d3FactId === card.d3_fact_id) ??
+      visit.flags.find((f) => f.id.includes(factSlug)) ??
+      visit.flags.find((f) => !f.resolved && card.linked_item_ids.includes(f.itemId))
     if (linkedFlag) {
       void handlePatchFlagStatus(
         linkedFlag.id,
@@ -1083,7 +1114,9 @@ function App() {
       const file = new File([blob], '08_hak_service_connection_box.jpg', { type: 'image/jpeg' })
       await uploadVisitPhoto(visit.id, file, DEMO_IDS.hakReonicPartId)
       const fresh = await fetchChecklistY(visit.id)
-      updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+      updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
       setApiBannerError(null)
       notify('HAK-Foto hochgeladen, Checkliste neu berechnet (Live Backend)')
     } catch (err) {
@@ -1175,7 +1208,9 @@ function App() {
       try {
         await uploadVisitPhoto(visit.id, file)
         const fresh = await fetchChecklistY(visit.id)
-        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
         notify(`Foto „${file.name}“ hochgeladen (EXIF bereinigt)`)
         return
       } catch (err) {
@@ -1225,6 +1260,7 @@ function App() {
       channel === 'sms' ? 'SMS-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
     updateCurrentVisit((curr) => ({
       ...curr,
+      workspaceTouched: true,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
       customer: {
         ...curr.customer,
@@ -1249,6 +1285,11 @@ function App() {
   }
 
   function handleRequestRetake(flag: VisitFlag) {
+    const item = visit.items.find((i) => i.id === flag.itemId)
+    if (item) {
+      void handleRequestPhoto(item)
+      return
+    }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
@@ -1353,30 +1394,6 @@ function App() {
     }))
   }
 
-  function handleSendFollowUp(recipient: 'uwe' | 'customer', message: string) {
-    const now = nowTimeString()
-    const targetLabel = recipient === 'uwe' ? 'Uwe (iOS App)' : visit.customer.name
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
-      workflowStage: curr.reviewStatus === 'approved' ? 'offer_ready' : 'cs_clarification',
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'support',
-          author: 'Lisa (CS)',
-          text: `Nachforderung an ${targetLabel} gesendet.`,
-          detailLabel: 'Nachricht anzeigen',
-          detailContent: message,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(`Nachforderung an ${targetLabel} gesendet`)
-  }
 
   async function handleExportJson() {
     let payload: ReonicStrictExport
@@ -1430,24 +1447,6 @@ function App() {
     }
   }
 
-  function handleCreateOfferDraft() {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'sales',
-          text: `Angebots-Entwurf (${curr.customer.projectCode}) in Reonic vorbereitet.`,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify('Angebots-Entwurf vorbereitet')
-  }
 
   function handleJumpToItem(itemId: string) {
     if (roleView === 'support') setRoleView('overview')
@@ -1484,17 +1483,15 @@ function App() {
         onOpenVisitList={() => setVisitListOpen(true)}
         onOpenNewVisitModal={() => setNewVisitOpen(true)}
         onNavigateVisit={handleNavigateVisit}
-        onOpenFollowUpModal={() => setFollowUpOpen(true)}
         onExportJson={() => void handleExportJson()}
         onDownloadSyncPack={() => void handleDownloadSyncPack()}
-        onRerunPipeline={() =>
-          triggerIncrementalPipeline(['triage', 'facts', 'fill', 'crosscheck'], () =>
-            notify('Pipeline aktualisiert'),
-          )
-        }
         onOpenEvalModal={() => setEvalModalOpen(true)}
-        onCreateOfferDraft={handleCreateOfferDraft}
         onResetDemo={() => {
+          // Live mode: reload from the backend; never swap the real visits for static demo data.
+          if (isBackendConfigured()) {
+            window.location.reload()
+            return
+          }
           setVisits(hydrateDemoVisits())
           setActiveVisitId(INITIAL_VISITS[0].id)
           setEditMode(false)
@@ -1670,17 +1667,20 @@ function App() {
           <RightSidebar
             visit={visit}
             onUpdateNotes={(notes) => {
-              updateCurrentVisit((curr) => ({ ...curr, notes }))
+              updateCurrentVisit((curr) => ({ ...curr, notes, workspaceTouched: true }))
               notify('Notiz gespeichert')
             }}
             onAddTag={(tag) => {
               updateCurrentVisit((curr) =>
-                curr.tags.includes(tag) ? curr : { ...curr, tags: [...curr.tags, tag] },
+                curr.tags.includes(tag)
+                  ? curr
+                  : { ...curr, tags: [...curr.tags, tag], workspaceTouched: true },
               )
             }}
             onRemoveTag={(tag) => {
               updateCurrentVisit((curr) => ({
                 ...curr,
+                workspaceTouched: true,
                 tags: curr.tags.filter((t) => t !== tag),
               }))
             }}
@@ -1691,12 +1691,6 @@ function App() {
         </div>
       </main>
 
-      <CopilotBar
-        visit={visit}
-        onOpenEvalModal={() => setEvalModalOpen(true)}
-        onOpenFollowUpModal={() => setFollowUpOpen(true)}
-        onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
-      />
 
       {toast && (
         <div
@@ -1735,12 +1729,6 @@ function App() {
         onCreateVisit={handleCreateVisitFromD1}
       />
 
-      <FollowUpModal
-        open={followUpOpen}
-        visit={visit}
-        onSend={handleSendFollowUp}
-        onClose={() => setFollowUpOpen(false)}
-      />
 
       <EvalScorecardModal open={evalModalOpen} onClose={() => setEvalModalOpen(false)} />
 

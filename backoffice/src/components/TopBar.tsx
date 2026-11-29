@@ -4,11 +4,8 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  FileText,
   MoreHorizontal,
-  RefreshCw,
   RotateCcw,
-  Send,
   BarChart3,
   Check,
   Pencil,
@@ -27,12 +24,9 @@ interface TopBarProps {
   onOpenVisitList: () => void
   onOpenNewVisitModal: () => void
   onNavigateVisit: (direction: 'prev' | 'next') => void
-  onOpenFollowUpModal: () => void
   onExportJson: () => void
   onDownloadSyncPack: () => void
-  onRerunPipeline: () => void
   onOpenEvalModal: () => void
-  onCreateOfferDraft: () => void
   onResetDemo: () => void
 }
 
@@ -45,12 +39,9 @@ export function TopBar({
   onOpenVisitList,
   onOpenNewVisitModal,
   onNavigateVisit,
-  onOpenFollowUpModal,
   onExportJson,
   onDownloadSyncPack,
-  onRerunPipeline,
   onOpenEvalModal,
-  onCreateOfferDraft,
   onResetDemo,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -117,14 +108,6 @@ export function TopBar({
             <span>Neuer Besuch (D1)</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenFollowUpModal}
-            className="shopify-pill-btn hidden sm:inline-flex"
-          >
-            <Send className="h-3.5 w-3.5 text-[#555555]" />
-            <span>Nachforderung</span>
-          </button>
 
           <button
             type="button"
@@ -182,18 +165,6 @@ export function TopBar({
                   role="menuitem"
                   onClick={() => {
                     setMenuOpen(false)
-                    onCreateOfferDraft()
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
-                >
-                  <FileText className="h-4 w-4 text-[#555555]" />
-                  <span>Angebots-Entwurf in Reonic</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
                     onExportJson()
                   }}
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
@@ -212,18 +183,6 @@ export function TopBar({
                 >
                   <HardDriveDownload className="h-4 w-4 text-[#555555]" />
                   <span>Offline Sync-Pack (&lt; 150 KB)</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onRerunPipeline()
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
-                >
-                  <RefreshCw className="h-4 w-4 text-[#555555]" />
-                  <span>KI-Pipeline neu ausführen</span>
                 </button>
                 <div className="my-1 border-t border-[#EFEFEF]" />
                 <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
