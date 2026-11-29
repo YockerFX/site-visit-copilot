@@ -568,18 +568,24 @@ def _normalize_decision_input(
     return normalized
 
 
+_LOG_MIME_RE = re.compile(r"[a-z]+/[a-z0-9.+-]{1,40}")
+
+
 def _summarize_input_for_log(input_content: str | Sequence[Mapping[str, Any]]) -> str:
     """Summarize decision input for structured logs using only lengths and short hashes."""
     if isinstance(input_content, str):
         return f"text(len={len(input_content)}, sha256={_short_hash(input_content)})"
     parts: list[str] = []
     for item in input_content:
-        block_type = str(item.get("type", "unknown"))
+        # Caller-controlled strings never reach the log verbatim: allow-listed type, shape-checked mime.
+        raw_type = str(item.get("type", "unknown"))
+        block_type = raw_type if raw_type in {"text", "image", "document", "audio", "video"} else "other"
         if block_type == "text":
             text_val = str(item.get("text", ""))
             parts.append(f"text(len={len(text_val)}, sha256={_short_hash(text_val)})")
         else:
-            mime = str(item.get("mime_type", "unknown"))
+            raw_mime = str(item.get("mime_type", "unknown"))
+            mime = raw_mime if _LOG_MIME_RE.fullmatch(raw_mime) else "other"
             data_val = item.get("data")
             data_len = len(data_val) if isinstance(data_val, (str, bytes, bytearray)) else 0
             parts.append(f"{block_type}(mime={mime}, b64_len={data_len})")
