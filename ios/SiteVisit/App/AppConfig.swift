@@ -176,14 +176,14 @@ final class AppConfig {
               components.host?.isEmpty == false,
               let url = components.url
         else {
-            throw APIError.invalidConfiguration("Ungültige Backend-URL: \(raw)")
+            throw APIError.invalidConfiguration("Invalid backend URL: \(raw)")
         }
         return url
     }
 
     nonisolated static func resolveWebSocketURL(base: URL, path: String) throws -> URL {
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidConfiguration("WebSocket-URL konnte nicht erstellt werden.")
+            throw APIError.invalidConfiguration("Could not build the WebSocket URL.")
         }
         switch components.scheme?.lowercased() {
         case "https":
@@ -196,7 +196,7 @@ final class AppConfig {
         let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
         components.path = (components.path == "/" ? "" : components.path) + normalizedPath
         guard let url = components.url else {
-            throw APIError.invalidConfiguration("WebSocket-URL ungültig.")
+            throw APIError.invalidConfiguration("Invalid WebSocket URL.")
         }
         return url
     }
