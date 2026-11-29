@@ -170,6 +170,10 @@ struct AuditReviewView: View {
                     Text(issue.instruction)
                         .font(.footnote)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    if let category = ReonicCategory.infer(from: "\(issue.title) \(issue.instruction)") {
+                        ReonicCategoryBadge(category)
+                            .padding(.top, 2)
+                    }
                 }
             }
 

@@ -174,7 +174,9 @@ private struct FeaturedVisitTile: View {
                     .lineLimit(1)
             }
 
-            JobScopeLine(jobTypes: visit.jobTypes)
+            if !visit.jobTypes.isEmpty {
+                ReonicBadgeRow(items: visit.jobTypes.map { ReonicBadgeItem(jobType: $0) })
+            }
 
             if visit.openFlagsCount > 0 {
                 HStack(spacing: 6) {
