@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct AuditCaptureContainerView: View {
@@ -63,6 +64,17 @@ struct AuditCaptureContainerView: View {
                 },
                 onDelete: {
                     Task { await viewModel.deletePhoto(photoId: photo.id) }
+                }
+            )
+        }
+        .sheet(item: $viewModel.inspectingAudioNote) { note in
+            AudioNoteInspectorSheet(
+                note: note,
+                onUpdateTranscript: { transcript in
+                    Task { await viewModel.updateAudioNoteTranscript(noteId: note.id, transcript: transcript) }
+                },
+                onDelete: {
+                    Task { await viewModel.deleteAudioNote(noteId: note.id) }
                 }
             )
         }
@@ -278,5 +290,121 @@ private struct QuickNoteSheet: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Audio Note Inspector Sheet
+
+private struct AudioNoteInspectorSheet: View {
+    let note: AudioNote
+    let onUpdateTranscript: (String) -> Void
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var transcriptText: String
+    @State private var player: AVAudioPlayer?
+    @State private var isPlaying = false
+    @State private var playbackError: String?
+
+    init(
+        note: AudioNote,
+        onUpdateTranscript: @escaping (String) -> Void,
+        onDelete: @escaping () -> Void
+    ) {
+        self.note = note
+        self.onUpdateTranscript = onUpdateTranscript
+        self.onDelete = onDelete
+        _transcriptText = State(initialValue: note.transcriptPreview ?? "")
+    }
+
+    private var durationLabel: String {
+        let total = max(0, Int(note.durationSeconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Recording") {
+                    HStack {
+                        Label(durationLabel, systemImage: "waveform")
+                            .font(.headline.monospacedDigit())
+                        Spacer()
+                        Text(note.capturedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+
+                    Button {
+                        togglePlayback()
+                    } label: {
+                        Label(
+                            isPlaying ? "Stop Playback" : "Play Recording",
+                            systemImage: isPlaying ? "stop.circle.fill" : "play.circle.fill"
+                        )
+                        .font(.body.weight(.semibold))
+                    }
+
+                    if let playbackError {
+                        Text(playbackError)
+                            .font(.caption)
+                            .foregroundStyle(ReonicTheme.Colors.warning)
+                    }
+                }
+
+                Section("Transcript / Note") {
+                    TextField("No transcript yet", text: $transcriptText, axis: .vertical)
+                        .lineLimit(3...8)
+                }
+
+                Section {
+                    Button("Delete Voice Note", role: .destructive) {
+                        stopPlayback()
+                        onDelete()
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("Voice Note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        stopPlayback()
+                        onUpdateTranscript(transcriptText)
+                        dismiss()
+                    }
+                }
+            }
+            .onDisappear {
+                stopPlayback()
+            }
+        }
+    }
+
+    private func togglePlayback() {
+        if isPlaying {
+            stopPlayback()
+            return
+        }
+        playbackError = nil
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let audioPlayer = try AVAudioPlayer(contentsOf: note.resolvedFileURL)
+            audioPlayer.prepareToPlay()
+            audioPlayer.play()
+            player = audioPlayer
+            isPlaying = true
+        } catch {
+            playbackError = "Could not play audio: \(error.localizedDescription)"
+            isPlaying = false
+        }
+    }
+
+    private func stopPlayback() {
+        player?.stop()
+        player = nil
+        isPlaying = false
     }
 }

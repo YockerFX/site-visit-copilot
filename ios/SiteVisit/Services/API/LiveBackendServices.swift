@@ -45,7 +45,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             return true
         case .audio:
             guard !data.isEmpty else { return true }
-            let url = APIEndpoints.voiceNote(baseURL: baseURL, visitId: job.visitId)
+            let url = APIEndpoints.voiceNote(baseURL: baseURL, visitId: job.visitId, deferRecompute: true)
             _ = try await client.uploadVoiceNote(
                 url,
                 wavData: data,
@@ -126,10 +126,11 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             serverPhotoIdsByClientId[photo.id] = uploaded.photo_id
         }
 
-        // 2. Upload continuous walkthrough audio recordings directly to /voice-note (Gradium STT + VisitPipeline ingest).
-        DebugLog.log("Submit", "step 2: uploading \(audioNotes.count) audioNotes")
-        let voiceNoteURL = APIEndpoints.voiceNote(baseURL: baseURL, visitId: visitId)
-        for note in audioNotes {
+        // 2. Upload continuous walkthrough audio recordings with defer_recompute=true so backend processes everything in step 4.
+        let pendingAudioNotes = audioNotes.filter { $0.syncState != .synced }
+        DebugLog.log("Submit", "step 2: uploading \(pendingAudioNotes.count) pending audioNotes (total=\(audioNotes.count))")
+        let voiceNoteURL = APIEndpoints.voiceNote(baseURL: baseURL, visitId: visitId, deferRecompute: true)
+        for note in pendingAudioNotes {
             let fileURL = note.resolvedFileURL
             guard FileManager.default.fileExists(atPath: fileURL.path),
                   let wavData = try? Data(contentsOf: fileURL),

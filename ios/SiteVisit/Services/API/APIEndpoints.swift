@@ -21,8 +21,13 @@ enum APIEndpoints {
         baseURL.appendingPathComponent("api/visits/\(visitId)/process")
     }
 
-    static func voiceNote(baseURL: URL, visitId: String) -> URL {
-        baseURL.appendingPathComponent("api/visits/\(visitId)/voice-note")
+    static func voiceNote(baseURL: URL, visitId: String, deferRecompute: Bool = false) -> URL {
+        let url = baseURL.appendingPathComponent("api/visits/\(visitId)/voice-note")
+        guard deferRecompute, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url
+        }
+        components.queryItems = [URLQueryItem(name: "defer_recompute", value: "true")]
+        return components.url ?? url
     }
 
     static func photoBytes(baseURL: URL, visitId: String, photoId: String) -> URL {

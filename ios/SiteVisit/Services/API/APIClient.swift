@@ -178,7 +178,8 @@ final class APIClient: Sendable {
         filename: String,
         language: String = "de",
         speaker: String = "consultant",
-        idempotencyKey: String
+        idempotencyKey: String,
+        timeoutInterval: TimeInterval = 180
     ) async throws -> VisitVoiceNoteResponseDTO {
         let boundary = "svc-\(UUID().uuidString)"
         var body = Data()
@@ -193,6 +194,7 @@ final class APIClient: Sendable {
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = timeoutInterval
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         let snapshot = await connectionProvider()
         applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)

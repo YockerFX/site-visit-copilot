@@ -37,7 +37,7 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
         checklist: AuditChecklist,
         visionService: OnDeviceVisionService,
         coach: CaptureCoach = CaptureCoach(),
-        frameBuffer: SharpFrameBuffer<Data> = SharpFrameBuffer<Data>(window: 3.0),
+        frameBuffer: SharpFrameBuffer<Data> = SharpFrameBuffer<Data>(window: 0.8),
         ruleEvaluator: TriggerRuleEvaluator = TriggerRuleEvaluator(),
         cooldownSeconds: TimeInterval = 6.0,
         minimumConfidence: Double = 0.60,
@@ -185,16 +185,30 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
 
         let decision: Decision = lock.withLock {
             defer { isVisionBusy = false }
-            guard autoSnapEnabled else { return .ignore("autoSnap off") }
-            guard let result else { return .ignore("nil result") }
+            func resetCoachIfSaved() {
+                if coach.state == .saved {
+                    frameBuffer.reset()
+                    _ = coach.start(at: timestamp)
+                }
+            }
+            guard autoSnapEnabled else {
+                resetCoachIfSaved()
+                return .ignore("autoSnap off")
+            }
+            guard let result else {
+                resetCoachIfSaved()
+                return .ignore("nil result")
+            }
 
             let matchLabel = result.matchedSlotId ?? result.dynamicSubject ?? result.category.rawValue
             let baseSummary = "\(result.engineName): \(matchLabel) (\(String(format: "%.2f", result.confidence)), \(result.latencyMilliseconds)ms)"
 
             guard result.matchedSlotId != nil || result.isSiteEvidence || result.category != .other else {
+                resetCoachIfSaved()
                 return .ignore("\(baseSummary) -> ignored (not site evidence)")
             }
             guard result.confidence >= minimumConfidence else {
+                resetCoachIfSaved()
                 return .ignore("\(baseSummary) -> ignored (conf < \(minimumConfidence))")
             }
 
@@ -218,6 +232,7 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
             // If no pending checklist slot matches AND vision did not mark it as site evidence, ignore.
             if !isSilentOCR && matchingSlot == nil && !result.isSiteEvidence {
                 let pendingIds = pendingPhotoSlots.map(\.id).joined(separator: ",")
+                resetCoachIfSaved()
                 return .ignore("\(baseSummary) -> no pending slot (need: \(pendingIds))")
             }
 
@@ -231,6 +246,7 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
 
             if let last = lastCaptureByKey[cooldownKey], timestamp - last < cooldownSeconds {
                 let remaining = cooldownSeconds - (timestamp - last)
+                resetCoachIfSaved()
                 return .ignore("\(baseSummary) -> cooldown \(String(format: "%.1f", remaining))s")
             }
 

@@ -58,7 +58,7 @@ struct AutoCaptureView: View {
 
                 Spacer()
 
-                if !viewModel.capturedPhotos.isEmpty {
+                if !viewModel.capturedPhotos.isEmpty || !viewModel.audioNotes.isEmpty {
                     capturedFilmstrip
                         .padding(.bottom, 14)
                 }
@@ -254,6 +254,31 @@ struct AutoCaptureView: View {
     private var capturedFilmstrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                ForEach(viewModel.audioNotes.reversed()) { note in
+                    Button {
+                        viewModel.inspectingAudioNote = note
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "waveform")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                            Text(TimeDisplay.formatDuration(note.durationSeconds))
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.9))
+                        }
+                        .frame(width: 58, height: 58)
+                        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(
+                                    note.syncState == .synced ? Color.green.opacity(0.8) : Color.white.opacity(0.7),
+                                    lineWidth: 1.5
+                                )
+                        )
+                    }
+                    .buttonStyle(ReonicTactileButtonStyle())
+                }
+
                 ForEach(viewModel.capturedPhotos.reversed()) { photo in
                     Button {
                         viewModel.inspectingPhoto = photo
