@@ -8,6 +8,8 @@ struct TestPanelSettingsView: View {
     @State private var isCheckingVoiceHealth = false
     @State private var voiceHealthMessage: String?
     @State private var voiceHealthSucceeded = false
+    @State private var isTestingTTS = false
+    @State private var ttsMessage: String?
 
     var body: some View {
         @Bindable var config = container.config
@@ -357,15 +359,30 @@ struct TestPanelSettingsView: View {
 
                     ReonicSecondaryButton(
                         title: "Test TTS",
-                        systemImage: "speaker.wave.2.fill"
+                        systemImage: "speaker.wave.2.fill",
+                        isDisabled: isTestingTTS
                     ) {
                         Task {
-                            await container.voiceCopilotViewModel.speakText(
+                            isTestingTTS = true
+                            ttsMessage = nil
+                            // The error used to land only on the Voice AI tab, so this button looked dead.
+                            let error = await container.voiceCopilotViewModel.speakText(
                                 "Hallo Uwe, die Verbindung zur Checkliste steht."
                             )
+                            ttsMessage = error ?? "Playing test phrase."
+                            isTestingTTS = false
                         }
                     }
                     .accessibilityIdentifier("settings.testTTS")
+                }
+
+                if let ttsMessage {
+                    Text(ttsMessage)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ttsMessage.hasPrefix("Text-to-speech failed")
+                                         ? ReonicTheme.Colors.danger
+                                         : ReonicTheme.Colors.success)
+                        .accessibilityIdentifier("settings.ttsStatus")
                 }
 
                 if let voiceHealthMessage {
