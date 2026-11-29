@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as DefusedET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -1307,7 +1308,7 @@ def verify_project(ios_dir: Path) -> list[str]:
 
         # Validate xcscheme XML and BlueprintIdentifiers
         try:
-            tree = ET.parse(scheme_path)  # noqa: S314 - parses only local repo-generated xcscheme file
+            tree = DefusedET.parse(scheme_path)  # noqa: S314 - parses only local repo-generated xcscheme file
             scheme_ids = {
                 el.attrib["BlueprintIdentifier"]
                 for el in tree.findall(".//BuildableReference")
