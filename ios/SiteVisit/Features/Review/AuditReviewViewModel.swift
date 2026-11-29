@@ -21,14 +21,14 @@ final class AuditReviewViewModel {
     private(set) var errorMessage: String?
     private(set) var isSpeechMuted: Bool
     var isShowingForcePassSheet = false
-    var selectedForcePassReason: ForcePassReason = .consultantVerified
+    /// Nothing is preselected: the consultant has to pick why they are leaving with open items.
+    var selectedForcePassReason: ForcePassReason?
     var forcePassNote: String = ""
-    var forcePassConfirmed = false
 
     var canConfirmForcePass: Bool {
-        forcePassConfirmed
-            && (selectedForcePassReason != .other
-                || !forcePassNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        guard let reason = selectedForcePassReason else { return false }
+        return reason != .other
+            || !forcePassNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var orderedIssues: [VerificationIssue] {
@@ -177,14 +177,14 @@ final class AuditReviewViewModel {
     }
 
     func confirmForcePass() async -> Bool {
-        guard canConfirmForcePass else { return false }
+        guard canConfirmForcePass, let reason = selectedForcePassReason else { return false }
         speechSynthesizer.stopSpeaking()
         phase = .completing
         errorMessage = nil
 
         let record = ForcePassRecord(
             visitId: visitId,
-            reason: selectedForcePassReason,
+            reason: reason,
             note: forcePassNote.trimmingCharacters(in: .whitespacesAndNewlines),
             overriddenIssueIds: result?.unresolvedIssues.map(\.id) ?? [],
             confirmedByConsultant: true,

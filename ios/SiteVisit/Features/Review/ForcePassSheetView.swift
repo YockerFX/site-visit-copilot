@@ -8,129 +8,117 @@ struct ForcePassSheetView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    summaryBox
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("REASON")
-                            .font(ReonicTheme.Typography.label)
+                VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Why are you leaving?")
+                            .reonicHeadline()
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(summaryText)
+                            .font(ReonicTheme.Typography.body)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-                        ForEach(ForcePassReason.allCases) { reason in
-                            let isSelected = viewModel.selectedForcePassReason == reason
-                            Button {
-                                viewModel.selectedForcePassReason = reason
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3)
-                                        .foregroundStyle(isSelected ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.textSecondary)
-                                    Text(reason.label)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                        .multilineTextAlignment(.leading)
-                                        .lineLimit(nil)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight, alignment: .leading)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.card)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(isSelected ? ReonicTheme.Colors.primaryBlue : ReonicTheme.Colors.border, lineWidth: 1.5)
-                                )
-                            }
-                            .buttonStyle(.plain)
+                    VStack(spacing: 10) {
+                        ForEach(ForcePassReason.selectableReasons) { reason in
+                            reasonRow(reason)
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(viewModel.selectedForcePassReason == .other
-                             ? "NOTE FOR THE PLANNER (REQUIRED)"
-                             : "NOTE FOR THE PLANNER (OPTIONAL)")
+                             ? "Note for the planner (required)"
+                             : "Note for the planner (optional)")
                             .font(ReonicTheme.Typography.label)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
                         TextField(
-                            "Add a short note for the planner",
+                            "Add a short note",
                             text: $viewModel.forcePassNote,
                             axis: .vertical
                         )
-                        .lineLimit(3...5)
-                        .padding(12)
+                        .lineLimit(2...4)
+                        .font(ReonicTheme.Typography.body)
+                        .padding(14)
                         .background(ReonicTheme.Colors.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                                .stroke(ReonicTheme.Colors.border, lineWidth: ReonicTheme.Metrics.borderWidth)
                         )
                     }
-
-                    Toggle(isOn: $viewModel.forcePassConfirmed) {
-                        Text("I have captured everything I can reach on site.")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    }
-                    .tint(ReonicTheme.Colors.primaryBlue)
-                    .padding(14)
-                    .background(ReonicTheme.Colors.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(ReonicTheme.Colors.border, lineWidth: 1)
-                    )
                 }
-                .padding(16)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 24)
             }
             .background(ReonicTheme.Colors.canvas)
             .navigationTitle("Leave with open items")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 10) {
+                VStack(spacing: 0) {
                     Divider()
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         ReonicPrimaryButton(
                             title: "Send to office",
-                            systemImage: "paperplane.fill",
+                            minHeight: ReonicTheme.Metrics.fieldButtonHeight,
                             isDisabled: !viewModel.canConfirmForcePass,
                             action: onConfirm
                         )
-                        ReonicSecondaryButton(title: "Back to checks") {
+                        ReonicTertiaryButton(title: "Back to checks") {
                             dismiss()
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
                 }
-                .background(ReonicTheme.Colors.card)
+                .background(ReonicTheme.Colors.canvas)
             }
         }
     }
 
-    private var summaryBox: some View {
-        let openIssues = viewModel.result?.unresolvedIssues ?? []
-        let summaryText: String
-        if openIssues.isEmpty {
-            summaryText = "Sending with a field exception."
-        } else {
-            let titles = openIssues.map(\.title).joined(separator: ", ")
-            summaryText = "\(openIssues.count) open \(openIssues.count == 1 ? "item" : "items") will be noted for the planner: \(titles)"
-        }
-
-        return ReonicAccentCard(accentColor: ReonicTheme.Colors.warning, backgroundColor: ReonicTheme.Colors.warningTint) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Open items", systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline)
+    private func reasonRow(_ reason: ForcePassReason) -> some View {
+        let isSelected = viewModel.selectedForcePassReason == reason
+        return Button {
+            viewModel.selectedForcePassReason = reason
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? ReonicTheme.Colors.ink : ReonicTheme.Colors.ring)
+                    .accessibilityHidden(true)
+                Text(reason.label)
+                    .font(ReonicTheme.Typography.bodyStrong)
                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                Text(summaryText)
-                    .font(.subheadline)
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: ReonicTheme.Metrics.minButtonHeight, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .fill(isSelected ? ReonicTheme.Colors.secondarySurface : ReonicTheme.Colors.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                    .stroke(isSelected ? ReonicTheme.Colors.ink : ReonicTheme.Colors.border,
+                            lineWidth: isSelected ? 1.5 : ReonicTheme.Metrics.borderWidth)
+            )
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var summaryText: String {
+        let count = viewModel.result?.unresolvedIssues.count ?? 0
+        if count == 0 {
+            return "The office will see this as a field exception."
+        }
+        return "\(count) open \(count == 1 ? "item" : "items") will be noted for the planner."
     }
 }

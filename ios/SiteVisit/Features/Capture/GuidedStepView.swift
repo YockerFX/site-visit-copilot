@@ -42,7 +42,7 @@ struct GuidedStepView: View {
                         allStepsCompleteContent
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 24)
             }
@@ -308,8 +308,6 @@ struct GuidedStepView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Divider()
-
                     HStack(spacing: 10) {
                         Image(systemName: illustration.systemImage)
                             .font(.title3)
@@ -345,14 +343,6 @@ struct GuidedStepView: View {
                     .padding(14)
                     .background(inputBackground)
             }
-
-            ReonicTertiaryButton(
-                title: "Can't do this now",
-                accessibilityLabelText: "Can't do this now for \(slot.title)"
-            ) {
-                viewModel.stopSpeech()
-                viewModel.skipTargetSlot = slot
-            }
         }
     }
 
@@ -386,13 +376,23 @@ struct GuidedStepView: View {
         VStack(spacing: 0) {
             Divider()
 
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 if let slot = viewModel.currentStepSlot {
                     primaryActionButtons(for: slot)
                     talkButton(for: slot)
-                    ReonicTertiaryButton(title: "Finish visit", minHeight: 48) {
-                        viewModel.stopSpeech()
-                        onFinishVisit()
+                    HStack(spacing: 8) {
+                        ReonicTertiaryButton(
+                            title: "Skip step",
+                            minHeight: 48,
+                            accessibilityLabelText: "Skip step, can't do this now for \(slot.title)"
+                        ) {
+                            viewModel.stopSpeech()
+                            viewModel.skipTargetSlot = slot
+                        }
+                        ReonicTertiaryButton(title: "Finish visit", minHeight: 48) {
+                            viewModel.stopSpeech()
+                            onFinishVisit()
+                        }
                     }
                 } else {
                     ReonicPrimaryButton(

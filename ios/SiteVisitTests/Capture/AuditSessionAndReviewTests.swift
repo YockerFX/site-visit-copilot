@@ -257,10 +257,12 @@ final class AuditSessionAndReviewTests: XCTestCase {
         await vm.runSubmission(checklist: checklist, photos: [], audioNotes: [], draftFacts: [])
         XCTAssertEqual(vm.phase, .actionRequired)
 
-        // Force Pass requires confirmation toggle
+        // Force Pass needs an explicit reason; nothing is preselected
+        XCTAssertNil(vm.selectedForcePassReason)
         XCTAssertFalse(vm.canConfirmForcePass)
-        vm.forcePassConfirmed = true
+        vm.selectedForcePassReason = .areaInaccessible
         XCTAssertTrue(vm.canConfirmForcePass)
+        XCTAssertFalse(ForcePassReason.selectableReasons.contains(.consultantVerified))
 
         // `.other` requires non-empty note
         vm.selectedForcePassReason = .other

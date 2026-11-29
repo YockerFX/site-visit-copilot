@@ -167,8 +167,8 @@ struct MainTabView: View {
             let session = container.auditSession(for: visitId, initialMode: .auto)
             AuditSubmittedView(
                 visit: container.visit(for: visitId),
-                photoCount: session.capturedPhotos.count,
-                audioCount: session.audioNotes.count,
+                photoCount: submittedPhotoCount(session),
+                audioCount: submittedAudioCount(session),
                 syncSnapshot: container.syncSnapshot,
                 wasForcePassed: wasForcePassed,
                 reasonLabel: reasonLabel,
@@ -195,7 +195,29 @@ struct MainTabView: View {
         }
     }
 
+    /// The debug route opens the submitted screen with an empty session. With zero captures the screen
+    /// resolves to `.nothingCaptured` and its task pops the whole path, which lands on Home. Report
+    /// plausible counts so the screenshot shows the real screen.
+    private func submittedPhotoCount(_ session: AuditSessionViewModel) -> Int {
+        #if DEBUG
+        if isDebugSubmittedRoute, session.capturedPhotos.isEmpty, session.audioNotes.isEmpty { return 6 }
+        #endif
+        return session.capturedPhotos.count
+    }
+
+    private func submittedAudioCount(_ session: AuditSessionViewModel) -> Int {
+        #if DEBUG
+        if isDebugSubmittedRoute, session.capturedPhotos.isEmpty, session.audioNotes.isEmpty { return 1 }
+        #endif
+        return session.audioNotes.count
+    }
+
     #if DEBUG
+    private var isDebugSubmittedRoute: Bool {
+        let screen = DebugScreenshotMode.screen
+        return screen == "submitted" || screen == "safe_to_leave"
+    }
+
     private func openDebugPreviewScreen(_ screen: String) async {
         await container.visitListViewModel.loadVisits()
         let visit = container.visitListViewModel.visits.first(where: { $0.id == "demo-lindenweg" })

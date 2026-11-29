@@ -144,6 +144,12 @@ enum ForcePassReason: String, Codable, CaseIterable, Identifiable, Hashable, Sen
 
     var id: String { rawValue }
 
+    /// Reasons offered in the UI. `consultantVerified` stays decodable for records saved by older builds
+    /// but is not selectable: "all evidence complete" contradicts leaving with open items.
+    static var selectableReasons: [ForcePassReason] {
+        allCases.filter { $0 != .consultantVerified }
+    }
+
     var label: String {
         switch self {
         case .aiFalsePositive: return "AI check incorrect — verified on site"

@@ -26,14 +26,32 @@ struct AuditSubmittedView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                statusHeader
+            VStack(spacing: 16) {
+                statusIcon
+                    .padding(.top, 72)
 
-                if variant != .nothingCaptured {
-                    detailsCard
+                Text(titleText)
+                    .reonicHeadline()
+                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(summaryText)
+                    .font(ReonicTheme.Typography.body)
+                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if case .uploadFailed = variant, let onRetryUploads {
+                    ReonicSecondaryButton(title: "Retry upload", systemImage: "arrow.clockwise") {
+                        Task { await onRetryUploads() }
+                    }
+                    .padding(.top, 8)
                 }
             }
-            .padding(16)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
         }
         .background(ReonicTheme.Colors.canvas)
         .navigationBarBackButtonHidden(true)
@@ -55,116 +73,74 @@ struct AuditSubmittedView: View {
             VStack(spacing: 0) {
                 Divider()
                 ReonicPrimaryButton(
-                    title: variant == .nothingCaptured ? "Back to steps" : "Back to Today",
+                    title: variant == .nothingCaptured ? "Back to steps" : "Back to today",
                     minHeight: ReonicTheme.Metrics.fieldButtonHeight,
                     action: variant == .nothingCaptured ? (onNothingCaptured ?? onBackToHome) : onBackToHome
                 )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
             .background(ReonicTheme.Colors.canvas)
         }
     }
 
-    private var statusHeader: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                if case .stillSending = variant {
-                    ProgressView()
-                        .padding(.top, 6)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: variant.systemImage)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(iconColor)
-                        .padding(.top, 4)
-                        .accessibilityHidden(true)
-                }
-
-                Text(variant.headline)
-                    .reonicHeadline()
-                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    @ViewBuilder
+    private var statusIcon: some View {
+        if case .stillSending = variant {
+            ProgressView()
+                .scaleEffect(1.8)
+                .frame(width: 72, height: 72)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: variant.showsSuccess || isSentVariant ? "checkmark.circle.fill" : variant.systemImage)
+                .font(.system(size: 72, weight: .regular))
+                .foregroundStyle(iconColor)
+                .accessibilityHidden(true)
         }
-        .padding(.top, 12)
-        .accessibilityElement(children: .combine)
+    }
+
+    private var isSentVariant: Bool {
+        if case .sentWithOpenItems = variant { return true }
+        return false
     }
 
     private var iconColor: Color {
         switch variant {
         case .safeToLeave: return ReonicTheme.Colors.success
+        case .sentWithOpenItems: return ReonicTheme.Colors.ink
         case .uploadFailed: return ReonicTheme.Colors.danger
         case .openItemsRemain: return ReonicTheme.Colors.warning
-        case .stillSending, .sentWithOpenItems, .nothingCaptured: return ReonicTheme.Colors.textSecondary
+        case .stillSending, .nothingCaptured: return ReonicTheme.Colors.textSecondary
         }
     }
 
-    private var detailsCard: some View {
-        ReonicCard {
-            VStack(alignment: .leading, spacing: 14) {
-                if let visit {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(visit.streetAddress)
-                            .font(ReonicTheme.Typography.title)
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(visit.fullAddressLine)
-                            .font(ReonicTheme.Typography.body)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Divider()
-                }
+    private var titleText: String {
+        switch variant {
+        case .safeToLeave, .sentWithOpenItems: return "Visit sent to office"
+        case .stillSending: return "Sending visit"
+        case .uploadFailed: return "Upload incomplete"
+        case .openItemsRemain: return "Items still open"
+        case .nothingCaptured: return "Nothing captured yet"
+        }
+    }
 
-                Label(
-                    "\(photoCount) photos \u{00B7} \(audioCount) voice notes",
-                    systemImage: "photo.on.rectangle"
-                )
-                .font(ReonicTheme.Typography.bodyStrong)
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-
-                if case .uploadFailed(_, let reason) = variant {
-                    if let reason, !reason.isEmpty {
-                        Text(reason)
-                            .font(ReonicTheme.Typography.body)
-                            .foregroundStyle(ReonicTheme.Colors.danger)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let onRetryUploads {
-                        ReonicPrimaryButton(
-                            title: "Retry upload",
-                            systemImage: "arrow.clockwise",
-                            minHeight: ReonicTheme.Metrics.fieldButtonHeight
-                        ) {
-                            Task { await onRetryUploads() }
-                        }
-                    }
-                }
-
-                if wasForcePassed {
-                    Divider()
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("EXCEPTION RECORDED")
-                            .reonicEyebrow()
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                        if let reasonLabel {
-                            Text(reasonLabel)
-                                .font(ReonicTheme.Typography.bodyStrong)
-                                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let note, !note.isEmpty {
-                            Text(note)
-                                .font(ReonicTheme.Typography.body)
-                                .foregroundStyle(ReonicTheme.Colors.textBody)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
+    /// One line only. Failure details and counts of what is still open come from the variant.
+    private var summaryText: String {
+        let photoNoun = photoCount == 1 ? "photo" : "photos"
+        let noteNoun = audioCount == 1 ? "voice note" : "voice notes"
+        let counts = "\(photoCount) \(photoNoun) \u{00B7} \(audioCount) \(noteNoun)"
+        switch variant {
+        case .safeToLeave:
+            return counts
+        case .sentWithOpenItems(let count):
+            return "\(count) open \(count == 1 ? "item" : "items") noted for the planner"
+        case .stillSending, .openItemsRemain:
+            return variant.headline
+        case .uploadFailed(_, let reason):
+            if let reason, !reason.isEmpty { return reason }
+            return variant.headline
+        case .nothingCaptured:
+            return "Take a photo or leave a voice note first."
         }
     }
 }
