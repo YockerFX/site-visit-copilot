@@ -142,12 +142,27 @@ struct TestPanelSettingsView: View {
 
     private var accountCard: some View {
         ReonicCard(padding: 18) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.sm) {
                 Text("Account")
                     .font(ReonicTheme.Typography.label)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
-                if let session = container.config.session {
+                if container.config.useMockBackend {
+                    Text("Offline demo")
+                        .font(ReonicTheme.Typography.title)
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("Demo visits are stored on this phone. No account needed.")
+                        .font(ReonicTheme.Typography.caption)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    ReonicTertiaryButton(title: "Use office server", minHeight: 48) {
+                        // Leaving demo mode makes the sign-in screen appear (requiresSignIn).
+                        container.config.useMockBackend = false
+                    }
+                } else if let session = container.config.session {
                     Text("Signed in as \(session.user.shownName)")
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
@@ -164,15 +179,13 @@ struct TestPanelSettingsView: View {
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
 
-                    if container.config.useMockBackend {
-                        Text("The offline demo needs no account. Sign in to use the office server.")
-                            .font(ReonicTheme.Typography.caption)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        ReonicSecondaryButton(title: "Sign in") {
-                            // Leaving demo mode makes the sign-in screen appear (requiresSignIn).
-                            container.config.useMockBackend = false
-                        }
+                    ReonicPrimaryButton(
+                        title: "Sign in",
+                        minHeight: ReonicTheme.Metrics.minButtonHeight
+                    ) {
+                        // Clear any manual developer token so the sign-in sheet presents cleanly.
+                        try? container.config.clearAPIToken()
+                        container.config.useMockBackend = false
                     }
                 }
             }
@@ -308,39 +321,20 @@ struct TestPanelSettingsView: View {
 
     private func backendCard(config: Bindable<AppConfig>) -> some View {
         ReonicCard(padding: 18) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: ReonicTheme.Spacing.md) {
                 Text("Connection")
                     .font(ReonicTheme.Typography.label)
                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Backend URL")
-                        .font(ReonicTheme.Typography.bodyStrong)
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                    TextField("http://localhost:8000", text: config.backendBaseURLString)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(12)
-                        .background(ReonicTheme.Colors.canvas)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(ReonicTheme.Colors.border, lineWidth: 1)
-                        )
-                }
-
                 Toggle(isOn: config.useMockBackend) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xxs) {
                         Text("Offline demo")
                             .font(ReonicTheme.Typography.bodyStrong)
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        Text(container.config.useMockBackend
-                             ? "Using local demo visits."
-                             : "Connected to the office server.")
+                        Text("Turn off to use the office server (sign-in required).")
                             .font(ReonicTheme.Typography.caption)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .tint(ReonicTheme.Colors.ink)
@@ -351,6 +345,26 @@ struct TestPanelSettingsView: View {
                             await container.offlineQueue.resumeAfterSignIn()
                         }
                         await container.visitListViewModel.refresh()
+                    }
+                }
+
+                if !container.config.useMockBackend {
+                    VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
+                        Text("Backend URL")
+                            .font(ReonicTheme.Typography.bodyStrong)
+                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+
+                        TextField("http://localhost:8000", text: config.backendBaseURLString)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(ReonicTheme.Spacing.sm)
+                            .background(ReonicTheme.Colors.canvas)
+                            .clipShape(RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: ReonicTheme.Metrics.cardCornerRadius, style: .continuous)
+                                    .stroke(ReonicTheme.Colors.border, lineWidth: ReonicTheme.Metrics.borderWidth)
+                            )
                     }
                 }
             }
