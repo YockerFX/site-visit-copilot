@@ -237,6 +237,16 @@ def compute_effective_confidence(candidate: FactCandidate) -> float:
     return round(max(0.0, min(1.0, conf)), 4)
 
 
+def _candidate_value_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple, set)):
+        text = ", ".join(str(v) for v in value)
+    else:
+        text = str(value)
+    return text[:2000] or None
+
+
 def _source_label(candidate: FactCandidate) -> str:
     if candidate.source_type == "human_edit":
         return "human_edit"
@@ -316,6 +326,7 @@ class FactCandidate(BaseModel):
             bbox=self.bbox,
             confidence=compute_effective_confidence(self),
             captured_at=self.captured_at,
+            candidate_value=_candidate_value_text(self.value),
         )
 
 

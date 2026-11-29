@@ -74,6 +74,7 @@ export interface EvidenceItem {
   confidence?: number | null
   capturedAt?: string | null
   photoId?: string | null
+  candidateValue?: string | null
 }
 
 export interface ConflictOption {

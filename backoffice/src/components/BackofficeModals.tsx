@@ -44,6 +44,12 @@ interface VisitListDrawerProps {
 
 type QueueFilter = 'all' | 'complete' | 'exception' | 'approved'
 
+function countOpenHighFlags(visit: VisitRecord): number {
+  return visit.flags.filter(
+    (f) => f.level === 'high' && !f.resolved && (f.flagStatus ?? 'open') === 'open',
+  ).length
+}
+
 export function VisitListDrawer({
   open,
   visits,
@@ -56,12 +62,16 @@ export function VisitListDrawer({
 
   if (!open) return null
 
-  const filteredVisits = visits.filter((v) => {
-    if (queueFilter === 'complete') return v.submissionCompleteness === 'complete'
-    if (queueFilter === 'exception') return v.submissionCompleteness === 'exception'
-    if (queueFilter === 'approved') return v.reviewStatus === 'approved'
-    return true
-  })
+  // Planner triage: visits with open HIGH flags (asbestos, old meter cabinet) come first; sort is stable.
+  const filteredVisits = visits
+    .filter((v) => {
+      if (queueFilter === 'complete') return v.submissionCompleteness === 'complete'
+      if (queueFilter === 'exception') return v.submissionCompleteness === 'exception'
+      if (queueFilter === 'approved') return v.reviewStatus === 'approved'
+      return true
+    })
+    .map((v) => ({ v, high: countOpenHighFlags(v) }))
+    .sort((a, b) => b.high - a.high)
 
   return (
     <div
@@ -145,7 +155,7 @@ export function VisitListDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {filteredVisits.map((v) => {
+          {filteredVisits.map(({ v, high }) => {
             const owner = TEAM_OWNERS.find((o) => o.id === v.currentOwnerId)
             const doneTasks = v.handoffTasks.filter((t) => t.done).length
             const isSelected = v.id === activeVisitId
@@ -185,6 +195,13 @@ export function VisitListDrawer({
                 <p className="text-[12.5px] text-[#4A4A4A]">
                   {v.customer.name} · {v.scopeSummary}
                 </p>
+
+                {high > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[10.5px] font-semibold text-[#B91C1C]">
+                    <AlertCircle className="h-3 w-3" />
+                    {high} offene{high === 1 ? 'r' : ''} HIGH-Flag{high === 1 ? '' : 's'}
+                  </span>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F0F0F0] pt-2 text-[11.5px]">
                   <span className="font-medium text-[#1A1A1A]">

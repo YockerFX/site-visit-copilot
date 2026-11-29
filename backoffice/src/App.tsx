@@ -3,11 +3,13 @@ import { AlertCircle, Circle, Sparkles } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import {
   ApiClientError,
+  createPhotoRequest,
   createVisitFromD1,
   fetchChecklistY,
   fetchReonicStrictExport,
   fetchSyncPack,
   isBackendConfigured,
+  listPhotoRequests,
   listVisits,
   patchChecklistItem,
   patchVisitFlag,
@@ -221,6 +223,8 @@ export function App() {
     'offline',
   )
   const [animatedD3Cards, setAnimatedD3Cards] = useState<Record<string, boolean>>({})
+  // visitId -> item ids with an open "photo requested from consultant" request
+  const [photoRequests, setPhotoRequests] = useState<Record<string, string[]>>({})
 
   const [visitListOpen, setVisitListOpen] = useState(false)
   const [newVisitOpen, setNewVisitOpen] = useState(false)
@@ -268,6 +272,28 @@ export function App() {
     },
     [activeVisitId, updateVisitById],
   )
+
+  // Load open photo requests for the active live visit so the "requested" state survives reloads.
+  const activeIsLive = Boolean(visit.isLiveBackend)
+  const activeId = visit.id
+  useEffect(() => {
+    if (!isBackendConfigured() || !activeIsLive) return
+    let cancelled = false
+    listPhotoRequests(activeId)
+      .then((open) => {
+        if (cancelled) return
+        setPhotoRequests((prev) => ({ ...prev, [activeId]: open.map((r) => r.item_id) }))
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : 'unbekannter Fehler'
+          setApiBannerError(`Foto-Anfragen konnten nicht geladen werden (${msg}).`)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeId, activeIsLive])
 
   // Bootstrap live visits from Matteo's backend when VITE_API_URL is configured
   useEffect(() => {
@@ -796,6 +822,55 @@ export function App() {
       ],
     }))
     triggerIncrementalPipeline(['crosscheck'], () => notify('Konflikt geklärt & gesperrt'))
+  }
+
+  async function handleRequestPhoto(item: ChecklistItem) {
+    const targetVisitId = visit.id
+    const markRequested = () =>
+      setPhotoRequests((prev) => {
+        const current = prev[targetVisitId] ?? []
+        return current.includes(item.id)
+          ? prev
+          : { ...prev, [targetVisitId]: [...current, item.id] }
+      })
+    const logTimeline = (suffix: string) =>
+      updateVisitById(targetVisitId, (curr) => ({
+        ...curr,
+        timeline: [
+          {
+            id: `ev-${Date.now()}`,
+            dateGroup: todayGroupLabel(),
+            time: nowTimeString(),
+            kind: 'action',
+            role: 'planner',
+            author: 'Planung',
+            text: `Foto „${item.label}“ beim Berater angefordert${suffix}.`,
+          },
+          ...curr.timeline,
+        ],
+      }))
+
+    if (isBackendConfigured() && visit.isLiveBackend) {
+      try {
+        await createPhotoRequest(targetVisitId, { item_id: item.id, actor: 'planner' })
+        markRequested()
+        logTimeline('')
+        setApiBannerError(null)
+        notify(`Foto „${item.label}“ beim Berater angefordert`)
+      } catch (err) {
+        setApiBannerError(
+          err instanceof Error
+            ? `Foto-Anfrage fehlgeschlagen (${err.message}).`
+            : 'Foto-Anfrage fehlgeschlagen.',
+        )
+      }
+      return
+    }
+
+    // Standalone demo mode (no backend): local only, like the other demo handlers.
+    markRequested()
+    logTimeline(' (Demo, lokal)')
+    notify(`Foto „${item.label}“ beim Berater angefordert (Demo)`)
   }
 
   function handleResolveHotWaterWithPhoto() {
@@ -1483,6 +1558,8 @@ export function App() {
                   setInspectedEvidence({ primary, secondary, title, factId })
                 }
                 onSimulateHakPhoto={handleSimulateHakPhoto}
+                requestedPhotoItemIds={photoRequests[visit.id] ?? []}
+                onRequestPhoto={(item) => void handleRequestPhoto(item)}
               />
             )}
 
