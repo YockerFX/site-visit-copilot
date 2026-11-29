@@ -24,7 +24,6 @@ interface Props {
   onConfirmItem: (item: ChecklistItem) => void
   onRequestPhoto: (item: ChecklistItem, note: string) => Promise<boolean>
   onAcknowledgeFlag: (flag: VisitFlag, note: string) => void
-  onChangeReviewStatus: (status: VisitReviewStatus) => void
   isRerunning: boolean
   /** Demo mode only: stands in for Uwe adding the missing photo. */
   onSimulatePhoto?: () => void
@@ -109,7 +108,7 @@ function RequestControl({
 function FlagLevelChip({ flag }: { flag: VisitFlag }) {
   const cfg =
     flag.level === 'high'
-      ? { cls: 'text-[#3F3F46]', icon: <ShieldAlert className="h-3.5 w-3.5 text-[#E5533F]" aria-hidden />, word: 'Kritisch' }
+      ? { cls: 'text-[#C2371F]', icon: <ShieldAlert className="h-3.5 w-3.5 text-[#E5533F]" aria-hidden />, word: 'Kritisch' }
       : flag.level === 'medium'
         ? { cls: 'text-[#3F3F46]', icon: <AlertTriangle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden />, word: 'Warnung' }
         : { cls: 'text-[#3F3F46]', icon: <Info className="h-3.5 w-3.5 text-[#0284C7]" aria-hidden />, word: 'Hinweis' }
@@ -152,16 +151,52 @@ function PipelineStrip({ visit, isRerunning }: { visit: VisitRecord; isRerunning
   )
 }
 
+/** Approve gate; lives in the page header so it is always visible. Disabled while regulatory flags are unacknowledged. */
+export function ApproveControl({ visit, onChangeReviewStatus }: { visit: VisitRecord; onChangeReviewStatus: (status: VisitReviewStatus) => void }) {
+  const regulatory = visit.flags.filter((f) => (f.regulatory ?? f.level === 'high') && f.status !== 'dismissed' && !(f.resolved && f.status === undefined))
+  const blocking = regulatory.filter((f) => !isFlagHandled(f))
+  if (visit.reviewStatus === 'approved') {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 text-[13px] font-medium text-[#047857]">
+          <ShieldCheck className="h-4 w-4" aria-hidden />
+          Freigegeben
+        </span>
+        <button type="button" className={LIGHT} onClick={() => onChangeReviewStatus('needs_review')}>
+          Freigabe zurücknehmen
+        </button>
+      </div>
+    )
+  }
+  const blocked = blocking.length > 0
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={blocked}
+        onClick={() => onChangeReviewStatus('approved')}
+        className={cn(DARK, blocked && 'cursor-not-allowed border border-[#E4E4E7] bg-[#F4F4F5] text-[#A1A1AA] hover:bg-[#F4F4F5]')}
+      >
+        Besuch freigeben
+      </button>
+      {blocked && (
+        <p role="status" className="text-[12px] font-medium text-[#C2371F]">
+          {blocking.length === 1
+            ? '1 regulatorischer Hinweis ist noch nicht quittiert.'
+            : `${blocking.length} regulatorische Hinweise sind noch nicht quittiert.`}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function AttentionSection(props: Props) {
-  const { visit, onInspect, onCloseEvidence, onResolveConflict, onConfirmItem, onRequestPhoto, onAcknowledgeFlag, onChangeReviewStatus, onSimulatePhoto, isRerunning } = props
+  const { visit, onInspect, onCloseEvidence, onResolveConflict, onConfirmItem, onRequestPhoto, onAcknowledgeFlag, onSimulatePhoto, isRerunning } = props
   const entries = useMemo(() => buildAttention(visit), [visit])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [ackOpenId, setAckOpenId] = useState<string | null>(null)
   const [ackNote, setAckNote] = useState('')
 
-  const regulatory = visit.flags.filter((f) => (f.regulatory ?? f.level === 'high') && f.status !== 'dismissed' && !(f.resolved && f.status === undefined))
-  const blocking = regulatory.filter((f) => !isFlagHandled(f))
-  const approved = visit.reviewStatus === 'approved'
 
   const openEvidence = useCallback(
     (entry: AttentionEntry) => {
@@ -223,8 +258,9 @@ export function AttentionSection(props: Props) {
         onClick={() => setSelectedId(entry.id)}
         className={cn(
           'relative px-4 py-3 focus-visible:outline-offset-[-2px]',
+          entry.kind === 'flag' && entry.flag.level === 'high' && 'border-l-[3px] border-l-[#E5533F] pl-[13px]',
           selected
-            ? 'bg-[#FAFAFA] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#1B1D20]'
+            ? 'bg-[#FAFAFA] before:absolute before:inset-y-0 before:-left-px before:w-[3px] before:bg-[#1B1D20]'
             : 'bg-white hover:bg-[#FAFAFA]',
         )}
       >
@@ -351,40 +387,7 @@ export function AttentionSection(props: Props) {
             Reihenfolge: Regulatorisches, Konflikte, fehlende Pflichtangaben, Prüfungen. Tasten: j/k wählen, Enter Beleg, Esc schließen.
           </p>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          {approved ? (
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 text-[13px] font-medium text-[#047857]">
-                <ShieldCheck className="h-4 w-4" aria-hidden />
-                Freigegeben
-              </span>
-              <button type="button" className={LIGHT} onClick={() => onChangeReviewStatus('needs_review')}>
-                Freigabe zurücknehmen
-              </button>
-            </div>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={blocking.length > 0}
-                onClick={() => onChangeReviewStatus('approved')}
-                className={DARK}
-              >
-                Besuch freigeben
-              </button>
-              {blocking.length > 0 && (
-                <p role="status" className="text-[12px] font-semibold text-[#C2371F]">
-                  {blocking.length === 1
-                    ? '1 regulatorischer Hinweis ist noch nicht quittiert.'
-                    : `${blocking.length} regulatorische Hinweise sind noch nicht quittiert.`}
-                </p>
-              )}
-            </>
-          )}
-        </div>
       </div>
-
-      <PipelineStrip visit={visit} isRerunning={isRerunning} />
 
       {entries.length === 0 ? (
         <p className="rounded-[10px] border border-[#E4E4E7] bg-white p-4 text-[14px] font-medium text-[#047857]">
@@ -393,6 +396,8 @@ export function AttentionSection(props: Props) {
       ) : (
         <ul className="shopify-card divide-y divide-[#E4E4E7] overflow-hidden">{entries.map(renderEntry)}</ul>
       )}
+
+      <PipelineStrip visit={visit} isRerunning={isRerunning} />
     </section>
   )
 }

@@ -15,7 +15,7 @@ import { TokenDialog } from '@/components/TokenDialog'
 import { TopBar } from '@/components/TopBar'
 import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
-import { AttentionSection } from '@/components/AttentionSection'
+import { ApproveControl, AttentionSection } from '@/components/AttentionSection'
 import { AuditTimeline } from '@/components/AuditTimeline'
 import { FilledSection } from '@/components/FilledSection'
 import type { ConflictSource } from '@/components/ConflictCard'
@@ -909,7 +909,8 @@ export function App() {
 
       <main className="mx-auto max-w-[1260px] px-4 pt-6 sm:px-6">
         {/* Page Title & Status Pills mirroring Shopify "S-1390  • Bezahlt  ○ Nicht ausgeführt" */}
-        <div className="mb-6 space-y-2 border-b border-[#E4E4E7] pb-5">
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-[#E4E4E7] pb-5">
+         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#1B1D20] tabular-nums">
               {visit.orderNumber}
@@ -963,6 +964,10 @@ export function App() {
           <p className="text-[13px] text-[#6B6B73] tabular-nums">
             {visit.createdAtLabel} von {visit.sourceLabel} · {visit.scopeSummary}
           </p>
+         </div>
+         {roleView !== 'support' && (
+           <ApproveControl visit={visit} onChangeReviewStatus={handleChangeReviewStatus} />
+         )}
         </div>
 
         {LIVE_MODE && (liveState.error || (liveState.loading && visits.length === 0)) && (
@@ -988,7 +993,24 @@ export function App() {
         {/* Two-column grid: ~66% main flow, ~34% clean right sidebar */}
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[minmax(0,1fr)_350px]">
           {/* Left Main Column */}
-          <div className="min-w-0 space-y-7">
+          <div className="min-w-0 space-y-7 pb-24">
+            {/* Attention first: regulatory flags, conflicts, missing, needs_human */}
+            {roleView !== 'support' && (
+              <AttentionSection
+                visit={visit}
+                onInspect={(primary, title, secondary) =>
+                  setInspectedEvidence({ primary, secondary, title })
+                }
+                onCloseEvidence={() => setInspectedEvidence(null)}
+                isRerunning={isRerunning}
+                onResolveConflict={handleResolveConflictCard}
+                onConfirmItem={(item) => handleUpdateItem(item.id, item.value)}
+                onRequestPhoto={handleRequestPhoto}
+                onAcknowledgeFlag={handleAcknowledgeFlag}
+                onSimulatePhoto={LIVE_MODE || hasHakPhoto ? undefined : handleSimulateHakPhoto}
+              />
+            )}
+
             {/* Operational Status, Completeness Gate, Handoff Tasks & Role Switcher */}
             <WorkflowHandoffBar
               visit={visit}
@@ -1012,24 +1034,6 @@ export function App() {
                 }}
                 onSimulateHakPhoto={handleSimulateHakPhoto}
                 onNotify={notify}
-              />
-            )}
-
-            {/* Attention first: regulatory flags, conflicts, missing, needs_human */}
-            {roleView !== 'support' && (
-              <AttentionSection
-                visit={visit}
-                onInspect={(primary, title, secondary) =>
-                  setInspectedEvidence({ primary, secondary, title })
-                }
-                onCloseEvidence={() => setInspectedEvidence(null)}
-                isRerunning={isRerunning}
-                onResolveConflict={handleResolveConflictCard}
-                onConfirmItem={(item) => handleUpdateItem(item.id, item.value)}
-                onRequestPhoto={handleRequestPhoto}
-                onAcknowledgeFlag={handleAcknowledgeFlag}
-                onChangeReviewStatus={handleChangeReviewStatus}
-                onSimulatePhoto={LIVE_MODE || hasHakPhoto ? undefined : handleSimulateHakPhoto}
               />
             )}
 
