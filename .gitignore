@@ -23,3 +23,12 @@ docs/knowledge-base/.obsidian/
 # Accounts (CLI-managed credentials)
 data/auth/
 data/
+
+# Local tooling
+*.xcuserstate
+xcuserdata/
+.claude/settings.local.json
+*.log
+
+# Challenge PDF stays on disk only
+docs/knowledge-base/01 Challenge/Raw/*.pdf

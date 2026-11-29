@@ -6,6 +6,14 @@
 
 An AI-native site-visit copilot and backoffice data pipeline built for **Big Berlin Hack 2026 (Reonic Track)**. Turns unstructured German residential PV & heat-pump site visits (photos, visual observations, and transcripts) into a verified, evidence-backed **Checklist Y** and a **zero-leakage Reonic Strict Export** using real Reonic UUIDs.
 
+**Run it in 3 commands** (details in [section 7](#7-quickstart-backend-backoffice--eval-harness); no API keys needed in mock mode):
+```bash
+uv sync --dev && cp .env.example .env
+SEED_DEMO_VISIT=1 MOCK_GEMINI=1 MOCK_GRADIUM=1 CLICKHOUSE_MODE=fallback uv run --env-file .env uvicorn app.main:app --port 8000
+cd backoffice && npm install && npm run dev   # standalone demo mode, no login
+```
+Docs: [docs index](docs/README.md) and the [Documentation](#documentation) table below.
+
 ---
 
 ## Sponsor Usage & Side-Challenge Index
@@ -14,8 +22,10 @@ An AI-native site-visit copilot and backoffice data pipeline built for **Big Ber
 | :--- | :--- | :--- | :--- |
 | **Google DeepMind**<br>*(Best Use of Gemini)* | 4-tier Edge-to-Cloud cascade: optional on-device **`Gemma 4 E2B`** (LiteRT-LM on iOS, untrusted drafts capped `<= 0.6`) → **`gemini-decision-1`** (`v1beta` `decisions.create`, 0-output-token batched rubric prefill) → **`gemini-4-hydrogen`** (slot-aware `media_resolution` + spatial evidence bboxes) → **`gemini-4-neon`** (conformal ambiguity escalation on hazards/OCR), plus **`gemini-3.8-flash`** quote-verified transcript extraction & **`gemini-3.5-flash-lite`** fast voice autofill | **82/85 (96%)** live field accuracy & **13/15** flags on 5 test visits · **0** output tokens (`~$0.00033`/photo, `298 ms` text / `848–959 ms` photo) · **5** hard safety invariants | [§3 DeepMind Showcase](#3-best-use-of-google-deepmind--gemini-showcase) · [`gemini.py`](app/clients/gemini.py) · [`adjudicator.py`](app/pipeline/adjudicator.py) · [`validate.py`](app/pipeline/validate.py) · [`GemmaLiteRTVisionEngine.swift`](ios/SiteVisit/Services/OnDeviceAI/GemmaLiteRTVisionEngine.swift) |
 | **ClickHouse**<br>*(Best Build on ClickHouse)* | Active runtime decision engine (not a passive log sink): 7 PK-sorted `MergeTree` open-data tables (Zensus 2022 1 km INSPIRE grid, MaStR, 19 VNB TAB profiles, IWU TABULA, 22 DE statutory rules) + `verified_house_twins` (`geoDistance <= 500 m`, k-anon `>= 3`) + 3 live Materialized Views (Empirical-Bayes `SummingMergeTree` flywheel, 10-bin Float64 ECE & conformal `tau_fill` auto-tuner, `AggregatingMergeTree` eval leaderboard) | **1 single CTE** (`94–98 ms` Cloud WAN / `<5 ms` local, down from `441.8 ms`) · **3 live MVs** · **30d/90d GDPR TTLs** · **250k-row** benchmark harness · **15 s** circuit breaker | [§2 ClickHouse Showcase](#2-best-build-on-clickhouse-showcase) · [`clickhouse_store.py`](app/adapters/clickhouse_store.py) · [`seed_d3_clickhouse.py`](scripts/seed_d3_clickhouse.py) |
-| **Aikido**<br>*(Most Secure Build)* | Shift-left + runtime AppSec & GDPR defense-in-depth: `.githooks/pre-commit` (`aikido-local-scanner`), opt-in `aikido_zen` runtime protection (`maybe_enable_aikido_zen()`), SHA-pinned GitHub Actions security CI (`ruff S`, `pip-audit`, `npm audit`), zero-PII ClickHouse telemetry gate & redacted Gemini logs, `DELETE /api/visits/{id}` right-to-erasure, Fernet-encrypted AI cache, and fail-closed EXIF/magic-byte upload validation | **0** `ruff` Bandit `S` findings · **0** f-string SQL (AST-tested) · **0** AGPL deps · locked `uv.lock` & `package-lock.json` *(final Aikido Cloud scan pending)* | [§4 Aikido Hardening](#4-aikido-security--privacy-hardening) · [`security.py`](app/security.py) · [`.github/workflows/security.yml`](.github/workflows/security.yml) · [`.githooks/pre-commit`](.githooks/pre-commit) |
+| **Aikido**<br>*(Most Secure Build)* | Shift-left + runtime AppSec & GDPR defense-in-depth: `.githooks/pre-commit` (`aikido-local-scanner`), opt-in `aikido_zen` runtime protection (`maybe_enable_aikido_zen()`), SHA-pinned GitHub Actions security CI (`ruff S`, `pip-audit`, `npm audit`), zero-PII ClickHouse telemetry gate & redacted Gemini logs, `DELETE /api/visits/{id}` right-to-erasure, Fernet-encrypted AI cache, and fail-closed EXIF/magic-byte upload validation | **0** `ruff` Bandit `S` findings · **0** f-string SQL (AST-tested) · **0** AGPL deps · locked `uv.lock` & `package-lock.json` *(pre-commit scanner and security workflow are in the repo; the final Aikido cloud report is linked in the submission)* | [§4 Aikido Hardening](#4-aikido-security--privacy-hardening) · [`security.py`](app/security.py) · [`.github/workflows/security.yml`](.github/workflows/security.yml) · [`.githooks/pre-commit`](.githooks/pre-commit) |
 | **Gradium**<br>*(Best Use of Voice)* | EU-resident bidirectional real-time voice copilot (`gradium>=0.6.5` `stt_realtime` + `tts` over `WS /api/voice/live`, `POST /api/voice/transcribe`, `POST /api/voice/speak`, and `POST /api/visits/{id}/voice-note`): sub-ms NumPy 24 kHz / 80 ms PCM framing, `SemanticVadTracker` (`inactivity_prob` end-of-turn + `send_flush()`), DE/EN HVAC keyword boosting (`boost: 3`), speculative parallel Gemini+TTS execution (`asyncio.gather`), dual live sync to iOS & Backoffice SSE, and native iOS 24 kHz PCM16 recorder | **EU residency** (`eu.api.gradium.ai`, SSRF-allowlisted) · **80 ms** (`1,920`-sample) framing · **24** DE/EN HVAC keywords · **Ronja (DE) / Everly (EN)** · `<3 s` parallel turn-around | [`gradium.py`](app/clients/gradium.py) · [`voice.py`](app/voice.py) · [`LiveAudioRecorderService.swift`](ios/SiteVisit/Services/Audio/LiveAudioRecorderService.swift) · [`test_gradium.py`](tests/test_gradium.py) |
+
+Full tool and framework list: [docs/TECH_STACK.md](docs/TECH_STACK.md).
 
 ---
 
@@ -28,9 +38,15 @@ An AI-native site-visit copilot and backoffice data pipeline built for **Big Ber
 5. [Open-Data Provenance & Licensing](#5-open-data-provenance--licensing)
 6. [FastAPI Server Architecture & Route Reference](#6-fastapi-server-architecture--route-reference)
 7. [Quickstart (Backend, Backoffice & Eval Harness)](#7-quickstart-backend-backoffice--eval-harness)
+   - [Accounts (backoffice login)](#accounts-backoffice-login)
+   - [iOS app (optional, macOS only)](#ios-app-optional-macos-only)
+   - [Deploy to Cloud Run (optional)](#deploy-to-cloud-run-optional)
 8. [Team & Repository Layout](#8-team--repository-layout)
 9. [Known Limitations](#9-known-limitations)
 10. [Image Sources](#10-image-sources)
+11. [Documentation](#documentation)
+12. [Agent-assisted workflow](#agent-assisted-workflow)
+13. [License](#license)
 
 ---
 
@@ -166,6 +182,8 @@ Full source citations and license audits live in [`data_seed/PROVENANCE.md`](dat
 
 ### Endpoints (`/api`)
 
+Complete route list with minimum role: [docs/API.md](docs/API.md); machine-readable at `/docs` when `ENABLE_DOCS=1` is set (`enable_docs` in `app/main.py`).
+
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Liveness + active ClickHouse mode (`cloud` / `local` / `fallback_json`) & Gemini models |
@@ -199,9 +217,19 @@ Full source citations and license audits live in [`data_seed/PROVENANCE.md`](dat
 
 ## 7. Quickstart (Backend, Backoffice & Eval Harness)
 
+### 0. Prerequisites
+
+| Tool | Version | Needed for |
+| :--- | :--- | :--- |
+| Python + [uv](https://docs.astral.sh/uv/) | Python 3.12+ (`requires-python = ">=3.12"`) | Backend, tests, eval |
+| Node.js + npm | 22 LTS (CI uses 22) | Backoffice |
+| Git | any recent | Cloning |
+| macOS + Xcode | Xcode 16+, iOS 17+ target (optional) | iOS app |
+| `gcloud` CLI | optional | Cloud Run deploy |
+
 ### 1. Backend (FastAPI + Uvicorn)
 ```bash
-# Sync dependencies (Python 3.13 + uv)
+# Sync dependencies (Python 3.12+ and uv)
 uv sync --dev
 
 # Copy and configure environment (.env is gitignored — NEVER commit secrets)
@@ -216,6 +244,13 @@ SEED_DEMO_VISIT=1 uv run --env-file .env uvicorn app.main:app --host 0.0.0.0 --p
 curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:8000/api/visits
 ```
 
+#### Mock mode (no API keys)
+For judges without Gemini, Gradium or ClickHouse credentials, set these in `.env` (edit the existing lines; do not append duplicates):
+```bash
+sed -i.bak -e 's/^MOCK_GEMINI=.*/MOCK_GEMINI=1/' -e 's/^MOCK_GRADIUM=.*/MOCK_GRADIUM=1/' -e 's/^CLICKHOUSE_MODE=.*/CLICKHOUSE_MODE=fallback/' .env && rm .env.bak
+```
+`fallback` uses the JSON open-data seeds instead of ClickHouse. Be aware that mock fills are partial: they are deterministic stand-ins, not model output, so field accuracy is lower than the live numbers in [section 9](#9-known-limitations) (see the Eval results there).
+
 ### 2. Backoffice UI (React + Vite)
 ```bash
 cd backoffice
@@ -223,24 +258,45 @@ npm install
 # Point at the live FastAPI server (or omit for standalone demo mode)
 VITE_API_URL=http://127.0.0.1:8000 npm run dev
 ```
+Login: without `VITE_API_URL` (demo mode) there is no login. In live mode, either open `http://localhost:5173/#token=<API_TOKEN>` once (the fragment is kept in `sessionStorage`, never sent to a server), or create a named user with `uv run python -m app.auth_admin add planner --role planner` (see Accounts below) and sign in on the login screen.
 
 ### Accounts (backoffice login)
 `API_TOKEN` keeps working as the service/admin token. Named users (roles `consultant` < `planner` < `admin`) log in with `POST /api/auth/login` and get a stateless HMAC token (`v1.<payload>.<sig>`, 12 h by default). Logout is client-side (`POST /api/auth/logout` returns 204); revoke a user by `disable` or `reset-password` (bumps the epoch), everyone by rotating `SESSION_SECRET`.
 ```bash
 # one-time: SESSION_SECRET (>= 32 chars) in .env, then create users (prompts twice, min 12 chars)
 uv run python -m app.auth_admin gen-secret
-uv run python -m app.auth_admin add sami --role planner --display-name "Sami"
+uv run python -m app.auth_admin add planner --role planner --display-name "Planner"
 uv run python -m app.auth_admin list            # also: disable | enable | reset-password <user>
 uv run python -m app.auth_admin export          # AUTH_USERS JSON for Secret Manager (stdout only)
 ```
 Users live in `AUTH_USERS` (JSON, wins) or `AUTH_USERS_FILE` (default `data/auth/users.json`, gitignored, mode 0600). Without `SESSION_SECRET` login answers 503 and only `API_TOKEN` works. Login is limited to 5 failures per user and 20 per client IP in 5 minutes (in memory, single instance). The role table is `ROLE_RULES` in `app/accounts.py`.
+
+### iOS app (optional, macOS only)
+Requires macOS with Xcode 16+. All commands run from the repo root through the zero-Xcode wrapper:
+```bash
+./ios/cli doctor            # check Xcode, simulator runtimes, project health
+./ios/cli run               # sync, build, boot the simulator, install and launch SiteVisit
+./ios/cli device list       # connected physical iPhones
+./ios/cli device run        # build, install and launch on a physical iPhone
+./ios/cli check             # fast offline checks (sync, lint, Swift parse, CLI unit tests); works without Xcode
+```
+Backend settings live in the app under Settings (test panel): "Backend URL" and "API Token" (saved in the Keychain; paste your `API_TOKEN`), plus a "use mock backend" switch. The app only accepts HTTPS backend URLs (no local-network exception for plain http), so for a local backend use an HTTPS tunnel or the deployed Cloud Run URL. Without a Mac, the backoffice alone shows the full flow: start the backend with `SEED_DEMO_VISIT=1` (see `app/main.py`) and open the seeded visit `demo-lindenweg`.
+
+### Deploy to Cloud Run (optional)
+Backend and backoffice deploy to Cloud Run with [`scripts/deploy_gcp.sh`](scripts/deploy_gcp.sh). The project id and region come only from the environment and are never committed:
+```bash
+export GCP_PROJECT=<project-id> GCP_REGION=<region>
+bash scripts/deploy_gcp.sh setup    # once: APIs, Artifact Registry, bucket, secrets
+bash scripts/deploy_gcp.sh all      # backend, then backoffice
+```
+Details in [docs/DEPLOY.md](docs/DEPLOY.md); the GitHub Actions pipeline is described in [docs/CICD.md](docs/CICD.md).
 
 ### 3. Tests, Linting, E2E & Eval Harness
 ```bash
 # Lint + Bandit SAST security checks
 uv run ruff check .
 
-# Full test suite (380+ tests)
+# Full test suite (525 tests collected)
 uv run pytest -q
 
 # Eval over our 5 test visits (eval/visits/): offline, deterministic, no Gemini
@@ -337,7 +393,7 @@ Of the 85 scored items, 17/46 expected filled/conflict items and 35/39 expected 
 - **Flags.** A deterministic transcript rule can raise a listed-building conflict against the model's value. Both are visible to the planner, nothing is cleared automatically.
 - **Safety keys are photo-only.** Asbestos, meter board, fuses, cover and main fuse are never taken from speech; without a photo they stay missing on purpose.
 - **Auth is one shared token** (`API_TOKEN`). Fine for a demo device, not for several users; there is no per-device rotation yet.
-- **Not deployed.** The backend runs locally (laptop or hotspot); there is no HTTPS hosting, CI, backup or monitoring yet.
+- **Deployment is optional and minimal.** The backend can run locally or on Cloud Run ([docs/DEPLOY.md](docs/DEPLOY.md)); CI and security workflows exist ([docs/CICD.md](docs/CICD.md), `.github/workflows/`), but there is no backup or monitoring setup.
 - **Data retention.** `DELETE /api/visits/{id}` erases a pipeline visit (memory, local SQLite, VisitStore, SSE replay, and disk) and `VISIT_RETENTION_DAYS` erases old visits on startup; ClickHouse flag-vote rows (pseudonymous visit id, rule code, PLZ) and voice copilot registry visits are not erased.
 - **On-device vision (optional).** Local on-device vision (Gemma 4 E2B via LiteRT-LM / Apple Vision OCR) is OFF by default in iOS Settings; backend Gemini Vision models perform primary photo analysis and checklist verification. Gemma 4 E2B runs only on a real iPhone (2.6 GB model file).
 
@@ -345,7 +401,34 @@ Security findings from the review are tracked in issues #45, #46, #47 and #51 (a
 
 ## 10. Image Sources
 
-- **Eval and demo visit photos** (`eval/visits/*/photos/`, `backoffice/public/demo-photos/`): synthetic images generated for this project (generator: to be confirmed by the team). They show no real property, person or customer. EXIF/GPS is not present in the committed files.
-- **Pitch assets** (`docs/pitch-assets/`): created for this project.
+- **Eval and demo visit photos** (`eval/visits/*/photos/`, `backoffice/public/demo-photos/`): illustrative images generated for this project with Google Gemini image generation. They show no real property, person or customer. EXIF/GPS is not present in the committed files.
+- **Pitch assets** (`docs/pitch-assets/`, including the hero banner): created for this project, illustrative images generated with Google Gemini image generation.
 - **No real customer data** is in the repository. The organiser's challenge material under `docs/knowledge-base/01 Challenge/Raw/` is theirs; check redistribution before publishing it.
 - **Open data** used for priors (census, grid operators) is listed with licences in [`data_seed/PROVENANCE.md`](data_seed/PROVENANCE.md).
+
+## Documentation
+
+| Topic | Where |
+| :--- | :--- |
+| Architecture and pipeline | [Section 1](#1-architecture-overview), [Pipeline Overview](docs/knowledge-base/04%20Architecture/Pipeline%20Overview.md) |
+| Fact layer and status logic | [Fact Layer](docs/knowledge-base/04%20Architecture/Fact%20Layer.md), [Status Logic](docs/knowledge-base/04%20Architecture/Status%20Logic.md), [Source Priority Rules](docs/knowledge-base/04%20Architecture/Source%20Priority%20Rules.md), [Output Format](docs/knowledge-base/04%20Architecture/Output%20Format.md) |
+| iOS design | [docs/ios-hld.md](docs/ios-hld.md), [docs/specs/README.md](docs/specs/README.md) |
+| API | [docs/API.md](docs/API.md) |
+| Tech stack | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
+| Evaluation | [Section 9](#9-known-limitations), [eval/README.md](eval/README.md) |
+| Security | [Section 4](#4-aikido-security--privacy-hardening), [docs/CICD.md](docs/CICD.md) |
+| Decisions | [docs/DECISIONS.md](docs/DECISIONS.md) |
+| Demo | [docs/DEMO.md](docs/DEMO.md) |
+| Deploy | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| Business impact | [Business Impact](docs/knowledge-base/06%20Pitch/Business%20Impact.md) |
+| Process | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
+
+Full index: [docs/README.md](docs/README.md).
+
+## Agent-assisted workflow
+
+`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and [docs/WORKFLOW.md](docs/WORKFLOW.md) are the team's guidelines for agent-assisted development (gates, commit rules, security checklist, demo-path discipline). They are kept in the repository deliberately so the way the project was built is transparent and reproducible.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Open data keeps its own licences, see [data_seed/PROVENANCE.md](data_seed/PROVENANCE.md).

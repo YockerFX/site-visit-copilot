@@ -53,7 +53,7 @@ Note on `ios/SiteVisit.xcodeproj/`:
 
 Every coding agent must follow these steps in order:
 
-1. Read [../../AGENTS.md](../../AGENTS.md), [../coding-standards.md](../coding-standards.md), [../decisions.md](../decisions.md), and [../../ios/AGENTS.md](../../ios/AGENTS.md).
+1. Read [../../AGENTS.md](../../AGENTS.md), [../WORKFLOW.md](../WORKFLOW.md), [../DECISIONS.md](../DECISIONS.md), and [../../ios/AGENTS.md](../../ios/AGENTS.md).
 2. Read the assigned spec in `docs/specs/` and Spec 01 for shared domain types.
 3. Run `./ios/cli doctor` to confirm the build toolchain reports `OK`.
 4. Create the assigned feature branch from `main`.
