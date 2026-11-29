@@ -8,10 +8,6 @@ on:
         type: choice
         options: [all, backend, backoffice]
         default: all
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -26,12 +22,7 @@ env:
 
 jobs:
   deploy:
-    # manual runs always; automatic runs only after a green push CI and with AUTO_DEPLOY=true
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (vars.AUTO_DEPLOY == 'true' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
+    # manual only: no workflow_run trigger, so no privileged run from another workflow
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -43,12 +34,12 @@ jobs:
       deployed_backend: ${{ steps.plan.outputs.backend }}
     env:
       SERVICE: ${{ inputs.service || 'all' }}
-      TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+      TAG: ${{ github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Plan

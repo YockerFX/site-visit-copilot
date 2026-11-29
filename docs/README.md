@@ -4,7 +4,6 @@
 | :--- | :--- |
 | [DECISIONS.md](DECISIONS.md) | One line per decision, newest last (stubs, hacks and trade-offs are listed here) |
 | [WORKFLOW.md](WORKFLOW.md) | Team loop: gates, model routing, agent prompt, final sprint |
-| [AGENT-START.md](AGENT-START.md) | How to start a build agent on one issue in its own worktree |
 | [DEMO.md](DEMO.md) | The 5-minute demo path |
 | [API.md](API.md) | Early API contract; the code in `app/api/routes.py` and `app/contracts/` is the current source of truth |
 | [ios-hld.md](ios-hld.md), [specs/](specs/) | iOS app high-level design and per-module specs |

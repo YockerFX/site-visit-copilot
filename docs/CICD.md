@@ -7,13 +7,12 @@
 | `security.yml` | PR, push to main | secret/lockfile checks, ruff (incl. Bandit), pytest, pip-audit |
 | `ci.yml` | PR, push to main | backend (`ruff`, `pytest` with mocks), backoffice (`lint`, `build`), docker build of both images without pushing |
 | `deploy.yml` | manual (`workflow_dispatch`, input `service`: all/backend/backoffice) | auth via Workload Identity Federation, build and push images tagged with the commit SHA, `scripts/deploy_gcp.sh`, smoke test |
-| `deploy.yml` | after `CI` succeeded on a push to main | same as manual with `all`, only if the repository variable `AUTO_DEPLOY` is `true` |
 
 Deploys run in the GitHub environment `production` (add required reviewers there) and share one concurrency group, so only one deploy runs at a time. The smoke test expects `GET /health` = 200 and `GET /api/visits` without token = 401.
 
 ## GitHub configuration
 
-Repository variables: `GCP_PROJECT`, `GCP_REGION`, optional `AUTO_DEPLOY` (`true` to deploy after green CI on main).
+Repository variables: `GCP_PROJECT`, `GCP_REGION`.
 Repository (or `production` environment) secrets: `WIF_PROVIDER` (full provider resource name), `WIF_SERVICE_ACCOUNT` (deployer service account email).
 No JSON keys, no API keys in GitHub: runtime secrets stay in Secret Manager (created by `scripts/deploy_gcp.sh setup`). This includes `SESSION_SECRET` and `AUTH_USERS` (login accounts): the script manages them (`setup`, `accounts`), Actions never sees them and the deploy only references `:latest`.
 
@@ -73,7 +72,7 @@ gcloud run revisions list --service=svc-backend --region=<REGION>
 gcloud run services update-traffic svc-backend --region=<REGION> --to-revisions=<REVISION>=100
 ```
 
-Same for `svc-backoffice`. Set `AUTO_DEPLOY` to `false` first so the next merge does not redeploy.
+Same for `svc-backoffice`.
 
 ## Branch protection
 

@@ -11,10 +11,11 @@ import json
 import re
 import shutil
 import subprocess
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+_BLUEPRINT_ID_RE = re.compile(r'BlueprintIdentifier\s*=\s*"([0-9A-Fa-f]{24})"')
 
 ATOMIC_BUNDLE_SUFFIXES = {
     ".xcassets",
@@ -1376,18 +1377,13 @@ def verify_project(ios_dir: Path) -> list[str]:
         if ui_scheme_path is not None and ui_scheme_path.exists():
             scheme_paths.append(ui_scheme_path)
         for sp in scheme_paths:
-            try:
-                tree = ET.parse(sp)  # noqa: S314 - parses only local repo-generated xcscheme file
-                scheme_ids = {
-                    el.attrib["BlueprintIdentifier"]
-                    for el in tree.findall(".//BuildableReference")
-                    if "BlueprintIdentifier" in el.attrib
-                }
-                unknown_ids = scheme_ids - target_ids
-                if unknown_ids:
-                    errors.append(f"Scheme {sp.name} references unknown target UUIDs: {sorted(unknown_ids)}")
-            except ET.ParseError as exc:
-                errors.append(f"Invalid XML in {sp.name}: {exc}")
+            # ponytail: regex instead of an XML parser (no XML attack surface); only the IDs are needed.
+            scheme_ids = set(_BLUEPRINT_ID_RE.findall(sp.read_text(encoding="utf-8")))
+            if not scheme_ids:
+                errors.append(f"Scheme {sp.name} has no BlueprintIdentifier")
+            unknown_ids = scheme_ids - target_ids
+            if unknown_ids:
+                errors.append(f"Scheme {sp.name} references unknown target UUIDs: {sorted(unknown_ids)}")
 
     # Validate optional Info.plist if present
     app_info_plist = ios_dir / app_target / "Info.plist"
