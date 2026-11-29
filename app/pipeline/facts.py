@@ -203,6 +203,9 @@ def source_priority_rank(category: FactCategory, candidate: FactCandidate) -> in
 
     if category in ("physical_visible", "physical_hidden"):
         if candidate.source_type in ("vision_observation", "photo"):
+            flags = {f.lower() for f in candidate.quality_flags}
+            if flags.intersection({"blurry", "door_closed"}):
+                return 2
             return 4
         if candidate.speaker_role == "consultant":
             return 3
@@ -337,6 +340,7 @@ class CanonicalFactRecord(BaseModel):
     post_edit_conflict: bool = False
     linked_item_ids: list[str] = Field(default_factory=list)
     conflict_fact_ids: list[str] = Field(default_factory=list)
+    unlocked_fact_ids: list[str] = Field(default_factory=list)
     updated_at: datetime = Field(default_factory=utc_now)
 
     @property
@@ -385,9 +389,11 @@ class CanonicalFactRecord(BaseModel):
             badges.append(cand.to_provenance_badge())
         return badges
 
-    def active_candidates(self) -> list[FactCandidate]:
-        """Return candidates not superseded by a later candidate."""
+    def active_candidates(self, excluded_ids: Iterable[str] = ()) -> list[FactCandidate]:
+        """Return candidates not superseded by a later candidate or unlocked/cleared."""
         superseded = {c.supersedes_fact_id for c in self.candidates if c.supersedes_fact_id}
+        superseded.update(self.unlocked_fact_ids)
+        superseded.update(excluded_ids)
         return [c for c in self.candidates if c.fact_id not in superseded]
 
     def to_view(self) -> CanonicalFactView:
@@ -601,6 +607,13 @@ class CanonicalFactStore:
             note=note or "Marked not applicable",
         )
 
+    def active_candidates(self, canonical_key: str) -> list[FactCandidate]:
+        """Return active candidates for canonical_key excluding superseded and unlocked pins."""
+        record = self._records.get(canonical_key)
+        if record is None:
+            return []
+        return record.active_candidates(self._unlocked_pin_ids)
+
     def unlock_fact(self, canonical_key: str) -> CanonicalFactRecord | None:
         """Remove human pin lock and re-resolve canonical_key from underlying evidence."""
         record = self._records.get(canonical_key)
@@ -609,6 +622,8 @@ class CanonicalFactStore:
         for cand in record.candidates:
             if cand.source_type == "human_edit":
                 self._unlocked_pin_ids.add(cand.fact_id)
+                if cand.fact_id not in record.unlocked_fact_ids:
+                    record.unlocked_fact_ids.append(cand.fact_id)
         record.locked_by_user = False
         record.human_pinned_value = None
         record.not_applicable = False
@@ -623,6 +638,8 @@ class CanonicalFactStore:
             return None
         for cand in record.candidates:
             self._unlocked_pin_ids.add(cand.fact_id)
+            if cand.fact_id not in record.unlocked_fact_ids:
+                record.unlocked_fact_ids.append(cand.fact_id)
         record.locked_by_user = False
         record.human_pinned_value = None
         record.not_applicable = False
@@ -638,6 +655,26 @@ class CanonicalFactStore:
         record.updated_at = utc_now()
         return record
 
+    @staticmethod
+    def _should_replace_same_source(
+        prev_cand: FactCandidate,
+        cand: FactCandidate,
+        prev_idx: int,
+        idx: int,
+    ) -> bool:
+        """Decide whether a later remark from the same speaker/source replaces an earlier one."""
+        prev_t = prev_cand.time_seconds if prev_cand.time_seconds is not None else -1.0
+        curr_t = cand.time_seconds if cand.time_seconds is not None else -1.0
+        if not (curr_t >= prev_t and (curr_t > prev_t or idx > prev_idx)):
+            return False
+        if cand.supersedes_fact_id == prev_cand.fact_id:
+            return True
+        if not prev_cand.hedged and cand.hedged:
+            return False
+        prev_conf = compute_effective_confidence(prev_cand)
+        curr_conf = compute_effective_confidence(cand)
+        return (prev_conf - curr_conf) < 0.15
+
     def _collapse_same_source_updates(
         self,
         candidates: list[FactCandidate],
@@ -650,7 +687,8 @@ class CanonicalFactStore:
         # Order chronologically by time_seconds (when available) while preserving insertion order.
         indexed = list(enumerate(candidates))
         if category == "intent_context":
-            # Latest non-retracted statement per (source_type, speaker_role) wins cleanly.
+            # Latest non-retracted statement per (source_type, speaker_role) wins cleanly,
+            # unless a later hedged or significantly lower-confidence remark would erase a firm one.
             latest_by_bucket: dict[tuple[str, str], tuple[int, FactCandidate]] = {}
             for idx, cand in indexed:
                 bucket = (cand.source_type, cand.speaker_role)
@@ -659,9 +697,7 @@ class CanonicalFactStore:
                     latest_by_bucket[bucket] = (idx, cand)
                 else:
                     prev_idx, prev_cand = prev
-                    prev_t = prev_cand.time_seconds if prev_cand.time_seconds is not None else -1.0
-                    curr_t = cand.time_seconds if cand.time_seconds is not None else -1.0
-                    if curr_t >= prev_t and (curr_t > prev_t or idx > prev_idx):
+                    if self._should_replace_same_source(prev_cand, cand, prev_idx, idx):
                         latest_by_bucket[bucket] = (idx, cand)
             return [cand for _, cand in sorted(latest_by_bucket.values(), key=lambda x: x[0])]
 
@@ -684,9 +720,7 @@ class CanonicalFactStore:
                 latest_by_speaker[speaker_key] = (idx, cand)
             else:
                 prev_idx, prev_cand = prev
-                prev_t = prev_cand.time_seconds if prev_cand.time_seconds is not None else -1.0
-                curr_t = cand.time_seconds if cand.time_seconds is not None else -1.0
-                if curr_t >= prev_t and (curr_t > prev_t or idx > prev_idx):
+                if self._should_replace_same_source(prev_cand, cand, prev_idx, idx):
                     latest_by_speaker[speaker_key] = (idx, cand)
 
         combined = passthru + list(latest_by_speaker.values())
@@ -709,10 +743,10 @@ class CanonicalFactStore:
                 record.normalized_value = normalize_comparable_value(record.human_pinned_value)
             return record
 
-        superseded_ids = {
-            c.supersedes_fact_id for c in record.candidates if c.supersedes_fact_id
-        } | self._unlocked_pin_ids
-        active = [c for c in record.candidates if c.fact_id not in superseded_ids]
+        for cand in record.candidates:
+            if cand.fact_id in self._unlocked_pin_ids and cand.fact_id not in record.unlocked_fact_ids:
+                record.unlocked_fact_ids.append(cand.fact_id)
+        active = record.active_candidates(self._unlocked_pin_ids)
 
         if not active:
             record.resolved_value = None
@@ -859,4 +893,6 @@ class CanonicalFactStore:
             store._records[key] = rec
             for cand in rec.candidates:
                 store._candidates_by_id[cand.fact_id] = cand
+                if cand.fact_id in store._unlocked_pin_ids and cand.fact_id not in rec.unlocked_fact_ids:
+                    rec.unlocked_fact_ids.append(cand.fact_id)
         return store

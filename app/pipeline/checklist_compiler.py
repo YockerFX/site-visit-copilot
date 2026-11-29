@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import logging
 import os
 import re
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
+from app import config
 from app.contracts.canonical_keys import (
     ALL_CANONICAL_KEYS,
     CANONICAL_KEY_DESCRIPTIONS,
@@ -86,13 +89,20 @@ def _eval_condition(
     action: ConditionalAction | None,
     item_visibility: dict[str, bool],
     filled_parts: set[tuple[str, str]],
+    *,
+    resolve_item: Callable[[str], bool] | None = None,
 ) -> bool:
-    """Evaluate a single Reonic ConditionalAction using backward item visibility."""
+    """Evaluate a single Reonic ConditionalAction using cycle-safe item visibility."""
     if action is None:
         return True
     cond = action.condition
     # Parts of a hidden item count as not filled per Reonic checklist.types.ts.
-    target_visible = item_visibility.get(cond.itemId, False)
+    if cond.itemId in item_visibility:
+        target_visible = item_visibility[cond.itemId]
+    elif resolve_item is not None:
+        target_visible = resolve_item(cond.itemId)
+    else:
+        target_visible = False
     effective_filled = target_visible and ((cond.itemId, cond.partId) in filled_parts)
     condition_holds = effective_filled == cond.filled
     if action.action == "show":
@@ -104,26 +114,101 @@ def evaluate_visibility(
     checklist: Checklist,
     filled_parts: set[tuple[str, str]],
 ) -> dict[str, bool]:
-    """O(N) backward-scoped ConditionalAction DAG evaluator (Block -> Segment -> Item).
+    """O(N) cycle-safe ConditionalAction DAG evaluator (Block -> Segment -> Item).
 
     Hidden parents cascade to all child segments and items.
     Parts belonging to a hidden item count as filled=False for downstream conditions.
+    Malformed self-references or cyclic ConditionalAction chains are broken safely to False.
     Supports Checkbox, Radio, and Image partFilled triggers.
     """
     item_visibility: dict[str, bool] = {}
-    for block in checklist.blocks:
-        block_visible = _eval_condition(
-            block.conditionalAction, item_visibility, filled_parts
-        )
-        for segment in block.segments:
-            segment_visible = block_visible and _eval_condition(
-                segment.conditionalAction, item_visibility, filled_parts
-            )
+    block_visibility: dict[int, bool] = {}
+    segment_visibility: dict[tuple[int, int], bool] = {}
+
+    item_index: dict[str, tuple[int, int, ChecklistItem]] = {}
+    for b_idx, block in enumerate(checklist.blocks):
+        for s_idx, segment in enumerate(block.segments):
             for item in segment.items:
-                item_visible = segment_visible and _eval_condition(
-                    item.conditionalAction, item_visibility, filled_parts
-                )
-                item_visibility[item.id] = item_visible
+                if item.id not in item_index:
+                    item_index[item.id] = (b_idx, s_idx, item)
+
+    visiting_nodes: set[str] = set()
+
+    def _resolve_block(b_idx: int) -> bool:
+        if b_idx in block_visibility:
+            return block_visibility[b_idx]
+        node_key = f"block:{b_idx}"
+        if node_key in visiting_nodes:
+            log.warning("Cycle detected while evaluating block %d conditionalAction", b_idx)
+            return False
+        visiting_nodes.add(node_key)
+        try:
+            vis = _eval_condition(
+                checklist.blocks[b_idx].conditionalAction,
+                item_visibility,
+                filled_parts,
+                resolve_item=_resolve_item,
+            )
+            block_visibility[b_idx] = vis
+            return vis
+        finally:
+            visiting_nodes.discard(node_key)
+
+    def _resolve_segment(b_idx: int, s_idx: int) -> bool:
+        key = (b_idx, s_idx)
+        if key in segment_visibility:
+            return segment_visibility[key]
+        node_key = f"segment:{b_idx}:{s_idx}"
+        if node_key in visiting_nodes:
+            log.warning(
+                "Cycle detected while evaluating segment (%d, %d) conditionalAction", b_idx, s_idx
+            )
+            return False
+        visiting_nodes.add(node_key)
+        try:
+            b_vis = _resolve_block(b_idx)
+            vis = b_vis and _eval_condition(
+                checklist.blocks[b_idx].segments[s_idx].conditionalAction,
+                item_visibility,
+                filled_parts,
+                resolve_item=_resolve_item,
+            )
+            segment_visibility[key] = vis
+            return vis
+        finally:
+            visiting_nodes.discard(node_key)
+
+    def _resolve_item(item_id: str) -> bool:
+        if item_id in item_visibility:
+            return item_visibility[item_id]
+        entry = item_index.get(item_id)
+        if entry is None:
+            return False
+        node_key = f"item:{item_id}"
+        if node_key in visiting_nodes:
+            log.warning("Cycle detected while evaluating item %s conditionalAction", item_id)
+            return False
+        b_idx, s_idx, item = entry
+        visiting_nodes.add(node_key)
+        try:
+            s_vis = _resolve_segment(b_idx, s_idx)
+            vis = s_vis and _eval_condition(
+                item.conditionalAction,
+                item_visibility,
+                filled_parts,
+                resolve_item=_resolve_item,
+            )
+            item_visibility[item_id] = vis
+            return vis
+        finally:
+            visiting_nodes.discard(node_key)
+
+    for b_idx, block in enumerate(checklist.blocks):
+        _resolve_block(b_idx)
+        for s_idx, segment in enumerate(block.segments):
+            _resolve_segment(b_idx, s_idx)
+            for item in segment.items:
+                _resolve_item(item.id)
     return item_visibility
 
 
@@ -609,7 +694,14 @@ class ChecklistCompiler:
         )
         self._cache: dict[str, CompiledChecklist] = {}
         self._mapper_cache: dict[tuple[str, bool], CompiledChecklist] = {}
-        self._last_compiled: CompiledChecklist | None = None
+        self._cache_lock = threading.RLock()
+        self._last_compiled_var: contextvars.ContextVar[CompiledChecklist | None] = (
+            contextvars.ContextVar(f"checklist_compiler_last_{id(self)}", default=None)
+        )
+
+    @property
+    def _last_compiled(self) -> CompiledChecklist | None:
+        return self._last_compiled_var.get()
 
     def _load_static_mapping(self) -> dict[str, Any] | None:
         if not self._static_mapping_path.is_file():
@@ -665,9 +757,10 @@ class ChecklistCompiler:
             else Checklist.model_validate(checklist)
         )
         template_sha256 = compute_checklist_hash(model, raw_bytes=raw_bytes)
-        if template_sha256 in self._cache:
-            cached = self._cache[template_sha256]
-            self._last_compiled = cached
+        with self._cache_lock:
+            cached = self._cache.get(template_sha256)
+        if cached is not None:
+            self._last_compiled_var.set(cached)
             return cached
 
         if self._matches_static_mapping(model, template_sha256):
@@ -683,8 +776,9 @@ class ChecklistCompiler:
                 checklist_id=checklist_id or model.name or f"custom_{template_sha256[:12]}",
             )
 
-        self._cache[template_sha256] = compiled
-        self._last_compiled = compiled
+        with self._cache_lock:
+            self._cache[template_sha256] = compiled
+        self._last_compiled_var.set(compiled)
         return compiled
 
     def _should_use_decision_model(
@@ -698,14 +792,7 @@ class ChecklistCompiler:
             return False
         if decision_fn is not None:
             return True
-        env_mock = os.environ.get("MOCK_GEMINI")
-        if env_mock is not None:
-            is_mock = env_mock == "1"
-        else:
-            from app.config import MOCK_GEMINI
-
-            is_mock = MOCK_GEMINI
-        return (not is_mock) and bool(os.environ.get("GEMINI_API_KEY", "").strip())
+        return (not config.is_mock_gemini()) and bool(os.environ.get("GEMINI_API_KEY", "").strip())
 
     def compile_with_decision_mapper(
         self,
@@ -733,9 +820,10 @@ class ChecklistCompiler:
         template_sha256 = compute_checklist_hash(model, raw_bytes=raw_bytes)
         resolved_use_dm = self._should_use_decision_model(use_decision_model, decision_fn)
         cache_key = (template_sha256, resolved_use_dm)
-        if cache_key in self._mapper_cache:
-            cached = self._mapper_cache[cache_key]
-            self._last_compiled = cached
+        with self._cache_lock:
+            cached = self._mapper_cache.get(cache_key)
+        if cached is not None:
+            self._last_compiled_var.set(cached)
             return cached
 
         if self._matches_static_mapping(model, template_sha256):
@@ -744,9 +832,10 @@ class ChecklistCompiler:
                 template_sha256=template_sha256,
                 checklist_id=checklist_id,
             )
-            self._cache[template_sha256] = compiled
-            self._mapper_cache[cache_key] = compiled
-            self._last_compiled = compiled
+            with self._cache_lock:
+                self._cache[template_sha256] = compiled
+                self._mapper_cache[cache_key] = compiled
+            self._last_compiled_var.set(compiled)
             return compiled
 
         base = self._compile_with_heuristics(
@@ -755,9 +844,10 @@ class ChecklistCompiler:
             checklist_id=checklist_id or model.name or f"custom_{template_sha256[:12]}",
         )
         if not resolved_use_dm:
-            self._cache[template_sha256] = base
-            self._mapper_cache[cache_key] = base
-            self._last_compiled = base
+            with self._cache_lock:
+                self._cache[template_sha256] = base
+                self._mapper_cache[cache_key] = base
+            self._last_compiled_var.set(base)
             return base
 
         # Only query gemini-decision-1 for fillable items that heuristics could not map to a CanonicalKey.
@@ -767,8 +857,9 @@ class ChecklistCompiler:
             if meta.is_fillable and not is_canonical_key(meta.canonical_key)
         ]
         if not ambiguous_items:
-            self._mapper_cache[cache_key] = base
-            self._last_compiled = base
+            with self._cache_lock:
+                self._mapper_cache[cache_key] = base
+            self._last_compiled_var.set(base)
             return base
 
         overrides = self._run_batched_decision_mapper(
@@ -782,8 +873,9 @@ class ChecklistCompiler:
             if overrides
             else base
         )
-        self._mapper_cache[cache_key] = compiled
-        self._last_compiled = compiled
+        with self._cache_lock:
+            self._mapper_cache[cache_key] = compiled
+        self._last_compiled_var.set(compiled)
         return compiled
 
     def _run_batched_decision_mapper(

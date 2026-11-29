@@ -81,12 +81,50 @@ _BLOCKING_REASONS: frozenset[ReviewReason] = frozenset(
     }
 )
 
+_EXPORT_FORBIDDEN_REASONS: frozenset[ReviewReason] = frozenset(
+    {
+        ReviewReason.CONFLICT,
+        ReviewReason.POST_EDIT_EVIDENCE_CONFLICT,
+        ReviewReason.HAZARD,
+        ReviewReason.SIGNATURE_REQUIRED,
+        ReviewReason.DOOR_CLOSED,
+        ReviewReason.D3_SUPPOSITION,
+        ReviewReason.RETAKE_RECOMMENDED,
+    }
+)
+
 _PHOTO_QUALITY_PART_MATCHERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("photo_quality.no_reflections", ("reflection", "glare", "spiegel")),
     ("photo_quality.good_brightness", ("brightness", "helligkeit")),
     ("photo_quality.no_fingers_shadows", ("finger", "shadow", "schatten", "obstruction")),
     ("photo_quality.multiple_angles", ("angle", "perspektiv", "different angles")),
 )
+
+_GENERIC_NOTE_FREETEXT_TOKENS: tuple[str, ...] = (
+    "more info",
+    "noticeable",
+    "other",
+    "notes",
+    "wishes",
+    "hinweis",
+    "anmerkung",
+    "sonstig",
+    "bemerkung",
+)
+
+
+def _is_generic_note_freetext(item: ItemView) -> bool:
+    """Return True only for generic note/comment Freetext items (never structured fields)."""
+    title_l = item.title.strip().lower()
+    return any(tok in title_l for tok in _GENERIC_NOTE_FREETEXT_TOKENS)
+
+
+def _is_door_closed_hazard_label(label: str) -> bool:
+    norm = label.strip().lower().replace("_", " ").replace("-", " ")
+    return any(
+        tok in norm
+        for tok in ("door closed", "closed door", "opendoor", "tür geschlossen", "geschlossene tür")
+    )
 
 
 @dataclass(slots=True)
@@ -296,8 +334,13 @@ class ChecklistProjector:
             for pid in obs.detected_slot_part_ids:
                 _add(pid, obs.photo_id)
 
-        # 3. CanonicalFactStore photo_slot.<part_id> and image canonical keys.
+        # 3. CanonicalFactStore photo_slot.<part_id>, with item-level canonical_key fallback
+        # ONLY for single-part ImageItems (prevents cross-contamination across multi-part slots).
         if visit_state.fact_store is not None:
+            parts_per_item: dict[str, int] = {}
+            for slot in compiled.image_slots:
+                parts_per_item[slot.item_id] = parts_per_item.get(slot.item_id, 0) + 1
+
             for slot in compiled.image_slots:
                 raw_slot = visit_state.fact_store.get_value(f"photo_slot.{slot.part_id}")
                 if isinstance(raw_slot, list):
@@ -306,12 +349,13 @@ class ChecklistProjector:
                 elif isinstance(raw_slot, str) and raw_slot:
                     _add(slot.part_id, raw_slot)
 
-                raw_canon = visit_state.fact_store.get_value(slot.canonical_key)
-                if isinstance(raw_canon, list):
-                    for photo_id in raw_canon:
-                        _add(slot.part_id, str(photo_id))
-                elif isinstance(raw_canon, str) and raw_canon:
-                    _add(slot.part_id, raw_canon)
+                if parts_per_item.get(slot.item_id, 0) == 1:
+                    raw_canon = visit_state.fact_store.get_value(slot.canonical_key)
+                    if isinstance(raw_canon, list):
+                        for photo_id in raw_canon:
+                            _add(slot.part_id, str(photo_id))
+                    elif isinstance(raw_canon, str) and raw_canon:
+                        _add(slot.part_id, raw_canon)
 
         # 4. AdjudicationResult attachment_ids_by_part.
         adj = visit_state.adjudication_result
@@ -496,6 +540,17 @@ class ChecklistProjector:
             mapping.setdefault(obs.photo_id, []).append(obs)
         return mapping
 
+    def _latest_obs_by_slot(
+        self,
+        visit_state: VisitState,
+    ) -> dict[str, VisionObservationPayload]:
+        """Track the latest VisionObservationPayload per ImagePart UUID for retake supersession."""
+        latest: dict[str, VisionObservationPayload] = {}
+        for obs in visit_state.vision_observations:
+            for part_id in obs.detected_slot_part_ids:
+                latest[part_id] = obs
+        return latest
+
     def _project_native_item(
         self,
         visit_state: VisitState,
@@ -505,6 +560,7 @@ class ChecklistProjector:
         is_visible: bool,
         attachments_by_part: dict[str, list[str]],
         obs_by_photo: dict[str, list[VisionObservationPayload]],
+        latest_obs_by_slot: dict[str, VisionObservationPayload] | None = None,
     ) -> ItemView:
         rules = visit_state.rules_result
         adj = visit_state.adjudication_result
@@ -549,7 +605,8 @@ class ChecklistProjector:
         if isinstance(item, SignatureItem):
             signed = bool(manual and manual.get("signed"))
             signer_name = str(manual["signer_name"]) if (signed and manual and manual.get("signer_name")) else None
-            not_app = bool(manual and manual.get("not_applicable"))
+            manual_na = bool(manual and manual.get("not_applicable"))
+            not_app = manual_na or na_from_rules
             provenance = self._collect_item_provenance(
                 visit_state, item.id, meta.canonical_key, None, None, manual
             )
@@ -574,7 +631,7 @@ class ChecklistProjector:
                 visible=is_visible,
                 status=status,
                 item_revision=item_rev,
-                locked_by_user=signed or not_app,
+                locked_by_user=signed or manual_na,
                 text_value=signer_name,
                 confidence=1.0 if signed else None,
                 review_reasons=reasons,
@@ -929,15 +986,34 @@ class ChecklistProjector:
 
                 p_reasons: list[ReviewReason] = []
                 p_confs: list[float] = []
+                part_observations: list[VisionObservationPayload] = []
                 for pid in p_attachments:
                     for obs in obs_by_photo.get(pid, []):
+                        part_observations.append(obs)
                         if obs.confidence > 0:
                             p_confs.append(obs.confidence)
-                        if obs.door_closed_detected:
-                            p_reasons.append(ReviewReason.DOOR_CLOSED)
-                        if obs.retake_recommended:
-                            p_reasons.append(ReviewReason.RETAKE_RECOMMENDED)
-                        if obs.hazards_detected:
+
+                # Retake supersession: evaluate door_closed and retake_recommended from the slot's latest observation.
+                slot_latest = (latest_obs_by_slot or {}).get(p.id)
+                if slot_latest is None and part_observations:
+                    slot_latest = part_observations[-1]
+                if slot_latest is not None:
+                    if slot_latest.door_closed_detected:
+                        p_reasons.append(ReviewReason.DOOR_CLOSED)
+                    if slot_latest.retake_recommended:
+                        p_reasons.append(ReviewReason.RETAKE_RECOMMENDED)
+
+                clean_retake_done = bool(
+                    slot_latest is not None
+                    and not slot_latest.door_closed_detected
+                    and not slot_latest.retake_recommended
+                )
+                for obs in part_observations:
+                    if obs.hazards_detected:
+                        non_door_hazards = [
+                            hz for hz in obs.hazards_detected if not _is_door_closed_hazard_label(hz)
+                        ]
+                        if non_door_hazards or not clean_retake_done:
                             p_reasons.append(ReviewReason.HAZARD)
                 p_reasons = _dedupe_reasons(p_reasons)
                 item_reasons.extend(p_reasons)
@@ -1372,6 +1448,7 @@ class ChecklistProjector:
             compiled.checklist, filled_parts
         )
         obs_by_photo = self._obs_by_photo(visit_state)
+        latest_obs_by_slot = self._latest_obs_by_slot(visit_state)
         d3_injected_by_seg = self._build_d3_injected_items(visit_state)
 
         blocks: list[BlockView] = []
@@ -1407,6 +1484,7 @@ class ChecklistProjector:
                         is_visible=i_visible,
                         attachments_by_part=attachments_by_part,
                         obs_by_photo=obs_by_photo,
+                        latest_obs_by_slot=latest_obs_by_slot,
                     )
                     item_views.append(iv)
 
@@ -1879,7 +1957,12 @@ class ChecklistProjector:
                     if item.item_id not in compiled.items_by_id:
                         continue
                     native_items_by_id[item.item_id] = item
-                    if item.item_type == "Freetext":
+                    if (
+                        item.item_type == "Freetext"
+                        and item.visible
+                        and item.status != FieldStatus.HIDDEN
+                        and _is_generic_note_freetext(item)
+                    ):
                         segment_freetext_ids.setdefault((b_idx, s_idx), []).append(item.item_id)
                         block_freetext_ids.setdefault(b_idx, []).append(item.item_id)
                         all_freetext_ids.append(item.item_id)
@@ -1928,13 +2011,42 @@ class ChecklistProjector:
                     meta = compiled.items_by_id[raw_item.id]
                     valid_part_ids = {p.part_id for p in meta.parts}
                     grounded = _has_non_d3_evidence(iv.provenance) or iv.locked_by_user
-                    is_na = iv.status == FieldStatus.NOT_APPLICABLE
+                    is_visible = iv.visible and iv.status != FieldStatus.HIDDEN
+                    is_na = is_visible and iv.status == FieldStatus.NOT_APPLICABLE
+                    safety_locked = bool(
+                        visit_state.rules_result is not None
+                        and raw_item.id in visit_state.rules_result.safety_locked_item_ids
+                    )
+                    has_forbidden_reason = any(
+                        r in _EXPORT_FORBIDDEN_REASONS for r in iv.review_reasons
+                    )
+                    rec = (
+                        visit_state.fact_store.get_record(meta.canonical_key)
+                        if visit_state.fact_store is not None
+                        else None
+                    )
+                    # Allow export for FILLED items, or for grounded resolved records that only
+                    # triggered LOW_CONFIDENCE (e.g. client vision confidence capped at 0.60)
+                    # with zero conflicts, hazards, door-closed, retake, or safety locks.
+                    is_exportable = is_visible and not safety_locked and not has_forbidden_reason and (
+                        iv.status == FieldStatus.FILLED
+                        or (
+                            iv.status == FieldStatus.NEEDS_HUMAN
+                            and iv.review_reasons == [ReviewReason.LOW_CONFIDENCE]
+                            and rec is not None
+                            and rec.status == "resolved"
+                            and not rec.post_edit_conflict
+                            and not rec.not_applicable
+                        )
+                    )
+                    is_filled = is_visible and iv.status == FieldStatus.FILLED
 
                     if isinstance(raw_item, RadioItem):
                         sel = (
                             iv.selected_part_id
                             if (
-                                grounded
+                                is_exportable
+                                and grounded
                                 and not is_na
                                 and iv.selected_part_id in valid_part_ids
                             )
@@ -1948,10 +2060,14 @@ class ChecklistProjector:
                     elif isinstance(raw_item, FreetextItem):
                         base_text = (
                             iv.text_value
-                            if (grounded and not is_na and iv.text_value not in (None, ""))
+                            if (is_exportable and grounded and not is_na and iv.text_value not in (None, ""))
                             else None
                         )
-                        extra_notes = extra_text_by_freetext_id.get(raw_item.id, [])
+                        extra_notes = (
+                            extra_text_by_freetext_id.get(raw_item.id, [])
+                            if is_visible
+                            else []
+                        )
                         if extra_notes:
                             combined = "\n".join(
                                 [base_text, *extra_notes] if base_text else extra_notes
@@ -1966,14 +2082,23 @@ class ChecklistProjector:
                     elif isinstance(raw_item, CheckboxItem):
                         part_answers: dict[str, ReonicCheckboxPartAnswer] = {}
                         iv_parts = {p.part_id: p for p in iv.parts}
+                        item_blocked = any(r in _BLOCKING_REASONS for r in iv.review_reasons)
                         for part in raw_item.parts:
                             pv = iv_parts.get(part.id)
-                            p_na = is_na or (pv is not None and pv.status == FieldStatus.NOT_APPLICABLE)
+                            p_na = is_visible and (
+                                is_na or (pv is not None and pv.status == FieldStatus.NOT_APPLICABLE)
+                            )
                             p_grounded = pv is not None and (
                                 _has_non_d3_evidence(pv.provenance) or iv.locked_by_user
                             )
                             checked = bool(
-                                pv is not None and pv.checked is True and p_grounded and not p_na
+                                is_visible
+                                and not item_blocked
+                                and pv is not None
+                                and pv.status == FieldStatus.FILLED
+                                and pv.checked is True
+                                and p_grounded
+                                and not p_na
                             )
                             part_answers[part.id] = ReonicCheckboxPartAnswer(
                                 checked=checked,
@@ -1986,10 +2111,17 @@ class ChecklistProjector:
                         iv_parts = {p.part_id: p for p in iv.parts}
                         for part in raw_item.parts:
                             pv = iv_parts.get(part.id)
-                            p_na = is_na or (pv is not None and pv.status == FieldStatus.NOT_APPLICABLE)
+                            p_na = is_visible and (
+                                is_na or (pv is not None and pv.status == FieldStatus.NOT_APPLICABLE)
+                            )
                             att_ids = (
                                 list(pv.attachment_ids[: part.maxAttachments])
-                                if (pv is not None and not p_na)
+                                if (
+                                    is_visible
+                                    and pv is not None
+                                    and pv.status == FieldStatus.FILLED
+                                    and not p_na
+                                )
                                 else []
                             )
                             img_parts[part.id] = ReonicImagePartAnswer(
@@ -2000,7 +2132,7 @@ class ChecklistProjector:
 
                     elif isinstance(raw_item, SignatureItem):
                         is_signed = bool(
-                            iv.status == FieldStatus.FILLED and iv.locked_by_user
+                            is_filled and iv.locked_by_user
                         )
                         answers[raw_item.id] = ReonicSignatureAnswer(
                             signed=is_signed,
