@@ -1,5 +1,6 @@
-import { useRef } from 'react'
-import { Camera, Expand, Plus, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlertCircle, Camera, Expand, Plus, Upload } from 'lucide-react'
+import { validatePhotoFile } from '@/lib/api'
 import type { EvidenceItem, PhotoRecord, PhotoSlotDef } from '@/types/visit'
 
 interface PhotoSlotsCardProps {
@@ -20,9 +21,21 @@ export function PhotoSlotsCard({
   onInspectEvidence,
 }: PhotoSlotsCardProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
 
   const filledSlotIds = new Set(photos.map((p) => p.slotId))
   const missingSlots = slots.filter((s) => s.required && !filledSlotIds.has(s.id))
+
+  function handleFileChange(file: File | undefined) {
+    if (!file) return
+    const err = validatePhotoFile(file)
+    if (err) {
+      setUploadError(err)
+      return
+    }
+    setUploadError(null)
+    onUploadLocalPhoto(file)
+  }
 
   return (
     <section className="space-y-3">
@@ -41,26 +54,31 @@ export function PhotoSlotsCard({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif,.pdf"
             className="hidden"
             onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) {
-                onUploadLocalPhoto(file)
-                e.target.value = ''
-              }
+              handleFileChange(e.target.files?.[0])
+              e.target.value = ''
             }}
           />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="shopify-pill-btn px-3 py-1 text-[12px]"
+            title="JPEG, PNG, WEBP, HEIC oder PDF (max. 15 MiB, keine ._* Dateien)"
           >
             <Upload className="h-3.5 w-3.5 text-[#71717A]" />
             <span>Hinzufügen</span>
           </button>
         </div>
       </div>
+
+      {uploadError && (
+        <div className="flex items-center gap-2 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-[12.5px] text-[#B91C1C]">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{uploadError}</span>
+        </div>
+      )}
 
       <div className="shopify-card p-4">
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
@@ -97,7 +115,7 @@ export function PhotoSlotsCard({
             </div>
           ))}
 
-          {/* Clean Reonic photo tiles: generous rounded-[20px] image + quiet 1-line caption */}
+          {/* Clean Reonic photo tiles */}
           {photos.map((photo) => {
             const subtleTag = !photo.quality.ok
               ? photo.quality.issues[0] ?? 'Unscharf'
@@ -105,15 +123,17 @@ export function PhotoSlotsCard({
 
             return (
               <button
-                key={photo.file}
+                key={`${photo.photoId ?? photo.file}-${photo.capturedAt}`}
                 type="button"
                 onClick={() =>
                   onInspectEvidence(
                     {
                       type: 'photo',
-                      fact_id: `photo-${photo.file}`,
+                      fact_id: photo.photoId ?? `photo-${photo.file}`,
                       file: photo.file,
                       url: photo.url,
+                      photoId: photo.photoId,
+                      sourceType: 'photo',
                       text: photo.aiSummary,
                       highlightLabel: subtleTag ?? photo.slotLabel,
                     },

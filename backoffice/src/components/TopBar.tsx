@@ -14,6 +14,8 @@ import {
   Check,
   Pencil,
   Sparkles,
+  Plus,
+  HardDriveDownload,
 } from 'lucide-react'
 import type { VisitRecord } from '@/types/visit'
 
@@ -24,9 +26,11 @@ interface TopBarProps {
   editMode: boolean
   onToggleEditMode: () => void
   onOpenVisitList: () => void
+  onOpenNewVisitModal: () => void
   onNavigateVisit: (direction: 'prev' | 'next') => void
   onOpenFollowUpModal: () => void
   onExportJson: () => void
+  onDownloadSyncPack: () => void
   onRerunPipeline: () => void
   onOpenEvalModal: () => void
   onCreateOfferDraft: () => void
@@ -40,9 +44,11 @@ export function TopBar({
   editMode,
   onToggleEditMode,
   onOpenVisitList,
+  onOpenNewVisitModal,
   onNavigateVisit,
   onOpenFollowUpModal,
   onExportJson,
+  onDownloadSyncPack,
   onRerunPipeline,
   onOpenEvalModal,
   onCreateOfferDraft,
@@ -95,12 +101,21 @@ export function TopBar({
 
           <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-[#EEF5FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C71EF]">
             <Sparkles className="h-3 w-3 text-[#1C71EF]" />
-            reonic · Copilot
+            reonic · v1.0.0
           </span>
         </div>
 
-        {/* Right action pills mirroring "Rückerstattung | Bearbeiten | Weitere Aktionen | ^ v" */}
+        {/* Right action pills */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenNewVisitModal}
+            className="shopify-pill-btn hidden md:inline-flex border-[#BFDBFE] bg-[#EEF5FF]/70 text-[#1C71EF] hover:bg-[#EEF5FF]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Neuer Besuch (D1)</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenFollowUpModal}
@@ -113,11 +128,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleEditMode}
-            className={
-              editMode
-                ? 'shopify-primary-pill'
-                : 'shopify-pill-btn'
-            }
+            className={editMode ? 'shopify-primary-pill' : 'shopify-pill-btn'}
           >
             {editMode ? (
               <>
@@ -148,11 +159,23 @@ export function TopBar({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-64 origin-top-right rounded-2xl border border-[#E5E5E5] bg-white p-1.5 shadow-lg shadow-black/8"
+                className="absolute right-0 mt-2 w-68 origin-top-right rounded-2xl border border-[#E5E5E5] bg-white p-1.5 shadow-lg shadow-black/8"
               >
                 <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
                   Backoffice & Reonic
                 </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenNewVisitModal()
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-[#1C71EF] hover:bg-[#EEF5FF] cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Neuer Besuch (D1 Intake)</span>
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -175,7 +198,19 @@ export function TopBar({
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
                 >
                   <Download className="h-4 w-4 text-[#555555]" />
-                  <span>Checkliste als JSON exportieren</span>
+                  <span>Strict Reonic UUID Export (JSON)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onDownloadSyncPack()
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                >
+                  <HardDriveDownload className="h-4 w-4 text-[#555555]" />
+                  <span>Offline Sync-Pack (&lt; 150 KB)</span>
                 </button>
                 <button
                   type="button"
@@ -203,7 +238,7 @@ export function TopBar({
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
                 >
                   <BarChart3 className="h-4 w-4 text-[#555555]" />
-                  <span>Eval-Scorecard (ClickHouse)</span>
+                  <span>Eval-Scorecard & 10-Bin ECE</span>
                 </button>
                 <button
                   type="button"

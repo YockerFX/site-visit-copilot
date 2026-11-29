@@ -8,6 +8,8 @@ import {
   Circle,
   Loader2,
   Send,
+  Sparkles,
+  X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TEAM_OWNERS } from '@/data/demoVisits'
@@ -29,7 +31,11 @@ interface StatusAndFlagsCardProps {
   onResolveHotWaterWithPhoto: () => void
   onSimulateHakPhoto: () => void
   onRequestRetake: (flag: VisitFlag) => void
-  onToggleFlagResolved: (flagId: string) => void
+  onPatchFlagStatus: (
+    flagId: string,
+    status: 'confirmed' | 'dismissed' | 'resolved',
+    note?: string,
+  ) => void
   onInspectEvidence: (evidence: EvidenceItem, title: string, secondary?: EvidenceItem) => void
   onJumpToItem: (itemId: string) => void
 }
@@ -52,7 +58,7 @@ export function StatusAndFlagsCard({
   onResolveHotWaterWithPhoto,
   onSimulateHakPhoto,
   onRequestRetake,
-  onToggleFlagResolved,
+  onPatchFlagStatus,
   onInspectEvidence,
   onJumpToItem,
 }: StatusAndFlagsCardProps) {
@@ -185,9 +191,7 @@ export function StatusAndFlagsCard({
         <div className="relative flex items-center" ref={ctaRef}>
           <button
             type="button"
-            onClick={() =>
-              onChangeReviewStatus(isApproved ? 'needs_review' : 'approved')
-            }
+            onClick={() => onChangeReviewStatus(isApproved ? 'needs_review' : 'approved')}
             className="shopify-primary-pill rounded-r-none pr-3"
           >
             {isApproved ? (
@@ -248,18 +252,23 @@ export function StatusAndFlagsCard({
         </div>
       </div>
 
-      {/* Calm, airy list of open items (1 thumbnail, 1 title, 1 line, 1 quiet action) */}
+      {/* Calm, airy list of open items (1 thumbnail, 1 title, 1 line, contract actions) */}
       <div className="shopify-card overflow-hidden">
         {primaryFlags.length === 0 ? (
           <div className="flex items-center gap-3 px-5 py-5 text-[13.5px] text-[#52525B]">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-[#10B981]" />
-            <span>Keine offenen Blocker. Alle Pflichtangaben sind mit Fotos oder Gespräch belegt.</span>
+            <span>
+              Keine offenen Blocker. Alle Pflichtangaben sind mit Fotos oder Gespräch belegt.
+            </span>
           </div>
         ) : (
           <ul className="divide-y divide-[#F0EDE6]">
             {primaryFlags.map((flag) => {
               const photoEv = flag.evidence.find((e) => e.type === 'photo')
               const transcriptEv = flag.evidence.find((e) => e.type === 'transcript')
+              const isFlywheelLinked = Boolean(
+                flag.d3FactId || flag.id === 'flag_meter_cabinet' || flag.id === 'flag_asbestos',
+              )
 
               return (
                 <li
@@ -287,7 +296,7 @@ export function StatusAndFlagsCard({
                     )}
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
                             'h-2 w-2 shrink-0 rounded-full',
@@ -296,11 +305,17 @@ export function StatusAndFlagsCard({
                         />
                         <button
                           type="button"
-                          onClick={() => onJumpToItem(flag.itemId)}
+                          onClick={() => flag.itemId && onJumpToItem(flag.itemId)}
                           className="truncate text-left text-[14px] font-medium text-[#1B1D20] hover:text-[#1C71EF] cursor-pointer"
                         >
                           {flag.title}
                         </button>
+                        {isFlywheelLinked && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            Flywheel
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 text-[12.5px] text-[#71717A]">
                         {flag.recommendedAction}
@@ -308,8 +323,8 @@ export function StatusAndFlagsCard({
                     </div>
                   </div>
 
-                  {/* Single quiet action per row */}
-                  <div className="flex shrink-0 items-center gap-2 pl-15 sm:pl-0">
+                  {/* Contract-compliant disposition actions */}
+                  <div className="flex shrink-0 items-center gap-1.5 pl-15 sm:pl-0">
                     {flag.id === 'flag_hot_water' ? (
                       <button
                         type="button"
@@ -338,13 +353,32 @@ export function StatusAndFlagsCard({
                         <span>Neu anfordern</span>
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => onToggleFlagResolved(flag.id)}
-                        className="shopify-pill-btn text-[12px]"
-                      >
-                        Abhaken
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPatchFlagStatus(
+                              flag.id,
+                              'confirmed',
+                              `Bestätigt durch Planung (${flag.title}).`,
+                            )
+                          }
+                          className="shopify-pill-btn text-[12px] font-medium text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60 hover:bg-[#EEF5FF]"
+                          title="Befund bestätigen & ClickHouse Bayesian Flywheel aktualisieren"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Bestätigen</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPatchFlagStatus(flag.id, 'dismissed')}
+                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#71717A] hover:bg-[#F7F5EF] hover:text-[#1B1D20] cursor-pointer"
+                          title="Flag verwerfen (dismissed)"
+                          aria-label="Verwerfen"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>
@@ -367,7 +401,10 @@ export function StatusAndFlagsCard({
                   : `${secondaryFlags.length} weitere / erledigte Hinweise anzeigen`}
               </span>
               <ChevronDown
-                className={cn('h-3.5 w-3.5 transition-transform', showSecondaryFlags && 'rotate-180')}
+                className={cn(
+                  'h-3.5 w-3.5 transition-transform',
+                  showSecondaryFlags && 'rotate-180',
+                )}
               />
             </button>
 
@@ -380,13 +417,20 @@ export function StatusAndFlagsCard({
                   >
                     <span className={cn(flag.resolved && 'line-through text-[#A1A1AA]')}>
                       {flag.title} — {flag.recommendedAction}
+                      {flag.flagStatus && flag.flagStatus !== 'open' && (
+                        <span className="ml-1.5 rounded-full bg-[#ECE9E1] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[#52525B] no-underline">
+                          {flag.flagStatus}
+                        </span>
+                      )}
                     </span>
                     <button
                       type="button"
-                      onClick={() => onToggleFlagResolved(flag.id)}
+                      onClick={() =>
+                        onPatchFlagStatus(flag.id, flag.resolved ? 'resolved' : 'confirmed')
+                      }
                       className="shrink-0 text-[12px] font-medium text-[#1C71EF] hover:underline cursor-pointer"
                     >
-                      {flag.resolved ? 'Öffnen' : 'Abhaken'}
+                      {flag.resolved ? 'Erledigt' : 'Bestätigen'}
                     </button>
                   </li>
                 ))}

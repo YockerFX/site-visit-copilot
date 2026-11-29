@@ -38,8 +38,11 @@ export function RightSidebar({
   const [tagInput, setTagInput] = useState('')
   const [showDetails, setShowDetails] = useState(false)
 
+  const visibleItems = visit.items.filter((i) => i.visible !== false && i.status !== 'hidden')
   const openFlags = visit.flags.filter((f) => !f.resolved && f.level !== 'info').length
-  const filledCount = visit.items.filter((i) => i.status === 'filled').length
+  const filledCount = visibleItems.filter(
+    (i) => i.status === 'filled' || i.status === 'not_applicable',
+  ).length
 
   function handleSaveNotes() {
     onUpdateNotes(draftNotes.trim())
@@ -177,7 +180,7 @@ export function RightSidebar({
               <span>Checkliste</span>
             </dt>
             <dd className="font-medium text-[#1B1D20] tabular-nums">
-              {filledCount}/{visit.items.length} belegt
+              {filledCount}/{visibleItems.length} belegt
             </dd>
           </div>
           <div className="flex items-center justify-between">
