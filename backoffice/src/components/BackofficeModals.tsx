@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -6,14 +6,21 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
+  Copy,
   Database,
+  Download,
+  Loader2,
+  Plus,
   Send,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { EVAL_BENCHMARK_METRICS, TEAM_OWNERS } from '@/data/demoVisits'
+import { TEAM_OWNERS } from '@/data/demoVisits'
+import { fetchEvalDashboard, isBackendConfigured } from '@/lib/api'
+import { DEMO_EVAL_DASHBOARD } from '@/lib/d3Engine'
+import type { EvalDashboardResponse, ReonicStrictExport } from '@/types/reonic-contracts'
 import type { VisitRecord, WorkflowStageId } from '@/types/visit'
 
 const STAGE_LABEL: Record<WorkflowStageId, string> = {
@@ -31,6 +38,7 @@ interface VisitListDrawerProps {
   visits: VisitRecord[]
   activeVisitId: string
   onSelectVisit: (id: string) => void
+  onOpenNewVisitModal: () => void
   onClose: () => void
 }
 
@@ -41,6 +49,7 @@ export function VisitListDrawer({
   visits,
   activeVisitId,
   onSelectVisit,
+  onOpenNewVisitModal,
   onClose,
 }: VisitListDrawerProps) {
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all')
@@ -74,13 +83,26 @@ export function VisitListDrawer({
                 Backoffice-Eingang ({visits.length})
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onOpenNewVisitModal()
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-[#1C71EF] px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-[#155FD0] cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Neu (D1)</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <p className="text-[12px] leading-snug text-[#616161]">
@@ -169,7 +191,10 @@ export function VisitListDrawer({
                     Stand: {STAGE_LABEL[v.workflowStage]}
                   </span>
                   <span className="text-[#616161]">
-                    Ball bei: <strong className="font-medium text-[#1A1A1A]">{owner?.roleLabel ?? 'Team'}</strong>
+                    Ball bei:{' '}
+                    <strong className="font-medium text-[#1A1A1A]">
+                      {owner?.roleLabel ?? 'Team'}
+                    </strong>
                   </span>
                 </div>
 
@@ -200,7 +225,8 @@ interface FollowUpModalProps {
 export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalProps) {
   const [recipient, setRecipient] = useState<'uwe' | 'customer'>('customer')
   const [message, setMessage] = useState(
-    'Bitte noch 1 scharfes Foto vom Hausanschlusskasten (HAK) mit lesbarer Hauptsicherung sowie eine neue Aufnahme vom Kellerzugang mit Licht über unseren sicheren Upload-Link senden.',
+    visit.homeownerFollowupDraft ||
+      'Bitte noch 1 scharfes Foto vom Hausanschlusskasten (HAK) mit lesbarer Hauptsicherung sowie eine neue Aufnahme vom Kellerzugang mit Licht über unseren sicheren Upload-Link senden.',
   )
 
   if (!open) return null
@@ -305,7 +331,7 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
   )
 }
 
-/* ---------------- 3. Eval Scorecard Modal (ClickHouse) ---------------- */
+/* ---------------- 3. Eval Scorecard Modal (Live GET /api/eval + 10-Bin ECE) ---------------- */
 
 interface EvalScorecardModalProps {
   open: boolean
@@ -313,16 +339,29 @@ interface EvalScorecardModalProps {
 }
 
 export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
-  if (!open) return null
+  const [data, setData] = useState<EvalDashboardResponse>(DEMO_EVAL_DASHBOARD)
+  const [loading, setLoading] = useState(false)
 
-  const avgAccuracy = Math.round(
-    EVAL_BENCHMARK_METRICS.reduce((acc, m) => acc + m.fieldAccuracy, 0) /
-      EVAL_BENCHMARK_METRICS.length,
-  )
-  const avgRecall = Math.round(
-    EVAL_BENCHMARK_METRICS.reduce((acc, m) => acc + m.flagRecall, 0) /
-      EVAL_BENCHMARK_METRICS.length,
-  )
+  useEffect(() => {
+    if (!open || !isBackendConfigured()) return
+    let cancelled = false
+    setLoading(true)
+    fetchEvalDashboard()
+      .then((live) => {
+        if (!cancelled) setData({ ...live, source: 'clickhouse_live' })
+      })
+      .catch(() => {
+        if (!cancelled) setData(DEMO_EVAL_DASHBOARD)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open])
+
+  if (!open) return null
 
   return (
     <div
@@ -333,56 +372,107 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
       aria-label="Eval-Scorecard"
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
+        className="w-full max-w-3xl overflow-hidden rounded-[26px] border border-[#E6E3DC] bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#EFEFEF] bg-[#FBFAF7] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EEF5FF] text-[#1C71EF]">
               <BarChart3 className="h-4 w-4" />
             </span>
             <div>
               <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-                Eval-Scorecard · 5 synthetische Test-Besuche
+                ClickHouse Eval Bar · {data.evaluated_visits} Test-Besuche & 10-Bin ECE
               </h3>
-              <p className="flex items-center gap-1 text-[12px] text-[#616161]">
-                <Database className="h-3 w-3" />
-                ClickHouse `eval_runs` · Transparente Qualitätsmessung inkl. Schwächen
+              <p className="flex items-center gap-1.5 text-[12px] text-[#616161]">
+                <Database className="h-3 w-3 text-[#1C71EF]" />
+                <span>
+                  {data.source === 'clickhouse_live' ? 'Live GET /api/eval' : 'Demo-Fixture'} · D3
+                  p50 {data.d3_p50_latency_ms.toFixed(1)} ms
+                </span>
+                {loading && <Loader2 className="h-3 w-3 animate-spin" />}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#ECE9E1] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3">
-              <span className="text-[11.5px] text-[#737373]">Feld-Genauigkeit</span>
-              <p className="mt-0.5 text-[22px] font-bold text-[#1A1A1A] tabular-nums">
-                {avgAccuracy} %
+        <div className="max-h-[80vh] overflow-y-auto p-5 space-y-5">
+          {/* Top KPI Strip */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
+              <span className="text-[11px] text-[#71717A]">Feld-Genauigkeit</span>
+              <p className="mt-0.5 text-[20px] font-bold text-[#1B1D20] tabular-nums">
+                {data.avg_field_accuracy.toFixed(1)} %
               </p>
             </div>
-            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3">
-              <span className="text-[11.5px] text-[#737373]">Risiko-Recall</span>
-              <p className="mt-0.5 text-[22px] font-bold text-[#15803D] tabular-nums">
-                {avgRecall} %
+            <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
+              <span className="text-[11px] text-[#71717A]">Risiko-Recall</span>
+              <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
+                {data.avg_flag_recall.toFixed(1)} %
               </p>
             </div>
-            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3">
-              <span className="text-[11.5px] text-[#737373]">Erfindungen (0-Beleg)</span>
-              <p className="mt-0.5 text-[22px] font-bold text-[#15803D] tabular-nums">0</p>
+            <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
+              <span className="text-[11px] text-[#71717A]">10-Bin ECE</span>
+              <p className="mt-0.5 text-[20px] font-bold text-[#1C71EF] tabular-nums">
+                {data.ece_10_bin.toFixed(3)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
+              <span className="text-[11px] text-[#71717A]">Kostenersparnis vs. All-LLM</span>
+              <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
+                -{data.cost_saved_pct.toFixed(0)} %
+              </p>
+              <span className="text-[10.5px] text-[#71717A] tabular-nums">
+                €{data.cost_per_visit_eur.toFixed(2)} statt €
+                {data.all_llm_cost_per_visit_eur.toFixed(2)}
+              </span>
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-[#E5E5E5]">
+          {/* 10-Bin Reliability / Calibration Visualization */}
+          <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-4 space-y-2.5">
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-semibold text-[#1B1D20]">
+                Konfidenz-Kalibrierung (10-Bin ECE · Empirisch vs. Konfidenz)
+              </span>
+              <span className="text-[#71717A] tabular-nums">
+                Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total}</strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-10 items-end gap-1.5 h-24 pt-2">
+              {data.calibration_bins.map((bin) => (
+                <div key={bin.bin_index} className="flex h-full flex-col items-center justify-end gap-1">
+                  <div className="relative flex h-full w-full items-end justify-center gap-0.5">
+                    <div
+                      className="w-2 rounded-t bg-[#D4D1C9]"
+                      style={{ height: `${Math.max(6, Math.round(bin.avg_confidence * 100))}%` }}
+                      title={`Konfidenz: ${(bin.avg_confidence * 100).toFixed(0)}%`}
+                    />
+                    <div
+                      className="w-2 rounded-t bg-[#1C71EF]"
+                      style={{
+                        height: `${Math.max(6, Math.round(bin.empirical_accuracy * 100))}%`,
+                      }}
+                      title={`Empirische Genauigkeit: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`}
+                    />
+                  </div>
+                  <span className="text-[10px] text-[#71717A] tabular-nums">{bin.range_label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Leaderboard Table */}
+          <div className="overflow-hidden rounded-2xl border border-[#E6E3DC]">
             <table className="w-full text-left text-[13px]">
-              <thead className="bg-[#FAFAFA] text-[11.5px] font-semibold text-[#616161]">
+              <thead className="bg-[#FBFAF7] text-[11.5px] font-semibold text-[#616161]">
                 <tr>
                   <th className="px-3.5 py-2.5">Test-Besuch</th>
                   <th className="px-3.5 py-2.5 text-right">Genauigkeit</th>
@@ -392,23 +482,25 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEFEF]">
-                {EVAL_BENCHMARK_METRICS.map((row) => (
-                  <tr key={row.id} className="bg-white">
+                {data.leaderboard.map((row) => (
+                  <tr key={row.visit_id} className="bg-white">
                     <td className="px-3.5 py-2.5">
-                      <p className="font-medium text-[#1A1A1A]">{row.name}</p>
-                      {row.knownFailure && (
+                      <p className="font-medium text-[#1A1A1A]">{row.label}</p>
+                      {row.known_failure && (
                         <p className="mt-0.5 text-[11.5px] text-[#B45309]">
-                          Bekannte Grenze: {row.knownFailure}
+                          Bekannte Grenze: {row.known_failure}
                         </p>
                       )}
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.fieldAccuracy} %
+                      {row.field_accuracy} %
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.flagRecall} %
+                      {row.flag_recall} %
                     </td>
-                    <td className="px-3.5 py-2.5 text-right tabular-nums">{row.falsePositives}</td>
+                    <td className="px-3.5 py-2.5 text-right tabular-nums">
+                      {row.false_positives}
+                    </td>
                     <td className="px-3.5 py-2.5 text-right">
                       {row.status === 'pass' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
@@ -504,6 +596,98 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
                 <li key={s}>{s}</li>
               ))}
             </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- 5. Strict Reonic UUID-Only Export Preview Modal ---------------- */
+
+interface ReonicExportModalProps {
+  open: boolean
+  payload: ReonicStrictExport | null
+  visitOrderNumber: string
+  onDownload: () => void
+  onClose: () => void
+}
+
+export function ReonicExportModal({
+  open,
+  payload,
+  visitOrderNumber,
+  onDownload,
+  onClose,
+}: ReonicExportModalProps) {
+  const [copied, setCopied] = useState(false)
+
+  if (!open || !payload) return null
+
+  const jsonText = JSON.stringify(payload, null, 2)
+  const answerCount = Object.keys(payload.answers).length
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Strict Reonic Export"
+    >
+      <div
+        className="w-full max-w-2xl overflow-hidden rounded-[26px] border border-[#E6E3DC] bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-[#ECE9E1] bg-[#FBFAF7] px-5 py-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
+              Zero-Leakage Contract · Verbatim Checklist X UUIDs only
+            </p>
+            <h3 className="text-[15px] font-semibold text-[#1B1D20]">
+              Reonic Strict Export · {visitOrderNumber} ({answerCount} UUID-Antworten)
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] hover:bg-[#ECE9E1] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <pre className="max-h-[52vh] overflow-auto rounded-2xl border border-[#ECE9E1] bg-[#1B1D20] p-4 text-[12px] leading-relaxed text-[#E4E4E7]">
+            {jsonText}
+          </pre>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] text-[#71717A]">
+              Keine <code>d3:*</code> IDs, keine internen Debug-Felder, keine ausgeblendeten Items.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(jsonText).catch(() => {})
+                  setCopied(true)
+                  window.setTimeout(() => setCopied(false), 1800)
+                }}
+                className="shopify-pill-btn text-[12.5px]"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copied ? 'Kopiert' : 'Kopieren'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onDownload}
+                className="shopify-primary-pill text-[12.5px]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>JSON herunterladen</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

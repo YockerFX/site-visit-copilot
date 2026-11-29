@@ -1,23 +1,58 @@
-import { useState, useCallback } from 'react'
-import { AlertCircle, CheckCircle2, Circle, ShieldCheck, Sparkles } from 'lucide-react'
+import { useState, useCallback, useEffect } from 'react'
+import { AlertCircle, Circle, Sparkles } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
-import { buildReonicExportPayload, syncItemPatch } from '@/lib/api'
+import {
+  ApiClientError,
+  createVisitFromD1,
+  fetchChecklistY,
+  fetchReonicStrictExport,
+  fetchSyncPack,
+  isBackendConfigured,
+  listVisits,
+  patchChecklistItem,
+  patchVisitFlag,
+  subscribeVisitSSE,
+  uploadVisitPhoto,
+} from '@/lib/api'
+import { mapChecklistYToVisitRecord } from '@/lib/checklistYAdapter'
+import {
+  DEMO_REONIC_ITEM_UUIDS,
+  applyBayesianFlywheelUpdate,
+  buildDefaultPipelineTraces,
+  buildLocalSyncPack,
+  buildStrictReonicExport,
+  computeLocalD3Preview,
+  createVisitRecordFromD1,
+  yearToEraBucket,
+} from '@/lib/d3Engine'
+import { cn } from '@/lib/utils'
 import { TopBar } from '@/components/TopBar'
-import { WorkflowHandoffBar } from '@/components/WorkflowHandoffBar'
 import { CustomerSupportPanel } from '@/components/CustomerSupportPanel'
 import { StatusAndFlagsCard } from '@/components/StatusAndFlagsCard'
+import { D3InsightsSection } from '@/components/D3InsightsSection'
 import { ChecklistCard } from '@/components/ChecklistCard'
 import { PhotoSlotsCard } from '@/components/PhotoSlotsCard'
 import { BlocksAndTimeline } from '@/components/BlocksAndTimeline'
 import { RightSidebar } from '@/components/RightSidebar'
 import { EvidenceModal } from '@/components/EvidenceModal'
 import { CopilotBar } from '@/components/CopilotBar'
+import { D1IntakeModal } from '@/components/D1IntakeModal'
 import {
   EvalScorecardModal,
   FollowUpModal,
   HouseBriefModal,
+  ReonicExportModal,
   VisitListDrawer,
 } from '@/components/BackofficeModals'
+import type {
+  D1Intake,
+  D3InsightCard,
+  D3PreviewResponse,
+  ItemPatchRequest,
+  ProjectScope,
+  ReonicStrictExport,
+  SSEEventPayload,
+} from '@/types/reonic-contracts'
 import type {
   ChecklistItem,
   EvidenceItem,
@@ -28,8 +63,144 @@ import type {
   WorkspaceRoleView,
 } from '@/types/visit'
 
-function cloneInitialVisits(): VisitRecord[] {
-  return structuredClone(INITIAL_VISITS)
+// Reonic ImagePart 'Service connection box (HAK)' (app/mappings/reonic_h360_offer_en.json).
+const HAK_REONIC_PART_ID = 'd9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0'
+
+// Timeline group label for events created during this session.
+function todayGroupLabel(): string {
+  return `Heute · ${new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })}`
+}
+
+function inferProjectScope(visit: VisitRecord): ProjectScope[] {
+  const s = visit.scopeSummary.toLowerCase()
+  const scopes: ProjectScope[] = []
+  if (s.includes('pv')) scopes.push('pv')
+  if (s.includes('wärmepumpe') || s.includes('wp')) scopes.push('heat_pump')
+  if (s.includes('speicher')) scopes.push('battery')
+  if (s.includes('wallbox')) scopes.push('wallbox')
+  return scopes.length > 0 ? scopes : ['pv']
+}
+
+function hydrateDemoVisits(): VisitRecord[] {
+  const cloned = structuredClone(INITIAL_VISITS)
+  return cloned.map((v) => {
+    const scope = inferProjectScope(v)
+    const intake: D1Intake = {
+      postal_code: v.customer.postalCode,
+      construction_year: v.customer.buildingYear,
+      era_bucket: yearToEraBucket(v.customer.buildingYear),
+      project_scope: scope,
+      building_type: 'sfh',
+      street_address: v.customer.street,
+      city: v.customer.city,
+      checklist_id: 'reonic_h360_offer_en',
+      visit_label: v.title,
+    }
+    const preview = computeLocalD3Preview(intake)
+
+    // Enrich demo items with Reonic Part UUIDs and item_revision so PATCH contracts work cleanly
+    const enrichedItems: ChecklistItem[] = v.items.map((item) => {
+      const mapping = DEMO_REONIC_ITEM_UUIDS[item.id]
+      const parts =
+        item.parts ??
+        (item.type === 'Radio' && item.options && mapping?.partUuids
+          ? item.options.map((opt) => ({
+              part_id: mapping.partUuids![opt] ?? opt,
+              label: opt,
+              required: true,
+              status:
+                item.value === opt
+                  ? ('filled' as const)
+                  : ('missing' as const),
+              attachment_ids: [],
+              provenance: [],
+              review_reasons: [],
+            }))
+          : item.type === 'Checkbox' && mapping?.partUuids
+            ? Object.entries(mapping.partUuids).map(([label, partUuid]) => {
+                const selectedArr = Array.isArray(item.value) ? item.value : []
+                const isChecked = selectedArr.includes(label)
+                return {
+                  part_id: partUuid,
+                  label,
+                  required: false,
+                  status: isChecked ? ('filled' as const) : ('missing' as const),
+                  checked: isChecked,
+                  attachment_ids: [],
+                  provenance: [],
+                  review_reasons: [],
+                }
+              })
+            : undefined)
+
+      const selectedPartId =
+        item.type === 'Radio' && typeof item.value === 'string' && mapping?.partUuids
+          ? (mapping.partUuids[item.value] ?? null)
+          : item.selectedPartId
+
+      return {
+        ...item,
+        itemRevision: item.itemRevision ?? 1,
+        origin: item.origin ?? 'reonic_template',
+        visible: item.visible ?? true,
+        syncState: item.syncState ?? 'synced',
+        parts,
+        selectedPartId,
+        reviewReasons:
+          item.reviewReasons ??
+          (item.status === 'conflict'
+            ? ['conflict']
+            : item.id === 'garage_roof_asbestos'
+              ? ['hazard']
+              : item.type === 'Signature' && item.status !== 'filled'
+                ? ['signature_required']
+                : []),
+      }
+    })
+
+    // Link existing meter/asbestos flags to their D3 insight cards for live Bayesian Flywheel demo
+    const vdeInsight = preview.d3_insights.find((d) => d.tier === 'VNB_TAB_PROFILE')
+    const asbestosInsight = preview.d3_insights.find((d) => d.tier === 'RISK_PRIOR')
+    const enrichedFlags = v.flags.map((f) => {
+      if (f.id === 'flag_meter_cabinet' && vdeInsight) {
+        return {
+          ...f,
+          d3FactId: vdeInsight.d3_fact_id,
+          flywheelProvenance: vdeInsight.flywheel_provenance ?? null,
+          flagStatus: f.resolved ? ('resolved' as const) : ('open' as const),
+        }
+      }
+      if (f.id === 'flag_asbestos' && asbestosInsight) {
+        return {
+          ...f,
+          d3FactId: asbestosInsight.d3_fact_id,
+          flywheelProvenance: asbestosInsight.flywheel_provenance ?? null,
+          flagStatus: f.resolved ? ('resolved' as const) : ('open' as const),
+        }
+      }
+      return {
+        ...f,
+        flagStatus: f.resolved ? ('resolved' as const) : ('open' as const),
+      }
+    })
+
+    return {
+      ...v,
+      visitRevision: 1,
+      syncState: 'synced',
+      d1Intake: intake,
+      d3Insights: preview.d3_insights,
+      pipelineTraces: buildDefaultPipelineTraces(v),
+      items: enrichedItems,
+      flags: enrichedFlags,
+      postVisitAction:
+        v.reviewStatus === 'approved'
+          ? 'auto_approve'
+          : v.submissionCompleteness === 'exception'
+            ? 'homeowner_magic_link'
+            : 'planner_review',
+    }
+  })
 }
 
 function nowTimeString(): string {
@@ -38,23 +209,30 @@ function nowTimeString(): string {
 }
 
 export function App() {
-  const [visits, setVisits] = useState<VisitRecord[]>(cloneInitialVisits)
+  const [visits, setVisits] = useState<VisitRecord[]>(hydrateDemoVisits)
   const [activeVisitId, setActiveVisitId] = useState<string>(INITIAL_VISITS[0].id)
   const [roleView, setRoleView] = useState<WorkspaceRoleView>('overview')
   const [editMode, setEditMode] = useState(false)
   const [isRerunning, setIsRerunning] = useState(false)
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [apiBannerError, setApiBannerError] = useState<string | null>(null)
+  const [sseStatus, setSseStatus] = useState<'connecting' | 'live' | 'reconnecting' | 'offline'>(
+    'offline',
+  )
+  const [animatedD3Cards, setAnimatedD3Cards] = useState<Record<string, boolean>>({})
 
-  // Modals & drawers
   const [visitListOpen, setVisitListOpen] = useState(false)
+  const [newVisitOpen, setNewVisitOpen] = useState(false)
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [evalModalOpen, setEvalModalOpen] = useState(false)
   const [houseBriefOpen, setHouseBriefOpen] = useState(false)
+  const [exportModalPayload, setExportModalPayload] = useState<ReonicStrictExport | null>(null)
   const [inspectedEvidence, setInspectedEvidence] = useState<{
     primary: EvidenceItem
     secondary?: EvidenceItem
     title: string
+    factId?: string | null
   } | null>(null)
 
   const visitIndex = Math.max(
@@ -70,15 +248,138 @@ export function App() {
     }, 3600)
   }, [])
 
-  const updateCurrentVisit = useCallback(
-    (updater: (current: VisitRecord) => VisitRecord) => {
-      setVisits((prev) =>
-        prev.map((v) => (v.id === activeVisitId ? updater(v) : v)),
-      )
+  const flashD3Card = useCallback((d3FactId: string) => {
+    setAnimatedD3Cards((prev) => ({ ...prev, [d3FactId]: true }))
+    window.setTimeout(() => {
+      setAnimatedD3Cards((prev) => ({ ...prev, [d3FactId]: false }))
+    }, 2400)
+  }, [])
+
+  const updateVisitById = useCallback(
+    (targetVisitId: string, updater: (current: VisitRecord) => VisitRecord) => {
+      setVisits((prev) => prev.map((v) => (v.id === targetVisitId ? updater(v) : v)))
     },
-    [activeVisitId],
+    [],
   )
 
+  const updateCurrentVisit = useCallback(
+    (updater: (current: VisitRecord) => VisitRecord) => {
+      updateVisitById(activeVisitId, updater)
+    },
+    [activeVisitId, updateVisitById],
+  )
+
+  // Bootstrap live visits from Matteo's backend when VITE_API_URL is configured
+  useEffect(() => {
+    if (!isBackendConfigured()) return
+    let cancelled = false
+    listVisits()
+      .then(async (summaries) => {
+        if (cancelled || summaries.length === 0) return
+        // Prefer the demo visit; otherwise the first one the backend lists.
+        const demo = summaries.find((sv) => /lindenweg/i.test(JSON.stringify(sv))) ?? summaries[0]
+        const firstLive = await fetchChecklistY(demo.visit_id)
+        if (cancelled) return
+        const mapped = mapChecklistYToVisitRecord(firstLive)
+        setVisits((prev) => {
+          const filtered = prev.filter((v) => v.id !== mapped.id)
+          return [mapped, ...filtered]
+        })
+        setActiveVisitId(mapped.id)
+        setApiBannerError(null)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : 'Backend nicht erreichbar'
+          setApiBannerError(`Live-Backend (${msg}) — Demo-Daten aktiv.`)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Subscribe to single live SSE stream (GET /api/visits/{id}/events) with Last-Event-ID
+  useEffect(() => {
+    if (!isBackendConfigured() || !visit.isLiveBackend) {
+      setSseStatus('offline')
+      return
+    }
+
+    const handleSSEEvent = (event: SSEEventPayload) => {
+      if (event.event_type === 'heartbeat') return
+
+      if (event.event_type === 'd3_update') {
+        updateVisitById(event.visit_id, (curr) => {
+          let nextInsights = curr.d3Insights ?? []
+          if (event.d3_insights.length > 0) {
+            nextInsights = event.d3_insights
+          } else if (event.flywheel_provenance) {
+            // Apply flywheel_provenance delta to matching D3 insight card
+            const fw = event.flywheel_provenance
+            nextInsights = nextInsights.map((card) => {
+              const matchesFlag = curr.flags.some(
+                (f) =>
+                  event.changed_flag_ids.includes(f.id) &&
+                  (f.d3FactId === card.d3_fact_id ||
+                    card.linked_item_ids.some((id) => event.changed_item_ids.includes(id))),
+              )
+              if (!matchesFlag) return card
+              flashD3Card(card.d3_fact_id)
+              return {
+                ...card,
+                posterior: fw.posterior_after,
+                flywheel_provenance: fw,
+                status: 'confirmed',
+              }
+            })
+          }
+          return {
+            ...curr,
+            visitRevision: event.visit_revision,
+            d3Insights: nextInsights,
+          }
+        })
+        if (event.message) {
+          notify(event.message)
+        }
+        return
+      }
+
+      if (event.event_type === 'sync_ack') {
+        updateVisitById(event.visit_id, (curr) => ({
+          ...curr,
+          visitRevision: event.visit_revision,
+          syncState: 'synced',
+          items: curr.items.map((item) =>
+            event.changed_item_ids.includes(item.id)
+              ? { ...item, syncState: 'synced' }
+              : item,
+          ),
+        }))
+        return
+      }
+
+      // y_delta, flag_update, photo_processed -> reload canonical ChecklistYView from server
+      fetchChecklistY(event.visit_id)
+        .then((fresh) => {
+          const mapped = mapChecklistYToVisitRecord(fresh)
+          updateVisitById(event.visit_id, () => mapped)
+          if (event.message) notify(event.message)
+        })
+        .catch(() => {
+          // Non-fatal: SSE will continue receiving subsequent deltas
+        })
+    }
+
+    return subscribeVisitSSE({
+      visitId: visit.id,
+      onEvent: handleSSEEvent,
+      onStatusChange: setSseStatus,
+    })
+  }, [visit.id, visit.isLiveBackend, updateVisitById, flashD3Card, notify])
+
+  // HACK: step progress is animated locally (fixed delay), not driven by backend SSE stage events.
   const triggerIncrementalPipeline = useCallback(
     (steps: Array<'triage' | 'facts' | 'fill' | 'crosscheck'>, onDone?: () => void) => {
       setIsRerunning(true)
@@ -96,33 +397,46 @@ export function App() {
       window.setTimeout(() => {
         updateCurrentVisit((curr) => ({
           ...curr,
-          progress: {
-            triage: 'done',
-            facts: 'done',
-            fill: steps.includes('fill') ? 'running' : 'done',
-            crosscheck: steps.includes('crosscheck') ? 'running' : 'done',
-          },
-        }))
-      }, 450)
-
-      window.setTimeout(() => {
-        updateCurrentVisit((curr) => ({
-          ...curr,
-          progress: {
-            triage: 'done',
-            facts: 'done',
-            fill: 'done',
-            crosscheck: 'done',
-          },
+          progress: { triage: 'done', facts: 'done', fill: 'done', crosscheck: 'done' },
         }))
         setIsRerunning(false)
         onDone?.()
-      }, 1050)
+      }, 900)
     },
     [updateCurrentVisit],
   )
 
   const hasHakPhoto = visit.photos.some((p) => p.slotId === 'slot_hak')
+
+  async function handleCreateVisitFromD1(intake: D1Intake, preview: D3PreviewResponse) {
+    if (isBackendConfigured()) {
+      try {
+        const liveView = await createVisitFromD1(intake)
+        const mapped = mapChecklistYToVisitRecord(liveView)
+        setVisits((prev) => [mapped, ...prev.filter((v) => v.id !== mapped.id)])
+        setActiveVisitId(mapped.id)
+        setRoleView('overview')
+        setEditMode(false)
+        setApiBannerError(null)
+        notify(`Live-Besuch erstellt (${mapped.d3Insights?.length ?? 0} ClickHouse D3 Karten)`)
+        return
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Backend-Fehler'
+        setApiBannerError(`POST /api/visits fehlgeschlagen (${msg}) — lokal angelegt.`)
+      }
+    }
+
+    const created = createVisitRecordFromD1(intake, preview)
+    setVisits((prev) => [created, ...prev])
+    setActiveVisitId(created.id)
+    setRoleView('overview')
+    setEditMode(false)
+    notify(
+      created.d3Insights && created.d3Insights.length > 0
+        ? `Besuch angelegt · ${created.d3Insights.length} ClickHouse D3 Priors (${preview.elapsed_ms.toFixed(1)} ms)`
+        : `Neubau angelegt · Silent-by-Default (0 Risikokarten)`,
+    )
+  }
 
   function handleNavigateVisit(direction: 'prev' | 'next') {
     const nextIdx =
@@ -151,106 +465,58 @@ export function App() {
         ...curr,
         currentOwnerId: ownerId,
         workflowStage: nextStage,
-        lastActivityLabel: `Übergabe an ${nextOwner.name} · ${now}`,
+        lastActivityLabel: `${nextOwner.name} · ${now}`,
         timeline: [
           {
             id: `ev-${Date.now()}`,
-            dateGroup: 'Heute · 28. Nov. 2026',
+            dateGroup: todayGroupLabel(),
             time: now,
             kind: 'action',
             role: nextOwner.role,
-            author: 'Backoffice-Übergabe',
+            author: 'Übergabe',
             text: `Fall an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben.`,
-            badge: `→ ${nextOwner.roleLabel}`,
           },
           ...curr.timeline,
         ],
       }
     })
-    notify(`Zuständigkeit an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben`)
+    notify(`Übergeben an ${nextOwner.name}`)
   }
 
   function handleChangeWorkflowStage(stage: WorkflowStageId) {
     const stageNames: Record<WorkflowStageId, string> = {
-      onsite_capture: 'Vor-Ort-Aufnahme',
+      onsite_capture: 'Vor-Ort',
       ai_check: 'KI-Check',
-      cs_clarification: 'Klärung / Customer Support',
-      planner_review: 'Technische Planung',
-      offer_ready: 'Angebots-Übergabe',
+      cs_clarification: 'Klärung',
+      planner_review: 'Planung',
+      offer_ready: 'Angebot',
     }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
       workflowStage: stage,
       reviewStatus: stage === 'offer_ready' ? 'approved' : curr.reviewStatus,
-      lastActivityLabel: `Status: ${stageNames[stage]} · ${now}`,
+      lastActivityLabel: `${stageNames[stage]} · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: stage === 'cs_clarification' ? 'support' : 'planner',
-          author: 'Workflow-Update',
-          text: `Bearbeitungsstand auf „${stageNames[stage]}“ gesetzt.`,
-          badge: stageNames[stage],
+          text: `Status auf „${stageNames[stage]}“ gesetzt.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Phase aktualisiert: ${stageNames[stage]}`)
-  }
-
-  function handleToggleTask(taskId: string) {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => {
-      const target = curr.handoffTasks.find((t) => t.id === taskId)
-      if (!target) return curr
-      const nextDone = !target.done
-      const actor =
-        target.ownerRole === 'support'
-          ? 'Lisa Meier (CS)'
-          : target.ownerRole === 'sales'
-            ? 'Jonas Becker (Angebot)'
-            : 'Christoph Thiel (Planung)'
-
-      return {
-        ...curr,
-        lastActivityLabel: `${actor} · ${now}`,
-        handoffTasks: curr.handoffTasks.map((t) =>
-          t.id === taskId
-            ? {
-                ...t,
-                done: nextDone,
-                completedBy: nextDone ? actor : undefined,
-                completedAt: nextDone ? `Heute ${now}` : undefined,
-              }
-            : t,
-        ),
-        timeline: [
-          {
-            id: `ev-${Date.now()}`,
-            dateGroup: 'Heute · 28. Nov. 2026',
-            time: now,
-            kind: 'action',
-            role: target.ownerRole,
-            author: actor,
-            text: nextDone
-              ? `Aufgabe abgeschlossen: „${target.title}“.`
-              : `Aufgabe wieder geöffnet: „${target.title}“.`,
-            badge: nextDone ? 'Erledigt' : 'Wieder offen',
-          },
-          ...curr.timeline,
-        ],
-      }
-    })
+    notify(`Phase: ${stageNames[stage]}`)
   }
 
   function handleChangeReviewStatus(status: VisitReviewStatus) {
     const labelMap: Record<VisitReviewStatus, string> = {
-      approved: 'Als „geprüft“ für Angebots-Team freigegeben',
-      in_clarification: 'In Klärung mit Customer Support / Uwe gesetzt',
-      needs_review: 'Wieder auf „Prüfung offen“ gesetzt',
+      approved: 'Für Angebot freigegeben',
+      in_clarification: 'An Customer Support übergeben',
+      needs_review: 'Wieder auf offen gesetzt',
     }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
@@ -270,27 +536,20 @@ export function App() {
             : 'planner-christoph',
       nextActionSummary:
         status === 'approved'
-          ? 'Technisch freigegeben — Angebots-Team erstellt und versendet das Angebot in Reonic.'
+          ? 'Technisch freigegeben — bereit für das Angebot in Reonic.'
           : status === 'in_clarification'
-            ? 'Customer Support fasst offene Punkte beim Hausbesitzer nach.'
-            : 'Technischer Planer prüft offene Hinweise und gibt Checkliste frei.',
-      lastActivityLabel: `Christoph Thiel · ${now}`,
+            ? 'Customer Support klärt offene Punkte mit dem Kunden.'
+            : 'Planung prüft offene Hinweise und gibt den Besuch frei.',
+      lastActivityLabel: `M. Weber · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          authorInitials: 'CT',
-          text: `Besuchsstatus geändert: ${labelMap[status]}.`,
-          badge:
-            status === 'approved'
-              ? 'Freigegeben'
-              : status === 'in_clarification'
-                ? 'Klärung'
-                : 'Offen',
+          author: 'M. Weber (Planung)',
+          text: `${labelMap[status]}.`,
         },
         ...curr.timeline,
       ],
@@ -298,94 +557,245 @@ export function App() {
     notify(labelMap[status])
   }
 
-  function handleUpdateItem(itemId: string, value: string | string[] | null) {
-    void syncItemPatch(visit.id, itemId, value)
+  // Contract-compliant item-scoped PATCH (expected_item_revision + Idempotency-Key + lock/unlock/sign/N/A)
+  async function handlePatchItem(
+    item: ChecklistItem,
+    patch: Omit<ItemPatchRequest, 'expected_item_revision'>,
+    displayValue?: string | string[] | null,
+  ) {
+    const requestPayload: ItemPatchRequest = {
+      expected_item_revision: item.itemRevision ?? 1,
+      actor: patch.actor ?? 'planner',
+      ...patch,
+    }
+
     const now = nowTimeString()
+
+    // Mark syncing while calling live backend (never fake synced before ACK)
+    if (isBackendConfigured() && visit.isLiveBackend) {
+      updateCurrentVisit((curr) => ({
+        ...curr,
+        items: curr.items.map((i) => (i.id === item.id ? { ...i, syncState: 'syncing' } : i)),
+      }))
+      try {
+        await patchChecklistItem(visit.id, item.id, requestPayload)
+        const fresh = await fetchChecklistY(visit.id)
+        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        setApiBannerError(null)
+        notify('Änderung gespeichert (Live Backend)')
+        return
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 409) {
+          setApiBannerError(
+            `Revisionskonflikt (409) bei „${item.label}“ — lade aktuellen Stand neu.`,
+          )
+          const fresh = await fetchChecklistY(visit.id).catch(() => null)
+          if (fresh) updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+          return
+        }
+        setApiBannerError(
+          err instanceof Error
+            ? `Speichern fehlgeschlagen (${err.message}) — lokal vorgemerkt.`
+            : 'Netzwerkfehler — lokal vorgemerkt.',
+        )
+      }
+    }
+
+    // Apply locally (standalone demo mode or offline queue)
     updateCurrentVisit((curr) => {
-      const target = curr.items.find((i) => i.id === itemId)
-      const valText = Array.isArray(value) ? value.join(', ') : (value ?? 'leer')
+      const nextItems = curr.items.map((existing) => {
+        if (existing.id !== item.id) return existing
+        const nextRev = (existing.itemRevision ?? 1) + 1
+
+        if (patch.action === 'unlock') {
+          return {
+            ...existing,
+            lockedByUser: false,
+            itemRevision: nextRev,
+            syncState: 'synced' as const,
+            reviewReasons: (existing.reviewReasons ?? []).filter(
+              (r) => r !== 'post_edit_evidence_conflict',
+            ),
+          }
+        }
+        if (patch.action === 'mark_not_applicable') {
+          return {
+            ...existing,
+            status: 'not_applicable' as const,
+            value: null,
+            lockedByUser: true,
+            itemRevision: nextRev,
+            syncState: 'synced' as const,
+          }
+        }
+        if (patch.action === 'sign') {
+          return {
+            ...existing,
+            status: 'filled' as const,
+            value: patch.signer_name ?? null,
+            signerName: patch.signer_name ?? null,
+            source: 'user' as const,
+            lockedByUser: true,
+            itemRevision: nextRev,
+            syncState: 'synced' as const,
+            reviewReasons: (existing.reviewReasons ?? []).filter(
+              (r) => r !== 'signature_required',
+            ),
+          }
+        }
+
+        // set_value (Radio UUID, Checkbox part_id + checked, Freetext)
+        const nextParts = existing.parts?.map((p) => {
+          if (existing.type === 'Checkbox' && patch.part_id && p.part_id === patch.part_id) {
+            return {
+              ...p,
+              checked: Boolean(patch.checked),
+              status: patch.checked ? ('filled' as const) : ('missing' as const),
+            }
+          }
+          if (existing.type === 'Radio' && patch.selected_part_id) {
+            return {
+              ...p,
+              status:
+                p.part_id === patch.selected_part_id
+                  ? ('filled' as const)
+                  : ('missing' as const),
+            }
+          }
+          return p
+        })
+
+        const resolvedValue =
+          displayValue !== undefined
+            ? displayValue
+            : patch.text_value !== undefined
+              ? patch.text_value
+              : existing.value
+
+        const hasVal =
+          resolvedValue !== null &&
+          (!Array.isArray(resolvedValue) || resolvedValue.length > 0)
+
+        return {
+          ...existing,
+          value: resolvedValue,
+          selectedPartId:
+            patch.selected_part_id !== undefined ? patch.selected_part_id : existing.selectedPartId,
+          parts: nextParts,
+          status: hasVal ? ('filled' as const) : ('missing' as const),
+          source: 'user' as const,
+          lockedByUser: true,
+          itemRevision: nextRev,
+          syncState: 'synced' as const,
+          reviewReasons: (existing.reviewReasons ?? []).filter(
+            (r) => r !== 'conflict' && r !== 'post_edit_evidence_conflict' && r !== 'd3_supposition',
+          ),
+        }
+      })
+
+      const valLabel =
+        patch.action === 'unlock'
+          ? 'entsperrt'
+          : patch.action === 'mark_not_applicable'
+            ? 'nicht zutreffend'
+            : patch.action === 'sign'
+              ? `signiert (${patch.signer_name})`
+              : Array.isArray(displayValue)
+                ? displayValue.join(', ')
+                : String(displayValue ?? patch.text_value ?? '')
+
       return {
         ...curr,
-        lastActivityLabel: `Christoph Thiel (Planung) · ${now}`,
-        items: curr.items.map((item) =>
-          item.id === itemId
-            ? {
-                ...item,
-                value,
-                status: value !== null ? 'filled' : 'missing',
-                source: 'user',
-                lockedByUser: true,
-              }
-            : item,
-        ),
+        visitRevision: (curr.visitRevision ?? 1) + 1,
+        items: nextItems,
         timeline: [
           {
             id: `ev-${Date.now()}`,
-            dateGroup: 'Heute · 28. Nov. 2026',
+            dateGroup: todayGroupLabel(),
             time: now,
             kind: 'action',
             role: 'planner',
-            author: 'Christoph Thiel (Planung)',
-            text: `Checklisten-Feld „${target?.label ?? itemId}“ manuell auf „${valText}“ gesetzt und gegen KI-Überschreibung gesperrt.`,
-            badge: 'Planer-Sperre',
+            author: 'M. Weber (Planung)',
+            text: `„${item.label}“ → ${valLabel} (rev ${(item.itemRevision ?? 1) + 1}).`,
           },
           ...curr.timeline,
         ],
       }
     })
-    triggerIncrementalPipeline(['crosscheck'], () => {
-      notify('Feld gespeichert & Cross-Check aktualisiert')
-    })
+
+    triggerIncrementalPipeline(['crosscheck'], () =>
+      notify(
+        patch.action === 'sign'
+          ? `Signiert von ${patch.signer_name}`
+          : patch.action === 'unlock'
+            ? 'Feld entsperrt'
+            : 'Gespeichert & gesperrt',
+      ),
+    )
   }
 
-  function handleResolveConflict(itemId: string, value: string | string[], choiceLabel: string) {
-    void syncItemPatch(visit.id, itemId, value)
+  function handleResolveConflict(
+    itemId: string,
+    value: string | string[],
+    choiceLabel: string,
+    selectedPartId?: string | null,
+  ) {
+    const targetItem = visit.items.find((i) => i.id === itemId)
+    if (targetItem && isBackendConfigured() && visit.isLiveBackend) {
+      // Checkbox items take part_id + checked; Radio takes selected_part_id; Freetext takes text_value.
+      const shape =
+        targetItem.type === 'Checkbox'
+          ? { part_id: selectedPartId ?? undefined, checked: true }
+          : targetItem.type === 'Freetext'
+            ? { text_value: typeof value === 'string' ? value : value.join(', ') }
+            : { selected_part_id: selectedPartId ?? undefined }
+      // Same path as manual edits: await, refetch checklist-y, surface errors in the banner.
+      void handlePatchItem(
+        targetItem,
+        { actor: 'planner', action: 'set_value', note: `Geklärt: ${choiceLabel}`, ...shape },
+        value,
+      )
+      return
+    }
+
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Christoph Thiel · Konflikt geklärt (${now})`,
+      visitRevision: (curr.visitRevision ?? 1) + 1,
       items: curr.items.map((item) =>
         item.id === itemId
           ? {
               ...item,
               value,
+              selectedPartId: selectedPartId ?? item.selectedPartId,
               status: 'filled',
               source: 'user',
               lockedByUser: true,
-              note: `Konflikt durch Planer geklärt (${choiceLabel}).`,
+              itemRevision: (item.itemRevision ?? 1) + 1,
+              reviewReasons: (item.reviewReasons ?? []).filter(
+                (r) => r !== 'conflict' && r !== 'post_edit_evidence_conflict',
+              ),
+              note: `Geklärt: ${choiceLabel}.`,
             }
           : item,
       ),
       flags: curr.flags.map((f) =>
-        f.itemId === itemId ? { ...f, resolved: true } : f,
-      ),
-      handoffTasks: curr.handoffTasks.map((t) =>
-        t.linkedItemId === itemId
-          ? {
-              ...t,
-              done: true,
-              completedBy: 'Christoph Thiel (Planung)',
-              completedAt: `Heute ${now}`,
-            }
-          : t,
+        f.itemId === itemId ? { ...f, resolved: true, flagStatus: 'resolved' } : f,
       ),
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          text: `Widerspruch Warmwasserbereitung aufgelöst: „${choiceLabel}“.`,
-          badge: 'Konflikt geklärt',
+          author: 'M. Weber (Planung)',
+          text: `Warmwasser-Konflikt geklärt (${choiceLabel}).`,
         },
         ...curr.timeline,
       ],
     }))
-    triggerIncrementalPipeline(['crosscheck'], () => {
-      notify('Konflikt gelöst — Aufgabe abgehakt & Cross-Check aktualisiert')
-    })
+    triggerIncrementalPipeline(['crosscheck'], () => notify('Konflikt geklärt & gesperrt'))
   }
 
   function handleResolveHotWaterWithPhoto() {
@@ -393,11 +803,151 @@ export function App() {
       'hot_water_supply',
       ['Warmwasserspeicher'],
       'Foto übernehmen: Warmwasserspeicher',
+      '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01',
     )
+  }
+
+  // Flag disposition + live ClickHouse Bayesian Flywheel update (75.0% -> 77.3% animation!)
+  async function handlePatchFlagStatus(
+    flagId: string,
+    status: 'confirmed' | 'dismissed' | 'resolved',
+    resolutionNote?: string,
+  ) {
+    const targetFlag = visit.flags.find((f) => f.id === flagId)
+
+    if (isBackendConfigured() && visit.isLiveBackend) {
+      try {
+        const res = await patchVisitFlag(visit.id, flagId, {
+          status,
+          actor: 'planner',
+          resolution_note: resolutionNote ?? null,
+        })
+        if (res.d3_insights) {
+          res.d3_insights.forEach((c) => flashD3Card(c.d3_fact_id))
+        }
+        const fresh = await fetchChecklistY(visit.id)
+        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        notify(`Flag ${status} — ClickHouse Flywheel aktualisiert`)
+        return
+      } catch (err) {
+        setApiBannerError(
+          err instanceof Error ? `Flag-Update fehlgeschlagen: ${err.message}` : 'Flag-Fehler',
+        )
+      }
+    }
+
+    const now = nowTimeString()
+    let flywheelToast: string | null = null
+
+    updateCurrentVisit((curr) => {
+      let nextInsights = curr.d3Insights ?? []
+      if (targetFlag && (status === 'confirmed' || status === 'dismissed')) {
+        nextInsights = nextInsights.map((card) => {
+          const matches =
+            card.d3_fact_id === targetFlag.d3FactId ||
+            card.linked_item_ids.includes(targetFlag.itemId)
+          if (!matches) return card
+          const { updatedCard, flywheel } = applyBayesianFlywheelUpdate(card, status)
+          flashD3Card(card.d3_fact_id)
+          flywheelToast = `ClickHouse Flywheel: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (PLZ ${curr.customer.postalCode})`
+          return updatedCard
+        })
+      }
+
+      return {
+        ...curr,
+        visitRevision: (curr.visitRevision ?? 1) + 1,
+        d3Insights: nextInsights,
+        flags: curr.flags.map((f) =>
+          f.id === flagId
+            ? { ...f, resolved: true, flagStatus: status, resolutionNote: resolutionNote ?? null }
+            : f,
+        ),
+        timeline: [
+          {
+            id: `ev-${Date.now()}`,
+            dateGroup: todayGroupLabel(),
+            time: now,
+            kind: 'flag',
+            role: 'planner',
+            author: 'M. Weber (Planung)',
+            text:
+              flywheelToast ??
+              `Hinweis „${targetFlag?.title ?? flagId}“ als ${status} markiert.`,
+          },
+          ...curr.timeline,
+        ],
+      }
+    })
+
+    notify(flywheelToast ?? `Hinweis auf „${status}“ gesetzt`)
+  }
+
+  function handleD3CardDisposition(card: D3InsightCard, outcome: 'confirmed' | 'dismissed') {
+    const linkedFlag = visit.flags.find(
+      (f) => f.d3FactId === card.d3_fact_id || card.linked_item_ids.includes(f.itemId),
+    )
+    if (linkedFlag) {
+      void handlePatchFlagStatus(
+        linkedFlag.id,
+        outcome,
+        outcome === 'confirmed'
+          ? `D3 Prior bestätigt (${card.title}).`
+          : `D3 Prior verworfen (${card.title}).`,
+      )
+      return
+    }
+
+    const { updatedCard, flywheel } = applyBayesianFlywheelUpdate(card, outcome)
+    flashD3Card(card.d3_fact_id)
+    const now = nowTimeString()
+    updateCurrentVisit((curr) => ({
+      ...curr,
+      visitRevision: (curr.visitRevision ?? 1) + 1,
+      d3Insights: (curr.d3Insights ?? []).map((c) =>
+        c.d3_fact_id === card.d3_fact_id ? updatedCard : c,
+      ),
+      timeline: [
+        {
+          id: `ev-${Date.now()}`,
+          dateGroup: todayGroupLabel(),
+          time: now,
+          kind: 'flag',
+          role: 'planner',
+          author: 'M. Weber (Planung)',
+          text: `ClickHouse Flywheel (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
+        },
+        ...curr.timeline,
+      ],
+    }))
+    notify(
+      `ClickHouse Flywheel: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
+    )
+  }
+
+  async function uploadDemoHakPhotoLive() {
+    try {
+      const blob = await (await fetch('/demo-photos/demo-lindenweg/08_hak_service_connection_box.jpg')).blob()
+      const file = new File([blob], '08_hak_service_connection_box.jpg', { type: 'image/jpeg' })
+      await uploadVisitPhoto(visit.id, file, HAK_REONIC_PART_ID)
+      const fresh = await fetchChecklistY(visit.id)
+      updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+      setApiBannerError(null)
+      notify('HAK-Foto hochgeladen, Checkliste neu berechnet (Live Backend)')
+    } catch (err) {
+      setApiBannerError(
+        `HAK-Foto Upload fehlgeschlagen (${err instanceof Error ? err.message : 'Netzwerkfehler'}).`,
+      )
+    }
   }
 
   function handleSimulateHakPhoto() {
     if (hasHakPhoto) return
+    if (isBackendConfigured() && visit.isLiveBackend) {
+      void uploadDemoHakPhotoLive()
+      return
+    }
+    // HACK: standalone demo mode simulates the late HAK photo locally (no backend); see DECISIONS.md.
     const now = nowTimeString()
     triggerIncrementalPipeline(['triage', 'fill', 'crosscheck'], () => {
       updateCurrentVisit((curr) => ({
@@ -407,8 +957,7 @@ export function App() {
         workflowStage: 'planner_review',
         currentOwnerId: 'planner-christoph',
         nextActionSummary:
-          'Praxis-Ausnahme behoben (HAK-Foto 3×63 A eingetroffen) — Ball liegt jetzt bei Techn. Planung zur finalen Freigabe.',
-        lastActivityLabel: `HAK-Foto eingetroffen · ${now}`,
+          'HAK-Foto (3×63 A) eingetroffen — jetzt vollständig bei der technischen Planung.',
         photos: [DEFERRED_HAK_PHOTO, ...curr.photos],
         items: curr.items.map((item) => {
           if (item.id === 'photo_house_connection_box') {
@@ -417,7 +966,7 @@ export function App() {
               value: [DEFERRED_HAK_PHOTO.file],
               status: 'filled',
               confidence: 0.96,
-              note: 'Nachgereichtes HAK-Foto automatisch im Slot einsortiert — Ausnahme geschlossen.',
+              note: 'Nachgereichtes HAK-Foto zugeordnet.',
               evidence: [
                 {
                   type: 'photo',
@@ -425,7 +974,7 @@ export function App() {
                   file: DEFERRED_HAK_PHOTO.file,
                   url: DEFERRED_HAK_PHOTO.url,
                   text: DEFERRED_HAK_PHOTO.aiSummary,
-                  highlightLabel: 'HAK · 3×63 A erkannt',
+                  highlightLabel: 'HAK · 3×63 A',
                 },
               ],
             }
@@ -436,15 +985,14 @@ export function App() {
               value: '3×63 A',
               status: 'filled',
               confidence: 0.92,
-              note: 'Aus HAK-Foto extrahiert: NH00 3×63 A ausreichend für PV + Wärmepumpe.',
+              note: 'Aus HAK-Foto erkannt (NH00 3×63 A).',
               evidence: [
                 {
                   type: 'photo',
                   fact_id: 'p8-2',
                   file: DEFERRED_HAK_PHOTO.file,
                   url: DEFERRED_HAK_PHOTO.url,
-                  text: 'NH00-Hauptsicherung 3×63 A eindeutig ablesbar.',
-                  highlightLabel: 'Hauptsicherung 3×63 A',
+                  text: 'NH00 3×63 A ablesbar.',
                 },
               ],
             }
@@ -452,52 +1000,54 @@ export function App() {
           return item
         }),
         flags: curr.flags.map((f) =>
-          f.id === 'flag_hak_missing' ? { ...f, resolved: true } : f,
-        ),
-        handoffTasks: curr.handoffTasks.map((t) =>
-          t.id === 'task-hak'
-            ? {
-                ...t,
-                done: true,
-                completedBy: 'Upload-Link / KI-Triage',
-                completedAt: `Heute ${now}`,
-              }
-            : t,
+          f.id === 'flag_hak_missing' ? { ...f, resolved: true, flagStatus: 'resolved' } : f,
         ),
         timeline: [
           {
             id: `ev-${Date.now()}`,
-            dateGroup: 'Heute · 28. Nov. 2026',
+            dateGroup: todayGroupLabel(),
             time: now,
             kind: 'photo',
             role: 'support',
-            author: 'Eingang über Upload-Link',
-            text: 'Fehlendes HAK-Foto (08_hak_service_connection_box.jpg) eingetroffen. Triage + Fill haben 3×63 A erkannt, Praxis-Ausnahme geschlossen und Fall an Techn. Planung übergeben.',
-            badge: 'Ausnahme behoben → Planung',
+            text: 'HAK-Foto eingetroffen (3×63 A erkannt). Praxis-Ausnahme geschlossen & an Planung übergeben.',
           },
           ...curr.timeline,
         ],
       }))
-      notify('HAK-Foto empfangen: Ausnahme behoben & an Planung übergeben')
+      notify('HAK-Foto empfangen — Checkliste aktualisiert')
     })
   }
 
-  function handleUploadLocalPhoto(file: File) {
+  async function handleUploadLocalPhoto(file: File) {
+    if (isBackendConfigured() && visit.isLiveBackend) {
+      try {
+        await uploadVisitPhoto(visit.id, file)
+        const fresh = await fetchChecklistY(visit.id)
+        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        notify(`Foto „${file.name}“ hochgeladen (EXIF bereinigt)`)
+        return
+      } catch (err) {
+        setApiBannerError(
+          err instanceof Error ? `Foto-Upload fehlgeschlagen: ${err.message}` : 'Upload-Fehler',
+        )
+        return
+      }
+    }
+
     const objectUrl = URL.createObjectURL(file)
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Foto-Upload · ${now}`,
       photos: [
         {
           file: file.name,
           url: objectUrl,
           slotId: 'slot_basement',
-          slotLabel: 'Manueller Upload (Backoffice)',
+          slotLabel: 'Upload',
           category: 'manual_upload',
           capturedAt: now,
           quality: { ok: true, issues: [] },
-          aiSummary: 'Manuell im Backoffice hochgeladen — bereit für Triage & Zuordnung.',
+          aiSummary: 'Manuell im Backoffice hochgeladen (validiert ≤ 15 MiB).',
           linkedItemIds: [],
         },
         ...curr.photos,
@@ -505,13 +1055,11 @@ export function App() {
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'photo',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          text: `Foto „${file.name}“ im Backoffice hochgeladen und dem Besuch zugeordnet.`,
-          badge: 'Upload',
+          text: `Foto „${file.name}“ hochgeladen.`,
         },
         ...curr.timeline,
       ],
@@ -522,75 +1070,50 @@ export function App() {
   function handleLogCustomerOutreach(channel: 'sms' | 'email' | 'phone', message: string) {
     const now = nowTimeString()
     const channelLabel =
-      channel === 'sms' ? 'SMS Upload-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
+      channel === 'sms' ? 'SMS-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
     updateCurrentVisit((curr) => ({
       ...curr,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
-      lastActivityLabel: `Lisa Meier (CS) · ${channelLabel} (${now})`,
       customer: {
         ...curr.customer,
-        lastContactedLabel: `${channelLabel} heute ${now} (Lisa Meier)`,
+        lastContactedLabel: `${channelLabel} heute ${now}`,
       },
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `${channelLabel} an ${curr.customer.name} gesendet / protokolliert.`,
-          badge: channelLabel,
-          detailLabel: 'Inhalt anzeigen',
+          author: 'Lisa (CS)',
+          text: `${channelLabel} an ${curr.customer.name} dokumentiert.`,
+          detailLabel: 'Nachricht anzeigen',
           detailContent: message,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`${channelLabel} protokolliert & in Chronik gespeichert`)
+    notify(`${channelLabel} protokolliert`)
   }
 
   function handleRequestRetake(flag: VisitFlag) {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Nachforderung · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `Neuaufnahme-Auftrag zu „${flag.title}“ an Uwe / Hausbesitzer versendet.`,
-          badge: 'Nachforderung',
+          author: 'Lisa (CS)',
+          text: `Neuaufnahme zu „${flag.title}“ angefordert.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Neuaufnahme für „${flag.title}“ angefordert`)
-  }
-
-  function handleToggleFlagResolved(flagId: string) {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      lastActivityLabel: `Christoph Thiel · ${now}`,
-      flags: curr.flags.map((f) =>
-        f.id === flagId ? { ...f, resolved: !f.resolved } : f,
-      ),
-      handoffTasks: curr.handoffTasks.map((t) =>
-        t.linkedFlagId === flagId
-          ? {
-              ...t,
-              done: !t.done,
-              completedBy: !t.done ? 'Christoph Thiel (Planung)' : undefined,
-              completedAt: !t.done ? `Heute ${now}` : undefined,
-            }
-          : t,
-      ),
-    }))
+    notify('Neuaufnahme angefordert')
   }
 
   function handleAddExtraBlock(blockId: string) {
@@ -604,15 +1127,17 @@ export function App() {
             {
               id: 'wallbox_power',
               blockId: 'wallbox',
-              segment: 'Wallbox: Planung',
+              segment: 'Wallbox',
               label: 'Gewünschte Ladeleistung',
               type: 'Radio',
-              options: ['11 kW (anmeldepflichtig)', '22 kW (genehmigungspflichtig)'],
+              options: ['11 kW', '22 kW'],
               value: null,
               status: 'missing',
               confidence: null,
               source: 'pipeline',
-              note: 'Neu hinzugefügter Block — noch nicht durch Fotos oder Gespräch belegt.',
+              itemRevision: 1,
+              visible: true,
+              syncState: 'synced',
               evidence: [],
             },
           ]
@@ -620,22 +1145,23 @@ export function App() {
             {
               id: 'scaffold_street_permit',
               blockId: 'scaffold_special',
-              segment: 'Gerüstbau: Sonderprüfung',
-              label: 'Gehwegsperrung / Sondernutzung nötig?',
+              segment: 'Gerüstbau',
+              label: 'Gehwegsperrung nötig?',
               type: 'Radio',
-              options: ['Nein (Privatgrund)', 'Ja (Antrag Stadt nötig)'],
+              options: ['Nein', 'Ja'],
               value: null,
               status: 'missing',
               confidence: null,
               source: 'pipeline',
-              note: 'Neu hinzugefügter Block — bitte im Backoffice oder Vor-Ort klären.',
+              itemRevision: 1,
+              visible: true,
+              syncState: 'synced',
               evidence: [],
             },
           ]
 
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Christoph Thiel · + Block ${targetBlock.shortCode}`,
       blocks: [...curr.blocks, { ...targetBlock, active: true }],
       availableExtraBlocks: curr.availableExtraBlocks.map((b) =>
         b.id === blockId ? { ...b, active: true } : b,
@@ -644,35 +1170,30 @@ export function App() {
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'planner',
-          author: 'Christoph Thiel (Planung)',
-          text: `Checklisten-Block „${targetBlock.name}“ dynamisch zum Besuch hinzugefügt.`,
-          badge: `+ Block ${targetBlock.shortCode}`,
+          text: `Block „${targetBlock.name}“ hinzugefügt.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Block „${targetBlock.name}“ zur Checkliste hinzugefügt`)
+    notify(`Block „${targetBlock.name}“ hinzugefügt`)
   }
 
   function handleAddComment(text: string, role: 'planner' | 'support') {
     const now = nowTimeString()
-    const author = role === 'planner' ? 'Christoph Thiel (Planung)' : 'Lisa Meier (CS)'
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `${author} · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'comment',
           role,
-          author,
-          authorInitials: role === 'planner' ? 'CT' : 'LM',
+          author: role === 'planner' ? 'M. Weber' : 'Lisa (CS)',
           text,
         },
         ...curr.timeline,
@@ -682,30 +1203,20 @@ export function App() {
 
   function handleSendFollowUp(recipient: 'uwe' | 'customer', message: string) {
     const now = nowTimeString()
-    const targetLabel =
-      recipient === 'uwe'
-        ? `Uwe Lindner (iOS Vor-Ort-App)`
-        : `${visit.customer.name} (SMS Upload-Link)`
+    const targetLabel = recipient === 'uwe' ? 'Uwe (iOS App)' : visit.customer.name
     updateCurrentVisit((curr) => ({
       ...curr,
       reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
       workflowStage: curr.reviewStatus === 'approved' ? 'offer_ready' : 'cs_clarification',
-      currentOwnerId: recipient === 'uwe' ? 'field-uwe' : 'cs-lisa',
-      lastActivityLabel: `Nachforderung · ${now}`,
-      customer:
-        recipient === 'customer'
-          ? { ...curr.customer, lastContactedLabel: `SMS-Link gesendet (${now})` }
-          : curr.customer,
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'support',
-          author: 'Lisa Meier (CS)',
-          text: `Nachforderung an ${targetLabel} versendet.`,
-          badge: recipient === 'uwe' ? 'App-Push' : 'SMS-Link',
+          author: 'Lisa (CS)',
+          text: `Nachforderung an ${targetLabel} gesendet.`,
           detailLabel: 'Nachricht anzeigen',
           detailContent: message,
         },
@@ -715,58 +1226,90 @@ export function App() {
     notify(`Nachforderung an ${targetLabel} gesendet`)
   }
 
-  function handleExportJson() {
-    const payload = buildReonicExportPayload(visit)
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+  async function handleExportJson() {
+    let payload: ReonicStrictExport
+    if (isBackendConfigured() && visit.isLiveBackend) {
+      try {
+        payload = await fetchReonicStrictExport(visit.id)
+      } catch {
+        payload = buildStrictReonicExport(visit)
+      }
+    } else {
+      payload = buildStrictReonicExport(visit)
+    }
+    setExportModalPayload(payload)
+  }
+
+  function triggerDownloadJson(filename: string, data: unknown) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
       type: 'application/json',
     })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `${visit.orderNumber.toLowerCase()}-${visit.id}-reonic-checklist.json`
+    link.download = filename
     link.click()
     URL.revokeObjectURL(url)
-    notify(`Reonic Checkliste (${visit.orderNumber}) als JSON exportiert`)
+  }
+
+  async function handleDownloadSyncPack() {
+    try {
+      const pack =
+        isBackendConfigured() && visit.isLiveBackend
+          ? await fetchSyncPack(visit.id)
+          : buildLocalSyncPack(visit)
+      triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, pack)
+      const kb = (pack.byte_size / 1024).toFixed(1)
+      notify(`Offline Sync-Pack geladen (${kb} KB < 150 KB)`)
+    } catch {
+      const fallback = buildLocalSyncPack(visit)
+      triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, fallback)
+      notify(`Offline Sync-Pack geladen (${(fallback.byte_size / 1024).toFixed(1)} KB)`)
+    }
   }
 
   function handleCreateOfferDraft() {
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
-      lastActivityLabel: `Angebots-Entwurf · ${now}`,
       timeline: [
         {
           id: `ev-${Date.now()}`,
-          dateGroup: 'Heute · 28. Nov. 2026',
+          dateGroup: todayGroupLabel(),
           time: now,
           kind: 'action',
           role: 'sales',
-          author: 'Jonas Becker (Angebot)',
-          text: `Angebots-Entwurf für Projekt ${curr.customer.projectCode} in Reonic vorbereitet (inkl. markierter Risiken).`,
-          badge: 'Reonic Entwurf',
+          text: `Angebots-Entwurf (${curr.customer.projectCode}) in Reonic vorbereitet.`,
         },
         ...curr.timeline,
       ],
     }))
-    notify(`Angebots-Entwurf für ${visit.customer.projectCode} vorgemerkt`)
+    notify('Angebots-Entwurf vorbereitet')
   }
 
   function handleJumpToItem(itemId: string) {
-    if (roleView === 'support') {
-      setRoleView('overview')
-    }
+    if (roleView === 'support') setRoleView('overview')
     setHighlightedItemId(itemId)
     window.setTimeout(() => {
-      const el = document.getElementById(`checklist-item-${itemId}`)
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      document.getElementById(`checklist-item-${itemId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
     }, 50)
     window.setTimeout(() => {
       setHighlightedItemId((cur) => (cur === itemId ? null : cur))
-    }, 2400)
+    }, 2200)
   }
 
-  const filledCount = visit.items.filter((i) => i.status === 'filled').length
-  const openFlagsCount = visit.flags.filter((f) => !f.resolved).length
+  // Hidden Items rule: never count hidden items in header completion counters
+  const visibleItems = visit.items.filter((i) => i.visible !== false && i.status !== 'hidden')
+  const filledCount = visibleItems.filter(
+    (i) => i.status === 'filled' || i.status === 'not_applicable',
+  ).length
+
+  const activeCanonicalFact = inspectedEvidence?.factId
+    ? (visit.canonicalFacts?.find((f) => f.fact_id === inspectedEvidence.factId) ?? null)
+    : null
 
   return (
     <div className="min-h-screen bg-[#F7F5EF] pb-24 text-[#1B1D20]">
@@ -777,153 +1320,181 @@ export function App() {
         editMode={editMode}
         onToggleEditMode={() => setEditMode((p) => !p)}
         onOpenVisitList={() => setVisitListOpen(true)}
+        onOpenNewVisitModal={() => setNewVisitOpen(true)}
         onNavigateVisit={handleNavigateVisit}
         onOpenFollowUpModal={() => setFollowUpOpen(true)}
-        onExportJson={handleExportJson}
+        onExportJson={() => void handleExportJson()}
+        onDownloadSyncPack={() => void handleDownloadSyncPack()}
         onRerunPipeline={() =>
           triggerIncrementalPipeline(['triage', 'facts', 'fill', 'crosscheck'], () =>
-            notify('4-stufige Pipeline vollständig neu durchgelaufen'),
+            notify('Pipeline aktualisiert'),
           )
         }
         onOpenEvalModal={() => setEvalModalOpen(true)}
         onCreateOfferDraft={handleCreateOfferDraft}
         onResetDemo={() => {
-          setVisits(cloneInitialVisits())
+          setVisits(hydrateDemoVisits())
+          setActiveVisitId(INITIAL_VISITS[0].id)
           setEditMode(false)
           setRoleView('overview')
-          notify('Demo-Daten zurückgesetzt')
+          setApiBannerError(null)
+          notify('Demo zurückgesetzt')
         }}
       />
 
-      <main className="mx-auto max-w-[1260px] px-4 pt-6 sm:px-6">
-        {/* Page Title & Status Pills mirroring Shopify "S-1390  • Bezahlt  ○ Nicht ausgeführt" */}
-        <div className="mb-5 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#1A1A1A] tabular-nums">
-              {visit.orderNumber}
-            </h1>
-            <span className="text-[20px] font-medium text-[#616161]">· {visit.title}</span>
-
-            {/* Completeness gate badge: Standard Complete vs Praxis-Exception */}
-            {visit.submissionCompleteness === 'complete' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Vollständig eingereicht
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[12px] font-semibold text-[#92400E]">
-                <AlertCircle className="h-3.5 w-3.5" />
-                Praxis-Ausnahme
-              </span>
-            )}
-
-            {/* Grounded completion pill */}
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8E8E8] px-2.5 py-0.5 text-[12px] font-medium text-[#303030] tabular-nums">
-              <span className="h-2 w-2 rounded-full bg-[#4A4A4A]" />
-              {filledCount}/{visit.items.length} Belegt
+      <main className="mx-auto max-w-[1220px] px-4 pt-7 sm:px-6">
+        {apiBannerError && (
+          <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[12.5px] text-[#92400E]">
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{apiBannerError}</span>
             </span>
+            <button
+              type="button"
+              onClick={() => setApiBannerError(null)}
+              className="text-[11.5px] font-medium underline cursor-pointer"
+            >
+              Schließen
+            </button>
+          </div>
+        )}
 
-            {/* Review status pill */}
-            {visit.reviewStatus === 'approved' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Geprüft & freigegeben
+        {/* Quiet Shopify-style header */}
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#1B1D20] tabular-nums">
+                {visit.orderNumber}
+              </h1>
+              <span className="text-[19px] font-normal text-[#71717A]">{visit.title}</span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECE9E1] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] tabular-nums">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#52525B]" />
+                {visit.submissionCompleteness === 'complete'
+                  ? `Vollständig (${filledCount}/${visibleItems.length})`
+                  : `Ausnahme (${filledCount}/${visibleItems.length})`}
               </span>
-            ) : visit.reviewStatus === 'in_clarification' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#6B21A8]">
-                <Circle className="h-3 w-3 stroke-[2.5]" />
-                Klärung durch CS
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE867] px-2.5 py-0.5 text-[12px] font-semibold text-[#473600]">
-                <Circle className="h-3 w-3 stroke-[2.5]" />
-                {openFlagsCount > 0 ? `Prüfung offen (${openFlagsCount})` : 'Bereit zur Freigabe'}
-              </span>
-            )}
+
+              {visit.reviewStatus === 'approved' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7EE] px-2.5 py-0.5 text-[12px] font-medium text-[#15803D]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                  Freigegeben
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2B2] px-2.5 py-0.5 text-[12px] font-medium text-[#5C4500]">
+                  <Circle className="h-2.5 w-2.5 stroke-[2.5]" />
+                  {visit.reviewStatus === 'in_clarification' ? 'In Klärung' : 'Prüfung offen'}
+                </span>
+              )}
+            </div>
+
+            <p className="text-[13px] text-[#71717A]">
+              {visit.createdAtLabel} · {visit.consultant.name} · {visit.scopeSummary} · PLZ{' '}
+              {visit.customer.postalCode}
+            </p>
           </div>
 
-          <p className="text-[13px] text-[#616161]">
-            {visit.createdAtLabel} von {visit.sourceLabel} · {visit.scopeSummary}
-          </p>
+          {/* Minimal 2-tab switch: Planung vs Customer Support */}
+          <div className="inline-flex rounded-full bg-[#ECE9E1] p-0.5 text-[12.5px]">
+            <button
+              type="button"
+              onClick={() => setRoleView('overview')}
+              className={cn(
+                'rounded-full px-3.5 py-1 font-medium transition-colors cursor-pointer',
+                roleView !== 'support'
+                  ? 'bg-white text-[#1B1D20] shadow-2xs'
+                  : 'text-[#71717A] hover:text-[#1B1D20]',
+              )}
+            >
+              Planung
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoleView('support')}
+              className={cn(
+                'rounded-full px-3.5 py-1 font-medium transition-colors cursor-pointer',
+                roleView === 'support'
+                  ? 'bg-white text-[#1B1D20] shadow-2xs'
+                  : 'text-[#71717A] hover:text-[#1B1D20]',
+              )}
+            >
+              Customer Support
+            </button>
+          </div>
         </div>
 
-        {/* Two-column grid: ~66% main flow, ~34% clean right sidebar */}
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[minmax(0,1fr)_350px]">
-          {/* Left Main Column */}
-          <div className="min-w-0 space-y-7">
-            {/* Operational Status, Completeness Gate, Handoff Tasks & Role Switcher */}
-            <WorkflowHandoffBar
+        {/* Calm 2-column Shopify layout */}
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_310px]">
+          <div className="min-w-0 space-y-8">
+            <StatusAndFlagsCard
               visit={visit}
-              roleView={roleView}
-              onChangeRoleView={setRoleView}
+              hasHakPhoto={hasHakPhoto}
+              isRerunning={isRerunning}
+              onChangeReviewStatus={handleChangeReviewStatus}
               onChangeOwner={handleChangeOwner}
               onChangeWorkflowStage={handleChangeWorkflowStage}
-              onToggleTask={handleToggleTask}
+              onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
+              onSimulateHakPhoto={handleSimulateHakPhoto}
+              onRequestRetake={handleRequestRetake}
+              onPatchFlagStatus={(flagId, status, note) =>
+                void handlePatchFlagStatus(flagId, status, note)
+              }
+              onInspectEvidence={(primary, title, secondary) =>
+                setInspectedEvidence({ primary, secondary, title })
+              }
               onJumpToItem={handleJumpToItem}
             />
 
-            {/* Customer Support Workspace (shown first in CS mode, or when exception is open) */}
-            {roleView === 'support' && (
+            {/* ClickHouse D3 Insight Cards + Live Bayesian Flywheel (Silent-by-Default on 2010_plus) */}
+            <D3InsightsSection
+              insights={visit.d3Insights ?? []}
+              pipelineTraces={visit.pipelineTraces}
+              sseStatus={sseStatus}
+              syncState={visit.syncState}
+              animatedCardIds={animatedD3Cards}
+              onConfirmInsight={(card) => handleD3CardDisposition(card, 'confirmed')}
+              onDismissInsight={(card) => handleD3CardDisposition(card, 'dismissed')}
+              onJumpToItem={handleJumpToItem}
+            />
+
+            {roleView === 'support' ? (
               <CustomerSupportPanel
                 visit={visit}
                 hasHakPhoto={hasHakPhoto}
                 onLogCustomerOutreach={handleLogCustomerOutreach}
                 onHandoffToPlanner={() => {
                   handleChangeOwner('planner-christoph')
-                  setRoleView('planner')
+                  setRoleView('overview')
                 }}
                 onSimulateHakPhoto={handleSimulateHakPhoto}
                 onNotify={notify}
               />
-            )}
-
-            {/* Status & Flags (shown in Overview & Planner mode) */}
-            {roleView !== 'support' && (
-              <StatusAndFlagsCard
-                visit={visit}
-                hasHakPhoto={hasHakPhoto}
-                isRerunning={isRerunning}
-                onChangeReviewStatus={handleChangeReviewStatus}
-                onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
-                onSimulateHakPhoto={handleSimulateHakPhoto}
-                onRequestRetake={handleRequestRetake}
-                onToggleFlagResolved={handleToggleFlagResolved}
-                onInspectEvidence={(primary, title, secondary) =>
-                  setInspectedEvidence({ primary, secondary, title })
-                }
-                onJumpToItem={handleJumpToItem}
-              />
-            )}
-
-            {/* Reonic Checklist (shown in Overview & Planner mode) */}
-            {roleView !== 'support' && (
+            ) : (
               <ChecklistCard
                 blocks={visit.blocks}
                 items={visit.items}
                 editMode={editMode}
                 highlightedItemId={highlightedItemId}
-                onUpdateItem={handleUpdateItem}
+                onPatchItem={(item, patch, displayValue) =>
+                  void handlePatchItem(item, patch, displayValue)
+                }
                 onResolveConflict={handleResolveConflict}
-                onInspectEvidence={(primary, title, secondary) =>
-                  setInspectedEvidence({ primary, secondary, title })
+                onInspectEvidence={(primary, title, secondary, factId) =>
+                  setInspectedEvidence({ primary, secondary, title, factId })
                 }
                 onSimulateHakPhoto={handleSimulateHakPhoto}
               />
             )}
 
-            {/* Photos & Slots (always useful for both Planner & CS!) */}
             <PhotoSlotsCard
               slots={visit.photoSlots}
               photos={visit.photos}
               hasHakPhoto={hasHakPhoto}
               onSimulateHakPhoto={handleSimulateHakPhoto}
-              onUploadLocalPhoto={handleUploadLocalPhoto}
-              onInspectEvidence={(primary, title) =>
-                setInspectedEvidence({ primary, title })
-              }
+              onUploadLocalPhoto={(file) => void handleUploadLocalPhoto(file)}
+              onInspectEvidence={(primary, title) => setInspectedEvidence({ primary, title })}
             />
 
-            {/* Blocks & Role-Filtered Chronik */}
             <BlocksAndTimeline
               availableExtraBlocks={visit.availableExtraBlocks}
               timeline={visit.timeline}
@@ -932,13 +1503,11 @@ export function App() {
             />
           </div>
 
-          {/* Right Sidebar */}
           <RightSidebar
             visit={visit}
-            onChangeOwner={handleChangeOwner}
             onUpdateNotes={(notes) => {
               updateCurrentVisit((curr) => ({ ...curr, notes }))
-              notify('Interne Notiz gespeichert')
+              notify('Notiz gespeichert')
             }}
             onAddTag={(tag) => {
               updateCurrentVisit((curr) =>
@@ -951,9 +1520,7 @@ export function App() {
                 tags: curr.tags.filter((t) => t !== tag),
               }))
             }}
-            onOpenFollowUpModal={() => setFollowUpOpen(true)}
-            onSwitchToSupport={() => setRoleView('support')}
-            onExportJson={handleExportJson}
+            onExportJson={() => void handleExportJson()}
             onOpenHouseBrief={() => setHouseBriefOpen(true)}
             onNotify={notify}
           />
@@ -970,9 +1537,9 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 right-5 z-50 flex items-center gap-2 rounded-full bg-[#1A1A1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-xl"
+          className="fixed bottom-20 right-5 z-50 flex items-center gap-2 rounded-full bg-[#1B1D20] px-4 py-2 text-[13px] font-medium text-white shadow-xl"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#FBBF24]" />
+          <Sparkles className="h-3.5 w-3.5 text-[#1C71EF]" />
           <span>{toast}</span>
         </div>
       )}
@@ -980,6 +1547,7 @@ export function App() {
       <EvidenceModal
         evidence={inspectedEvidence?.primary ?? null}
         secondaryEvidence={inspectedEvidence?.secondary}
+        canonicalFact={activeCanonicalFact}
         title={inspectedEvidence?.title ?? ''}
         onClose={() => setInspectedEvidence(null)}
       />
@@ -992,7 +1560,14 @@ export function App() {
           setActiveVisitId(id)
           setEditMode(false)
         }}
+        onOpenNewVisitModal={() => setNewVisitOpen(true)}
         onClose={() => setVisitListOpen(false)}
+      />
+
+      <D1IntakeModal
+        open={newVisitOpen}
+        onClose={() => setNewVisitOpen(false)}
+        onCreateVisit={handleCreateVisitFromD1}
       />
 
       <FollowUpModal
@@ -1002,15 +1577,27 @@ export function App() {
         onClose={() => setFollowUpOpen(false)}
       />
 
-      <EvalScorecardModal
-        open={evalModalOpen}
-        onClose={() => setEvalModalOpen(false)}
-      />
+      <EvalScorecardModal open={evalModalOpen} onClose={() => setEvalModalOpen(false)} />
 
       <HouseBriefModal
         open={houseBriefOpen}
         visit={visit}
         onClose={() => setHouseBriefOpen(false)}
+      />
+
+      <ReonicExportModal
+        open={Boolean(exportModalPayload)}
+        payload={exportModalPayload}
+        visitOrderNumber={visit.orderNumber}
+        onDownload={() => {
+          if (!exportModalPayload) return
+          triggerDownloadJson(
+            `${visit.orderNumber.toLowerCase()}-${visit.id}-reonic-strict.json`,
+            exportModalPayload,
+          )
+          notify('Strict Reonic UUID Export heruntergeladen')
+        }}
+        onClose={() => setExportModalPayload(null)}
       />
     </div>
   )

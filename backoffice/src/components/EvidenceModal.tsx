@@ -1,9 +1,12 @@
-import { Camera, CheckCircle2, Mic, ShieldAlert, X } from 'lucide-react'
+import { Camera, CheckCircle2, Layers, Mic, ShieldAlert, X } from 'lucide-react'
+import type { CanonicalFactView } from '@/types/reonic-contracts'
 import type { EvidenceItem } from '@/types/visit'
+import { AuthedImg } from '@/components/AuthedImg'
 
 interface EvidenceModalProps {
   evidence: EvidenceItem | null
   secondaryEvidence?: EvidenceItem
+  canonicalFact?: CanonicalFactView | null
   title: string
   onClose: () => void
 }
@@ -11,6 +14,7 @@ interface EvidenceModalProps {
 export function EvidenceModal({
   evidence,
   secondaryEvidence,
+  canonicalFact,
   title,
   onClose,
 }: EvidenceModalProps) {
@@ -33,6 +37,7 @@ export function EvidenceModal({
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1C71EF]">
               Beleg-Inspektor · Fact ID {evidence.fact_id}
+              {evidence.sourceType ? ` · ${evidence.sourceType}` : ''}
             </p>
             <h3 className="truncate text-[15px] font-semibold text-[#1B1D20]">{title}</h3>
           </div>
@@ -50,7 +55,7 @@ export function EvidenceModal({
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
             <div className="relative overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
-              <img
+              <AuthedImg
                 src={evidence.url}
                 alt={evidence.file ?? title}
                 className="max-h-[52vh] w-full rounded-[15px] object-contain"
@@ -69,34 +74,62 @@ export function EvidenceModal({
               <div className="flex items-center gap-2 text-[12px] font-semibold text-[#6B21A8]">
                 <Mic className="h-4 w-4" />
                 <span>
-                  Gesprächs-Segment #{evidence.segment} · {evidence.timestamp} ·{' '}
+                  {evidence.segment ? `Gesprächs-Segment #${evidence.segment} · ` : ''}
+                  {evidence.timestamp ? `${evidence.timestamp} · ` : ''}
                   {evidence.speaker ?? 'Hausbesitzer'}
                 </span>
               </div>
               <p className="text-[15px] italic leading-relaxed text-[#1A1A1A]">
-                „{evidence.quote}“
+                „{evidence.quote ?? evidence.text}“
               </p>
             </div>
           )}
 
           {/* Primary explanation */}
           <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3.5 text-[13px] space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#1A1A1A]">
                 {evidence.type === 'photo' ? (
                   <Camera className="h-4 w-4 text-[#2563EB]" />
                 ) : (
                   <Mic className="h-4 w-4 text-[#7C3AED]" />
                 )}
-                <span>{evidence.file ?? `Transkript-Segment #${evidence.segment}`}</span>
+                <span>{evidence.file ?? `Transkript-Segment #${evidence.segment ?? 1}`}</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#15803D]">
-                <CheckCircle2 className="h-3 w-3" />
-                Grounding verifiziert
-              </span>
+              <div className="flex items-center gap-1.5">
+                {typeof evidence.confidence === 'number' && (
+                  <span className="rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-medium text-[#1C71EF] tabular-nums">
+                    {Math.round(evidence.confidence * 100)} % Konfidenz
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-medium text-[#15803D]">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Grounding verifiziert
+                </span>
+              </div>
             </div>
             {evidence.text && <p className="text-[#4A4A4A]">{evidence.text}</p>}
           </div>
+
+          {/* Canonical Fact deduplication info (B2 <-> B3 linking) */}
+          {canonicalFact && (
+            <div className="rounded-xl border border-[#DCEBFF] bg-[#F5F9FF] p-3.5 text-[12.5px] space-y-1">
+              <div className="flex items-center justify-between gap-2 font-semibold text-[#155FD0]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5" />
+                  Kanonischer Fakt: {canonicalFact.canonical_key}
+                </span>
+                <span className="tabular-nums">
+                  Priorität P{canonicalFact.source_priority} ·{' '}
+                  {Math.round(canonicalFact.confidence * 100)} %
+                </span>
+              </div>
+              <p className="text-[#3F3F46]">
+                Verknüpft mit {canonicalFact.linked_item_ids.length} Checklisten-Feldern
+                {canonicalFact.locked_by_user ? ' · vom Nutzer gesperrt' : ''}.
+              </p>
+            </div>
+          )}
 
           {/* Secondary evidence (for conflicts: photo + transcript side-by-side) */}
           {secondaryEvidence && (
@@ -112,7 +145,7 @@ export function EvidenceModal({
               ) : (
                 <div className="flex items-center gap-3">
                   {secondaryEvidence.url && (
-                    <img
+                    <AuthedImg
                       src={secondaryEvidence.url}
                       alt={secondaryEvidence.file ?? 'Gegenbeleg'}
                       className="h-14 w-14 rounded-lg object-cover border border-[#E5E5E5]"

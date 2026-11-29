@@ -10,7 +10,7 @@ export const TEAM_OWNERS: OwnerOption[] = [
   },
   {
     id: 'planner-christoph',
-    name: 'Christoph Thiel',
+    name: 'Markus Weber',
     role: 'planner',
     roleLabel: 'Techn. Planung',
     initials: 'CT',
@@ -1111,7 +1111,7 @@ export const INITIAL_VISITS: VisitRecord[] = [
         time: '12:59',
         kind: 'system',
         role: 'system',
-        text: 'Vollständigkeits-Gate bestanden (100 % Pflichtfotos & Felder). Direkt an Techn. Planung (Christoph Thiel) übergeben.',
+        text: 'Vollständigkeits-Gate bestanden (100 % Pflichtfotos & Felder). Direkt an Techn. Planung (Markus Weber) übergeben.',
         badge: 'Routing → Planung',
       },
       {
@@ -1151,7 +1151,7 @@ export const INITIAL_VISITS: VisitRecord[] = [
     currentOwnerId: 'sales-jonas',
     nextActionSummary:
       'Technisch geprüft & freigegeben — liegt beim Angebots-Team (Jonas Becker) zur finalen Angebotsversendung.',
-    lastActivityLabel: 'Christoph Thiel · Freigegeben (11:24)',
+    lastActivityLabel: 'Markus Weber · Freigegeben (11:24)',
     handoffTasks: [
       {
         id: 'nc-t1',
@@ -1168,7 +1168,7 @@ export const INITIAL_VISITS: VisitRecord[] = [
         description: '0 Risiken, 100 % Belegquote — ohne Rückfragen freigegeben.',
         ownerRole: 'planner',
         done: true,
-        completedBy: 'Christoph Thiel',
+        completedBy: 'Markus Weber',
         completedAt: 'Heute 11:24',
       },
       {
@@ -1369,7 +1369,7 @@ export const INITIAL_VISITS: VisitRecord[] = [
         time: '11:24',
         kind: 'action',
         role: 'planner',
-        author: 'Christoph Thiel (Planung)',
+        author: 'Markus Weber (Planung)',
         text: 'Besuch als „Geprüft“ markiert und an das Angebots-Team (Jonas Becker) übergeben.',
         badge: 'Freigegeben',
       },
