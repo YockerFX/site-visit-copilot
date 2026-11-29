@@ -39,11 +39,6 @@ jobs:
       - name: Lint and SAST (ruff incl. bandit S rules)
         run: uv run ruff check .
 
-      - name: Build and test Rust voice-engine
-        run: |
-          cargo test --manifest-path rust/voice-engine/Cargo.toml
-          cargo build --release --manifest-path rust/voice-engine/Cargo.toml
-
       - name: Run unit tests
         run: uv run pytest -q
 

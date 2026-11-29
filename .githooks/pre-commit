@@ -15,7 +15,8 @@ fi
 AIKIDO_BIN="${HOME}/.local/bin/aikido-local-scanner"
 if [ -x "${AIKIDO_BIN}" ]; then
   REPO_ROOT="$(git rev-parse --show-toplevel)"
-  "${AIKIDO_BIN}" pre-commit-scan "${REPO_ROOT}"
+  # Generated Reonic mapping: canonical_key values like "sig.hp_indoor_1" trip the generic-key entropy rule (false positive, DECISIONS.md 2026-11-29).
+  "${AIKIDO_BIN}" pre-commit-scan --exclude app/mappings/reonic_h360_offer_en.json "${REPO_ROOT}"
 else
   echo "pre-commit: aikido-local-scanner not installed (run scripts/install-aikido-hook.sh to enable full Aikido secret scanning)." >&2
 fi
