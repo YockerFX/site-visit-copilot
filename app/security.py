@@ -5,15 +5,16 @@ Keeps static analysis (Aikido SAST / ruff S) and runtime upload guards clean.
 
 from __future__ import annotations
 
+import hmac
 import importlib
 import logging
 import os
 import re
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import MAX_AUDIO_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_BYTES
@@ -165,6 +166,36 @@ def configure_security(app: FastAPI) -> None:
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
         return response
+
+
+def verify_bearer_token(
+    authorization: str | None,
+    *,
+    raise_on_unconfigured: bool = True,
+) -> bool:
+    """Validate Authorization: Bearer <API_TOKEN> using constant-time comparison."""
+    expected = os.environ.get("API_TOKEN", "").strip()
+    if not expected:
+        if raise_on_unconfigured:
+            raise HTTPException(status_code=503, detail="API_TOKEN is not configured on the server.")
+        return False
+    if not authorization:
+        return False
+    scheme, _, provided = authorization.strip().partition(" ")
+    token = provided.strip()
+    if scheme.lower() != "bearer" or not token:
+        return False
+    return hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
+
+
+def require_api_token(authorization: Annotated[str | None, Header()] = None) -> None:
+    """FastAPI dependency enforcing bearer auth on protected /api/* routes."""
+    if not verify_bearer_token(authorization):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing bearer token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 def _reject_appledouble(filename: str) -> None:

@@ -11,6 +11,13 @@ Item IDs come from `schema.json` (fixed after reading the Reonic data).
 | `GET /api/visits/{id}` | current state: `Result` (below) incl. `progress` per step |
 | `POST /api/visits/{id}/photos` | upload additional photo → triage for this photo, then re-run fill + cross-check |
 | `PATCH /api/visits/{id}/items/{item_id}` | `{value, resolved_by: "user"}` → re-run cross-check |
+| `POST /api/visits/{id}/sync` | canonical `D2EventEnvelope` batch or native iOS `SyncBatchDTO` |
+| `POST /api/visits/{id}/submit` | iOS visit completion or Force Pass field exception override |
+| `POST /api/visits/{id}/voice-note` | audio upload (WAV/PCM) → Gradium STT → AI Layer `VisitPipeline` + SSE |
+| `POST /api/voice/transcribe` | standalone Gradium EU STT (`Authorization: Bearer <API_TOKEN>`) |
+| `POST /api/voice/speak` | standalone Gradium EU TTS WAV (`Authorization: Bearer <API_TOKEN>`) |
+| `WS /api/voice/live` | bidirectional live Gradium STT + TTS + checklist/pipeline autofill |
+| `GET /api/checklists/templates` | modular checklist template catalog (Reonic + custom) |
 | `GET /api/eval` | latest eval runs (from ClickHouse) |
 
 ## Result

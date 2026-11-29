@@ -12,9 +12,12 @@ from fastapi import FastAPI, Request
 
 from app.api.routes import register_exception_handlers, router
 from app.auth import configure_api_auth
+from app.checklists import get_registry
+from app.checklists import router as checklists_router
 from app.contracts.common import CONTRACT_VERSION
 from app.pipeline.orchestrator import VisitPipeline
 from app.security import configure_security, maybe_enable_aikido_zen
+from app.voice import router as voice_router
 
 log = logging.getLogger("app.main")
 
@@ -68,6 +71,23 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
     register_exception_handlers(application)
 
     application.include_router(router)
+    application.include_router(checklists_router)
+    application.include_router(voice_router)
+
+    @application.get("/health")
+    async def health() -> dict[str, object]:
+        active_pipeline = getattr(application.state, "pipeline", None)
+        return {
+            "status": "ok",
+            "ok": True,
+            "voice_engine": "gradium-sdk",
+            "ai_layer": True,
+            "engine_mode": (
+                active_pipeline.ch_store.engine_mode if active_pipeline is not None else "fallback_json"
+            ),
+            "templates_loaded": len(get_registry().list_templates()),
+        }
+
     return application
 
 

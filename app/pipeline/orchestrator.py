@@ -1104,6 +1104,22 @@ class VisitPipeline:
         try:
             return ai_layer_bridge.analyze_photo(data, photo_id, hint, **self._ai_kwargs())
         except Exception as exc:  # noqa: BLE001 - model step must never break the request
+            if self.ai_call is None and config.MODEL_VISION != config.MODEL_FAST:
+                log.warning(
+                    "ai_layer photo step falling back to %s after %s",
+                    config.MODEL_FAST,
+                    type(exc).__name__,
+                )
+                try:
+                    return ai_layer_bridge.analyze_photo(
+                        data, photo_id, hint, model=config.MODEL_FAST
+                    )
+                except Exception as fallback_exc:  # noqa: BLE001 - fallback must never break upload
+                    log.warning(
+                        "ai_layer photo fallback skipped (%s)",
+                        type(fallback_exc).__name__,
+                    )
+                    return [], None
             log.warning("ai_layer photo step skipped (%s)", type(exc).__name__)
             return [], None
 

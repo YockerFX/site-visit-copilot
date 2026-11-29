@@ -89,6 +89,14 @@ MODEL_LIVE: str = os.environ.get("MODEL_LIVE", "gemini-3.8-live")
 
 MOCK_GEMINI: bool = os.environ.get("MOCK_GEMINI") == "1"
 
+
+def is_mock_gemini() -> bool:
+    """Return whether Gemini calls should stay mocked, re-read dynamically for tests."""
+    raw = os.environ.get("MOCK_GEMINI")
+    if raw is None:
+        return MOCK_GEMINI
+    return raw.strip().lower() in _TRUE_VALUES
+
 # Source of facts for photos and transcripts: "ai_layer" (our quote-grounded extraction runs in
 # addition to the deterministic D2 path) or "native" (D2 path only).
 _FACT_SOURCES = frozenset({"ai_layer", "native"})

@@ -1,0 +1,26 @@
+{
+  "text": "Kunde möchte eine Wärmepumpe. Zählerschrank hat alte Schraubsicherungen.",
+  "segments": [
+    {
+      "segment": 0,
+      "speaker": "consultant",
+      "start_s": 0.0,
+      "stop_s": 2.4,
+      "text": "Kunde möchte eine Wärmepumpe."
+    },
+    {
+      "segment": 1,
+      "speaker": "consultant",
+      "start_s": 2.4,
+      "stop_s": 4.6,
+      "text": "Zählerschrank hat alte Schraubsicherungen."
+    }
+  ],
+  "language": "de",
+  "duration_ms": 4600,
+  "process_ms": 1.45,
+  "frame_count": 58,
+  "trimmed_frames": 4,
+  "residency": "region=eu",
+  "engine": "gradium-sdk"
+}
