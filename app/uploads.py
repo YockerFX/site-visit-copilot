@@ -17,7 +17,8 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 DEFAULT_MAX_UPLOAD_MB = 15
 _BYTES_PER_MB = 1024 * 1024
-_VISIT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_SAFE_VISIT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_VISIT_ID_RE = _SAFE_VISIT_ID_RE
 
 IMAGE_MEDIA_TYPES: frozenset[str] = frozenset(
     {"image/jpeg", "image/png", "image/webp", "image/heic"}
@@ -88,12 +89,6 @@ def _check_size(data: bytes, max_bytes: int | None) -> None:
         raise UploadTooLargeError(f"Upload size {len(data)} bytes exceeds limit of {limit} bytes.")
 
 
-
-
-
-
-
-
 def validate_audio_upload(
     data: bytes,
     *,
@@ -110,13 +105,20 @@ def validate_audio_upload(
 
 def erase_visit_data(visit_id: str, visits_root: Path) -> bool:
     """Delete all stored photos, transcripts, and results for a visit (GDPR erasure)."""
-    if not _VISIT_ID_RE.match(visit_id) or ".." in visit_id:
+    if not isinstance(visit_id, str) or not _SAFE_VISIT_ID_RE.fullmatch(visit_id):
         raise ValueError(f"Invalid visit_id: {visit_id!r}")
 
     root = visits_root.resolve()
     visit_dir = (root / visit_id).resolve()
     visit_json = (root / f"{visit_id}.json").resolve()
-    if not visit_dir.is_relative_to(root) or not visit_json.is_relative_to(root):
+    if (
+        visit_dir == root
+        or visit_dir.parent != root
+        or not visit_dir.is_relative_to(root)
+        or visit_json == root
+        or visit_json.parent != root
+        or not visit_json.is_relative_to(root)
+    ):
         raise ValueError("Resolved visit path escapes visits root directory.")
 
     removed = False

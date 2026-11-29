@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -11,7 +12,9 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -25,6 +28,7 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
+from app.adapters.live_copilot_bridge import LiveCopilotBridge
 from app.adapters.protocols import ClickHouseStoreProtocol
 from app.adapters.stub_ui_sse import InMemoryEventBus
 from app.adapters.visit_store import (
@@ -85,10 +89,21 @@ from app.pipeline.checklist_compiler import (
 )
 from app.pipeline.d2_ingest import D2Ingestor
 from app.pipeline.d3_engine import D3Engine, wilson_ci_lower
-from app.pipeline.facts import CanonicalFactStore, FactCandidate
+from app.pipeline.facts import (
+    CanonicalFactStore,
+    FactCandidate,
+    normalize_comparable_value,
+)
 from app.pipeline.projector import ChecklistProjector, VisitState
 from app.pipeline.rules_dag import DeterministicRulesEngine
-from app.security import safe_upload_path, validate_upload_bytes
+from app.security import (
+    is_pii_key,
+    max_upload_bytes,
+    redact_pii_text,
+    safe_upload_path,
+    validate_upload_bytes,
+)
+from app.uploads import erase_visit_data
 
 log = logging.getLogger("orchestrator")
 
@@ -96,7 +111,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_STORAGE_DIR = REPO_ROOT / "data" / "visits"
 DEFAULT_CHECKLIST_ID = "reonic_h360_offer_en"
 
-_SAFE_VISIT_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_SAFE_VISIT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_MAX_LIVE_BUNDLE_BYTES = 30 * 1024 * 1024
+_DEFAULT_CLIENT_CONFIDENCE_CAP = 0.6
 _ALLOWED_PHOTO_MIMES: frozenset[str] = frozenset(
     {
         "image/jpeg",
@@ -204,15 +221,12 @@ class UnsupportedMediaTypeError(ValidationDomainError):
 
 
 def _is_mock_gemini() -> bool:
-    raw = os.environ.get("MOCK_GEMINI")
-    if raw is not None:
-        return raw.strip() == "1"
-    return config.MOCK_GEMINI
+    return config.is_mock_gemini()
 
 
 def _validate_visit_id(visit_id: str) -> str:
     cleaned = visit_id.strip()
-    if not cleaned or not _SAFE_VISIT_ID_RE.match(cleaned) or ".." in cleaned:
+    if not cleaned or not _SAFE_VISIT_ID_RE.fullmatch(cleaned):
         raise ValidationDomainError(
             f"Invalid visit_id {visit_id!r}.",
             error_code="BAD_REQUEST",
@@ -430,6 +444,42 @@ def _find_flag_in_y(checklist_y: ChecklistYView, flag_id: str) -> FlagView | Non
     return None
 
 
+def _is_pii_canonical_key(canonical_key: str | None) -> bool:
+    """Return True if canonical_key may contain homeowner PII (DOB, customer.*, sig.*, or PII keys)."""
+    if not canonical_key:
+        return False
+    low = canonical_key.strip().lower()
+    return (
+        low == "grid.customer_dob"
+        or low.startswith(("customer.", "sig."))
+        or is_pii_key(low)
+    )
+
+
+def _format_outcome_label(value: Any) -> str:
+    """Format a candidate/ground-truth value into a compact PII-scrubbed string label."""
+    if value is None:
+        return "missing"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, (list, tuple, set)):
+        parts = [
+            redact_pii_text(str(item).strip())
+            for item in value
+            if item is not None and str(item).strip()
+        ]
+        return ", ".join(parts) if parts else "missing"
+    text = redact_pii_text(str(value).strip())
+    return text if text else "missing"
+
+
+@dataclass(slots=True)
+class _VisitState(VisitState):
+    """Per-visit orchestrator state with an isolated D2Ingestor to prevent cross-visit leakage."""
+
+    ingestor: D2Ingestor = field(default_factory=D2Ingestor)
+
+
 # ---------------------------------------------------------------------------
 # VisitPipeline Orchestrator
 # ---------------------------------------------------------------------------
@@ -463,15 +513,16 @@ class VisitPipeline:
         self.projector: ChecklistProjector = ChecklistProjector()
         self.rules_engine: DeterministicRulesEngine = DeterministicRulesEngine()
         self.adjudicator: Decision1Adjudicator = Decision1Adjudicator(self.ch_store)
+        # Default ingestor kept for backward-compatible inspection; visit processing uses state.ingestor.
         self.ingestor: D2Ingestor = D2Ingestor()
         # Override point for tests; None means the real Gemini client of the AI layer.
         self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
-        # ponytail: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
+        # Photo IDs whose AI step failed, recorded outside the lock (set ops are atomic under the GIL).
         self._analysis_failed: set[str] = set()
         self._checklists: dict[str, CompiledChecklist] = {}
-        self._visits: dict[str, VisitState] = {}
+        self._visits: dict[str, _VisitState] = {}
 
         default_compiled = self._load_default_checklist()
         self._checklists[DEFAULT_CHECKLIST_ID] = default_compiled
@@ -521,7 +572,7 @@ class VisitPipeline:
         safe_id = _validate_visit_id(visit_id)
         root = self.storage_dir.resolve()
         target = (root / safe_id).resolve()
-        if not target.is_relative_to(root):
+        if target == root or target.parent != root or not target.is_relative_to(root):
             raise ValidationDomainError("Resolved visit directory escapes storage root.")
         return target
 
@@ -608,7 +659,7 @@ class VisitPipeline:
                     idempotency_key=idempotency_key,
                     bump_revision=False,
                 )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - VisitStore mirroring must never break pipeline mutations
             log.warning(
                 "VisitStore mirror skipped for %s (%s): %s",
                 state.visit_id,
@@ -616,7 +667,7 @@ class VisitPipeline:
                 type(exc).__name__,
             )
 
-    def _load_single_visit(self, state_file: Path) -> VisitState | None:
+    def _load_single_visit(self, state_file: Path) -> _VisitState | None:
         try:
             raw = json.loads(state_file.read_text(encoding="utf-8"))
             intake = D1Intake.model_validate(raw["intake"])
@@ -671,7 +722,7 @@ class VisitPipeline:
                     "flywheel_provenance": fp,
                 }
 
-            state = VisitState(
+            state = _VisitState(
                 visit_id=str(raw["visit_id"]),
                 checklist_id=checklist_id,
                 intake=intake,
@@ -694,10 +745,12 @@ class VisitPipeline:
                 flag_dispositions=flag_disps,
                 pipeline_traces=traces,
             )
-            # Rehydrate deterministic rules + projection cleanly without bumping visit_revision.
+            for obs in state.vision_observations:
+                state.ingestor._photo_observations[obs.photo_id] = obs
+            # Rehydrate deterministic rules + projection cleanly without blocking startup on live LLM calls.
             self._recompute_state(
                 state,
-                run_adjudicator=bool(state.vision_observations or state.fact_store.all_records()),
+                run_adjudicator=False,
                 bump_revision=False,
             )
             return state
@@ -719,7 +772,7 @@ class VisitPipeline:
                 if loaded is not None:
                     self._visits[loaded.visit_id] = loaded
 
-    def _get_state(self, visit_id: str) -> VisitState:
+    def _get_state(self, visit_id: str) -> _VisitState:
         safe_id = _validate_visit_id(visit_id)
         state = self._visits.get(safe_id)
         if state is not None:
@@ -731,6 +784,11 @@ class VisitPipeline:
                 self._visits[safe_id] = loaded
                 return loaded
         raise VisitNotFoundError(visit_id)
+
+    def _visit_ingestor(self, state: VisitState) -> D2Ingestor:
+        if isinstance(state, _VisitState):
+            return state.ingestor
+        return self.ingestor
 
     def _human_signed_item_ids(self, state: VisitState) -> set[str]:
         return {
@@ -875,6 +933,68 @@ class VisitPipeline:
         except (VisitNotFoundError, ValidationDomainError):
             return 0
 
+    def has_photo(self, visit_id: str, photo_id: str) -> bool:
+        """Return True if ``photo_id`` was issued and stored by the server for ``visit_id``."""
+        if not photo_id or not photo_id.strip():
+            return False
+        try:
+            with self._lock:
+                state = self._get_state(visit_id)
+                photo = state.photos.get(photo_id)
+                return bool(photo is not None and photo.storage_uri)
+        except (VisitNotFoundError, ValidationDomainError):
+            return False
+
+    def delete_visit(self, visit_id: str) -> dict[str, Any]:
+        """GDPR right-to-erasure: purge in-memory state, SSE bus, VisitStore, disk media, and ClickHouse."""
+        safe_id = _validate_visit_id(visit_id)
+        with self._lock:
+            visit_dir = self._visit_dir(safe_id)
+            existed = (
+                safe_id in self._visits
+                or self._state_path(safe_id).is_file()
+                or visit_dir.exists()
+                or self.visit_store.has_visit(safe_id)
+            )
+            if not existed:
+                raise VisitNotFoundError(visit_id)
+
+            state = self._visits.pop(safe_id, None)
+            if state is not None:
+                for pid in state.photos:
+                    self._analysis_failed.discard(pid)
+
+            create_idem = getattr(self, "_create_idempotency", None)
+            if isinstance(create_idem, dict):
+                stale_keys = [k for k, v in create_idem.items() if v == safe_id]
+                for key in stale_keys:
+                    create_idem.pop(key, None)
+
+            self.event_bus.clear(safe_id)
+            visit_store_deleted = self.visit_store.delete_visit(safe_id)
+            disk_erased = erase_visit_data(safe_id, self.storage_dir)
+
+            ch_result: dict[str, Any] = {"deleted": False, "skipped": True}
+            delete_ch = getattr(self.ch_store, "delete_visit_data", None)
+            if callable(delete_ch):
+                try:
+                    ch_result = delete_ch(safe_id)
+                except Exception as exc:  # noqa: BLE001 - local GDPR erasure must succeed even if ClickHouse errors
+                    log.warning(
+                        "ClickHouse GDPR delete skipped for %s (%s)",
+                        safe_id,
+                        type(exc).__name__,
+                    )
+                    ch_result = {"deleted": False, "error": type(exc).__name__}
+
+            return {
+                "deleted": True,
+                "visit_id": safe_id,
+                "visit_store_deleted": visit_store_deleted,
+                "disk_erased": disk_erased,
+                "clickhouse": ch_result,
+            }
+
     def create_visit(
         self,
         d1: D1Intake,
@@ -910,7 +1030,7 @@ class VisitPipeline:
 
             fact_store = CanonicalFactStore(canonical_to_items=compiled.canonical_to_items)
             now = utc_now()
-            state = VisitState(
+            state = _VisitState(
                 visit_id=resolved_id,
                 checklist_id=compiled.checklist_id,
                 intake=d1,
@@ -1189,16 +1309,9 @@ class VisitPipeline:
                 log.warning("ai_layer transcript step skipped (%s)", type(exc).__name__)
         return out
 
-    def store_photo(
-        self,
-        visit_id: str,
-        data: bytes,
-        filename: str,
-        hint_part_id: str | None = None,
-        idempotency_key: str | None = None,
-        defer_recompute: bool = False,
-    ) -> tuple[PhotoCapturePayload, bool]:
-        """Validate, strip EXIF GPS, store photo/PDF media, dedupe by key, and emit SSE."""
+    @classmethod
+    def _validate_photo_upload(cls, data: bytes, filename: str) -> str:
+        """Validate upload magic bytes and size; map errors onto domain HTTP exceptions."""
         try:
             mime_type = validate_upload_bytes(data, filename)
         except ValueError as exc:
@@ -1224,6 +1337,121 @@ class VisitPipeline:
             raise UnsupportedMediaTypeError(
                 f"MIME type {mime_type!r} is not allowed on the photo endpoint."
             )
+        return mime_type
+
+    def _persist_uploaded_photo(
+        self,
+        state: VisitState,
+        *,
+        clean_bytes: bytes,
+        filename: str,
+        mime_type: str,
+        stored_mime: str,
+        hint_part_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> tuple[PhotoCapturePayload, bytes, bool, str | None]:
+        """Dedupe, persist sanitized photo bytes under lock with a server-issued UUID, and add slot candidate."""
+        effective_key = (
+            idempotency_key.strip()
+            if idempotency_key and idempotency_key.strip()
+            else None
+        )
+        if effective_key and effective_key in state.photo_idempotency:
+            existing_photo_id = state.photo_idempotency[effective_key]
+            existing = state.photos.get(existing_photo_id)
+            if existing is not None:
+                return existing, b"", True, effective_key
+
+        stored_filename = (
+            Path(filename).with_suffix(".jpg").name
+            if mime_type == "image/heic" and stored_mime == "image/jpeg"
+            else Path(filename).name
+        )
+
+        media_dir = self._media_dir(state.visit_id)
+        media_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            saved_path = safe_upload_path(media_dir, stored_filename)
+        except ValueError as exc:
+            raise UnsupportedMediaTypeError(str(exc)) from exc
+
+        saved_path.write_bytes(clean_bytes)
+        sha256_hex = hashlib.sha256(clean_bytes).hexdigest()
+        photo_id = f"photo-{uuid.uuid4().hex[:12]}"
+
+        payload = PhotoCapturePayload(
+            photo_id=photo_id,
+            filename=stored_filename,
+            mime_type=stored_mime,  # type: ignore[arg-type]
+            sha256=sha256_hex,
+            byte_size=len(clean_bytes),
+            hint_part_id=hint_part_id,
+            storage_uri=str(saved_path),
+        )
+        state.photos[photo_id] = payload
+        if effective_key:
+            state.photo_idempotency[effective_key] = photo_id
+
+        if hint_part_id:
+            state.fact_store.add_candidate(
+                FactCandidate(
+                    fact_id=f"photo_slot:{photo_id}:{hint_part_id}",
+                    canonical_key=f"photo_slot.{hint_part_id}",
+                    value=[photo_id],
+                    source_type="photo",
+                    source_id=photo_id,
+                    confidence=0.95,
+                    photo_id=photo_id,
+                )
+            )
+        return payload, clean_bytes, False, effective_key
+
+    def _attach_ai_photo_result(
+        self,
+        state: VisitState,
+        photo_id: str,
+        ai_candidates: list[FactCandidate],
+        ai_vision_obs: VisionObservationPayload | None,
+    ) -> None:
+        """Attach AI-layer candidates, failed-analysis flag state, and slot/quality observation under lock."""
+        if photo_id in self._analysis_failed:
+            self._analysis_failed.discard(photo_id)
+            state.analysis_failed_photos.add(photo_id)
+        for cand in ai_candidates:
+            state.fact_store.add_candidate(cand)
+        if ai_vision_obs is None:
+            return
+        state.vision_observations.append(ai_vision_obs)
+        # Route detected Reonic ImagePart slots and compute 4-part photo_quality.*
+        # checkboxes without duplicating FactCandidates already added with `ai:` IDs + bbox.
+        has_door_cand = any(
+            c.canonical_key == "electrical.meter_cabinet_door_closed"
+            for c in ai_candidates
+        )
+        slot_quality_obs = ai_vision_obs.model_copy(
+            update={
+                "extracted_facts": {},
+                "hazards_detected": [],
+                "door_closed_detected": (
+                    False if has_door_cand else ai_vision_obs.door_closed_detected
+                ),
+            }
+        )
+        ingestor = self._visit_ingestor(state)
+        ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
+        ingestor._photo_observations[photo_id] = ai_vision_obs
+
+    def store_photo(
+        self,
+        visit_id: str,
+        data: bytes,
+        filename: str,
+        hint_part_id: str | None = None,
+        idempotency_key: str | None = None,
+        defer_recompute: bool = False,
+    ) -> tuple[PhotoCapturePayload, bool]:
+        """Validate, strip EXIF GPS, store photo/PDF media, dedupe by key, and emit SSE."""
+        mime_type = self._validate_photo_upload(data, filename)
 
         effective_key = (
             idempotency_key.strip()
@@ -1240,61 +1468,25 @@ class VisitPipeline:
 
         # Decode and strip EXIF/GPS outside the global lock so large images do not stall other requests.
         clean_bytes, stored_mime = _strip_exif_and_transpose(data, mime_type)
-        stored_filename = (
-            Path(filename).with_suffix(".jpg").name
-            if mime_type == "image/heic" and stored_mime == "image/jpeg"
-            else Path(filename).name
-        )
 
         with self._lock:
             state = self._get_state(visit_id)
-            if effective_key and effective_key in state.photo_idempotency:
-                existing_photo_id = state.photo_idempotency[effective_key]
-                existing = state.photos.get(existing_photo_id)
-                if existing is not None:
-                    return existing, True
-
-            media_dir = self._media_dir(state.visit_id)
-            media_dir.mkdir(parents=True, exist_ok=True)
-            try:
-                saved_path = safe_upload_path(media_dir, stored_filename)
-            except ValueError as exc:
-                raise UnsupportedMediaTypeError(str(exc)) from exc
-
-            saved_path.write_bytes(clean_bytes)
-            sha256_hex = hashlib.sha256(clean_bytes).hexdigest()
-            photo_id = f"photo-{uuid.uuid4().hex[:12]}"
-
-            payload = PhotoCapturePayload(
-                photo_id=photo_id,
-                filename=stored_filename,
-                mime_type=stored_mime,  # type: ignore[arg-type]
-                sha256=sha256_hex,
-                byte_size=len(clean_bytes),
+            payload, persisted_bytes, deduped, effective_key = self._persist_uploaded_photo(
+                state,
+                clean_bytes=clean_bytes,
+                filename=filename,
+                mime_type=mime_type,
+                stored_mime=stored_mime,
                 hint_part_id=hint_part_id,
-                storage_uri=str(saved_path),
+                idempotency_key=idempotency_key,
             )
-            state.photos[photo_id] = payload
-            if effective_key:
-                state.photo_idempotency[effective_key] = photo_id
-
-            changed_items: list[str] = []
-            if hint_part_id:
-                state.fact_store.add_candidate(
-                    FactCandidate(
-                        fact_id=f"photo_slot:{photo_id}:{hint_part_id}",
-                        canonical_key=f"photo_slot.{hint_part_id}",
-                        value=[photo_id],
-                        source_type="photo",
-                        source_id=photo_id,
-                        confidence=0.95,
-                        photo_id=photo_id,
-                    )
-                )
+            if deduped:
+                return payload, True
+            photo_id = payload.photo_id
 
         # Model call runs without the pipeline lock so other requests are not blocked.
         ai_candidates, ai_vision_obs = self._ai_photo_analysis(
-            clean_bytes,
+            persisted_bytes,
             stored_mime,
             photo_id,
             hint_part_id,
@@ -1303,31 +1495,9 @@ class VisitPipeline:
 
         with self._lock:
             state = self._get_state(visit_id)
-            if photo_id in self._analysis_failed:
-                self._analysis_failed.discard(photo_id)
-                state.analysis_failed_photos.add(photo_id)
-            for cand in ai_candidates:
-                state.fact_store.add_candidate(cand)
-            if ai_vision_obs is not None:
-                state.vision_observations.append(ai_vision_obs)
-                # Route detected Reonic ImagePart slots and compute 4-part photo_quality.*
-                # checkboxes without duplicating FactCandidates already added with `ai:` IDs + bbox.
-                has_door_cand = any(
-                    c.canonical_key == "electrical.meter_cabinet_door_closed"
-                    for c in ai_candidates
-                )
-                slot_quality_obs = ai_vision_obs.model_copy(
-                    update={
-                        "extracted_facts": {},
-                        "hazards_detected": [],
-                        "door_closed_detected": (
-                            False if has_door_cand else ai_vision_obs.door_closed_detected
-                        ),
-                    }
-                )
-                self.ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
-                self.ingestor._photo_observations[photo_id] = ai_vision_obs
+            self._attach_ai_photo_result(state, photo_id, ai_candidates, ai_vision_obs)
 
+            changed_items: list[str] = []
             if not defer_recompute:
                 _, _, changed_items = self._recompute_state(
                     state, run_adjudicator=True, bump_revision=True
@@ -1358,6 +1528,269 @@ class VisitPipeline:
                 )
             )
             return payload, False
+
+    def store_photos_batch(
+        self,
+        visit_id: str,
+        items: Sequence[tuple[bytes, str, str | None, str | None]],
+        *,
+        defer_recompute: bool = False,
+        max_workers: int = 5,
+    ) -> list[PhotoCapturePayload]:
+        """Store multiple photos, run AI photo analysis concurrently, and recompute once."""
+        if not items:
+            return []
+
+        validated: list[tuple[bytes, str, str, str, str | None, str | None]] = []
+        for data, filename, hint, idem in items:
+            mime_type = self._validate_photo_upload(data, filename)
+            clean_bytes, stored_mime = _strip_exif_and_transpose(data, mime_type)
+            validated.append((clean_bytes, filename, mime_type, stored_mime, hint, idem))
+
+        stored_results: list[PhotoCapturePayload] = []
+        pending_ai: list[tuple[str, bytes, str, str | None, str | None]] = []
+
+        with self._lock:
+            state = self._get_state(visit_id)
+            for clean_bytes, filename, mime_type, stored_mime, hint, idem in validated:
+                payload, persisted_bytes, deduped, effective_key = self._persist_uploaded_photo(
+                    state,
+                    clean_bytes=clean_bytes,
+                    filename=filename,
+                    mime_type=mime_type,
+                    stored_mime=stored_mime,
+                    hint_part_id=hint,
+                    idempotency_key=idem,
+                )
+                stored_results.append(payload)
+                if not deduped:
+                    pending_ai.append(
+                        (payload.photo_id, persisted_bytes, stored_mime, hint, effective_key)
+                    )
+
+        # Run AI vision triage/extraction concurrently across all new photos outside the lock.
+        ai_outputs: list[tuple[str, list[FactCandidate], VisionObservationPayload | None]] = []
+        if pending_ai:
+            worker_count = max(1, min(max_workers, len(pending_ai)))
+            if worker_count == 1:
+                pid, cbytes, mtype, hint, _ = pending_ai[0]
+                cands, obs = self._ai_photo_analysis(
+                    cbytes, mtype, pid, hint, defer_recompute=False
+                )
+                ai_outputs.append((pid, cands, obs))
+            else:
+                with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                    futures = [
+                        (
+                            pid,
+                            pool.submit(
+                                self._ai_photo_analysis,
+                                cbytes,
+                                mtype,
+                                pid,
+                                hint,
+                                defer_recompute=False,
+                            ),
+                        )
+                        for pid, cbytes, mtype, hint, _ in pending_ai
+                    ]
+                    for pid, fut in futures:
+                        cands, obs = fut.result()
+                        ai_outputs.append((pid, cands, obs))
+
+        with self._lock:
+            state = self._get_state(visit_id)
+            for pid, cands, obs in ai_outputs:
+                self._attach_ai_photo_result(state, pid, cands, obs)
+
+            changed_items: list[str] = []
+            if not defer_recompute and pending_ai:
+                _, _, changed_items = self._recompute_state(
+                    state, run_adjudicator=True, bump_revision=True
+                )
+            elif pending_ai:
+                state.updated_at = utc_now()
+
+            self._persist_visit(state)
+            if state.last_checklist_y is not None:
+                for pid, _, _, hint, effective_key in pending_ai:
+                    self._mirror_to_visit_store(
+                        state,
+                        state.last_checklist_y,
+                        event_type="d2_event",
+                        idempotency_key=effective_key,
+                        event_payload={
+                            "kind": "photo_stored",
+                            "photo_id": pid,
+                            "hint_part_id": hint,
+                        },
+                    )
+            if pending_ai:
+                self.event_bus.publish_sync(
+                    SSEEventPayload(
+                        event_type="photo_processed",
+                        visit_id=state.visit_id,
+                        visit_revision=state.visit_revision,
+                        changed_item_ids=changed_items,
+                        message=f"Stored batch of {len(pending_ai)} photo(s).",
+                    )
+                )
+        return stored_results
+
+    def ingest_live_bundle(
+        self,
+        visit_id: str,
+        bundle: dict[str, Any],
+        *,
+        defer_recompute: bool = False,
+        run_photo_ai: bool = False,
+        max_workers: int = 5,
+        client_confidence_cap: float | None = _DEFAULT_CLIENT_CONFIDENCE_CAP,
+    ) -> SyncBatchResponse:
+        """Ingest a Vision Duo (`live-copilot`) session bundle with strict upload and trust-boundary guards."""
+        normalized_bundle: dict[str, Any] = dict(bundle)
+        session_id = str((bundle.get("session") or {}).get("id", "0"))
+        raw_photos = [dict(p) for p in (bundle.get("photos") or []) if isinstance(p, dict)]
+        raw_observations = [
+            dict(o) for o in (bundle.get("observations") or []) if isinstance(o, dict)
+        ]
+        raw_flags = [dict(f) for f in (bundle.get("flags") or []) if isinstance(f, dict)]
+
+        single_max_bytes = max_upload_bytes()
+        max_b64_len = ((single_max_bytes * 4) // 3) + 16
+        total_decoded_bytes = 0
+        decoded_photos: list[tuple[int, str, bytes, str, str, str | None]] = []
+
+        for idx, photo in enumerate(raw_photos):
+            # Trust boundary: strip client-supplied filesystem paths or storage URIs.
+            photo.pop("path", None)
+            photo.pop("storage_uri", None)
+
+            raw_b64 = photo.pop("image_base64", None)
+            if not isinstance(raw_b64, str) or not raw_b64.strip():
+                continue
+            b64_body = raw_b64.strip()
+            if b64_body.startswith("data:") and "," in b64_body:
+                b64_body = b64_body.split(",", 1)[1]
+            if len(b64_body) > max_b64_len:
+                raise ValidationDomainError(
+                    f"Bundle photo index {idx} exceeds maximum allowed size.",
+                    error_code="PAYLOAD_TOO_LARGE",
+                )
+            try:
+                raw_bytes = base64.b64decode(b64_body, validate=True)
+            except (ValueError, TypeError) as exc:
+                raise ValidationDomainError(
+                    f"Invalid image_base64 payload for bundle photo index {idx}.",
+                    error_code="BAD_REQUEST",
+                ) from exc
+
+            total_decoded_bytes += len(raw_bytes)
+            if total_decoded_bytes > _MAX_LIVE_BUNDLE_BYTES:
+                raise ValidationDomainError(
+                    "Cumulative live-bundle photo payload exceeds 30 MiB limit.",
+                    error_code="PAYLOAD_TOO_LARGE",
+                )
+
+            filename = str(photo.get("filename") or f"live_photo_{idx}.jpg")
+            mime_type = self._validate_photo_upload(raw_bytes, filename)
+            clean_bytes, stored_mime = _strip_exif_and_transpose(raw_bytes, mime_type)
+            client_photo_id = str(photo.get("photo_id") or f"lcb_photo_{idx}")
+            hint = str(photo.get("slot_id") or photo.get("hint_part_id") or "").strip() or None
+            decoded_photos.append((idx, client_photo_id, clean_bytes, mime_type, stored_mime, hint))
+
+        pending_ai: list[tuple[str, bytes, str, str | None]] = []
+        client_to_server_photo_id: dict[str, str] = {}
+        server_persisted_ids: set[str] = set()
+
+        if decoded_photos:
+            with self._lock:
+                state = self._get_state(visit_id)
+                for idx, client_photo_id, clean_bytes, mime_type, stored_mime, hint in decoded_photos:
+                    filename = str(raw_photos[idx].get("filename") or f"live_photo_{idx}.jpg")
+                    payload, persisted_bytes, deduped, _ = self._persist_uploaded_photo(
+                        state,
+                        clean_bytes=clean_bytes,
+                        filename=filename,
+                        mime_type=mime_type,
+                        stored_mime=stored_mime,
+                        hint_part_id=None,  # slot routing comes via LiveCopilotBridge envelopes
+                        idempotency_key=f"lcb_media:{visit_id}:{session_id}:{client_photo_id}",
+                    )
+                    server_pid = payload.photo_id
+                    client_to_server_photo_id[client_photo_id] = server_pid
+                    server_persisted_ids.add(server_pid)
+                    raw_photos[idx]["photo_id"] = server_pid
+                    raw_photos[idx]["filename"] = payload.filename
+                    raw_photos[idx]["path"] = payload.storage_uri
+                    if run_photo_ai and not deduped:
+                        pending_ai.append((server_pid, persisted_bytes, stored_mime, hint))
+                self._persist_visit(state)
+
+        # Remap client photo references in observations and flags to server-issued UUIDs.
+        if client_to_server_photo_id:
+            for obs in raw_observations:
+                ref_pid = obs.get("photo_id")
+                if isinstance(ref_pid, str) and ref_pid in client_to_server_photo_id:
+                    obs["photo_id"] = client_to_server_photo_id[ref_pid]
+            for flg in raw_flags:
+                ref_pid = flg.get("photo_id")
+                if isinstance(ref_pid, str) and ref_pid in client_to_server_photo_id:
+                    flg["photo_id"] = client_to_server_photo_id[ref_pid]
+
+        if pending_ai:
+            ai_outputs: list[tuple[str, list[FactCandidate], VisionObservationPayload | None]] = []
+            with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(pending_ai)))) as pool:
+                futures = [
+                    (
+                        pid,
+                        pool.submit(
+                            self._ai_photo_analysis,
+                            cbytes,
+                            mtype,
+                            pid,
+                            hint,
+                            defer_recompute=False,
+                        ),
+                    )
+                    for pid, cbytes, mtype, hint in pending_ai
+                ]
+                for pid, fut in futures:
+                    cands, obs = fut.result()
+                    ai_outputs.append((pid, cands, obs))
+            with self._lock:
+                state = self._get_state(visit_id)
+                for pid, cands, obs in ai_outputs:
+                    self._attach_ai_photo_result(state, pid, cands, obs)
+
+        normalized_bundle["photos"] = raw_photos
+        normalized_bundle["observations"] = raw_observations
+        normalized_bundle["flags"] = raw_flags
+        with self._lock:
+            state = self._get_state(visit_id)
+            ingestor = self._visit_ingestor(state)
+        bridge = LiveCopilotBridge(ingestor=ingestor)
+        envelopes = bridge.translate_bundle(visit_id, normalized_bundle)
+
+        hardened_envelopes: list[D2EventEnvelope] = []
+        for env in envelopes:
+            body = env.payload
+            if isinstance(body, VisionObservationPayload) and client_confidence_cap is not None:
+                body = body.model_copy(
+                    update={"confidence": min(body.confidence, client_confidence_cap)}
+                )
+            elif isinstance(body, PhotoCapturePayload) and body.photo_id not in server_persisted_ids:
+                body = body.model_copy(update={"storage_uri": None})
+            hardened_envelopes.append(env.model_copy(update={"payload": body}))
+
+        return self.sync_events(
+            visit_id,
+            SyncBatchRequest(
+                client_id="live-copilot",
+                defer_recompute=defer_recompute,
+                events=hardened_envelopes,
+            ),
+        )
 
     def get_photo_bytes(self, visit_id: str, photo_id: str) -> tuple[bytes, str, str]:
         """Return ``(raw_bytes, mime_type, filename)`` for a stored visit photo/PDF."""
@@ -1411,7 +1844,8 @@ class VisitPipeline:
 
             if fresh_envelopes:
                 t_ing = time.perf_counter()
-                ing_accepted, ing_deduped, _touched_keys = self.ingestor.ingest_envelopes(
+                ingestor = self._visit_ingestor(state)
+                ing_accepted, ing_deduped, _touched_keys = ingestor.ingest_envelopes(
                     fresh_envelopes,
                     state.fact_store,
                     # the AI layer extraction replaces the D2 LLM augmentation (would duplicate it)
@@ -1591,6 +2025,12 @@ class VisitPipeline:
             elif patch.action == "unlock":
                 sib_ov["locked_by_user"] = False
                 sib_ov["not_applicable"] = False
+                sib_ov["cleared"] = False
+                sib_ov["signed"] = False
+                sib_ov.pop("selected_part_id", None)
+                sib_ov.pop("text_value", None)
+                sib_ov.pop("checked_parts", None)
+                sib_ov.pop("attachment_ids_by_part", None)
             elif patch.action == "set_value":
                 sib_ov["locked_by_user"] = True
                 sib_ov["not_applicable"] = False
@@ -1628,6 +2068,131 @@ class VisitPipeline:
             updated_siblings.append(sib_id)
 
         return updated_siblings
+
+    def _capture_prior_item_prediction(
+        self,
+        state: VisitState,
+        item_id: str,
+        canonical_key: str | None,
+        item_type: str,
+        valid_parts: dict[str, Any],
+        part_id: str | None = None,
+    ) -> tuple[Any, float | None]:
+        """Snapshot AI pipeline's prior prediction & confidence before a human override."""
+        prior_dec = (
+            state.adjudication_result.item_decisions.get(item_id)
+            if state.adjudication_result is not None
+            else None
+        )
+        prior_rec = state.fact_store.get_record(canonical_key) if canonical_key else None
+        if prior_rec is None and item_type == "Image" and part_id:
+            prior_rec = state.fact_store.get_record(f"photo_slot.{part_id}")
+
+        prior_val: Any = None
+        if prior_dec is not None:
+            if item_type == "Radio" and prior_dec.selected_part_id in valid_parts:
+                prior_val = valid_parts[prior_dec.selected_part_id].label
+            elif item_type == "Checkbox" and prior_dec.checked_part_ids:
+                prior_val = [
+                    valid_parts[pid].label
+                    for pid in prior_dec.checked_part_ids
+                    if pid in valid_parts
+                ]
+            elif prior_dec.value is not None:
+                prior_val = prior_dec.value
+
+        if prior_val is None and prior_rec is not None and prior_rec.status != "missing":
+            prior_val = prior_rec.resolved_value
+
+        prior_prob: float | None = None
+        if prior_dec is not None and prior_dec.confidence is not None:
+            prior_prob = float(prior_dec.confidence)
+        elif prior_rec is not None and prior_rec.status != "missing":
+            prior_prob = float(prior_rec.confidence)
+
+        return prior_val, prior_prob
+
+    def _log_human_feedback_outcome(
+        self,
+        *,
+        visit_id: str,
+        question_id: str,
+        question_type: str,
+        canonical_key: str | None,
+        prior_value: Any,
+        prior_prob: float | None,
+        ground_truth_value: Any,
+        is_correct_override: bool | None = None,
+    ) -> None:
+        """Emit pseudonymous closed-loop human_feedback_outcome telemetry (zero PII, never raises)."""
+        try:
+            if is_correct_override is not None:
+                is_correct = bool(is_correct_override)
+            elif prior_value is None:
+                is_correct = False
+            else:
+                is_correct = (
+                    normalize_comparable_value(prior_value)
+                    == normalize_comparable_value(ground_truth_value)
+                )
+
+            if _is_pii_canonical_key(canonical_key):
+                predicted_label = "[REDACTED]"
+                ground_truth_label = "[REDACTED]"
+            else:
+                predicted_label = _format_outcome_label(prior_value)[:128]
+                ground_truth_label = _format_outcome_label(ground_truth_value)[:128]
+
+            prob = round(
+                max(0.0, min(0.9999, float(prior_prob if prior_prob is not None else 0.5))),
+                4,
+            )
+            self.ch_store.log_decision_event(
+                call_id=f"human-fb-{uuid.uuid4().hex[:12]}",
+                visit_id=visit_id,
+                model_name=config.MODEL_DECISION,
+                stage="human_feedback_outcome",
+                question_id=question_id[:64],
+                question_type=question_type,
+                predicted_label=predicted_label,
+                predicted_prob=prob,
+                is_first_in_call=True,
+                call_latency_ms=0,
+                input_tokens=0,
+                output_tokens=0,
+                cost_usd=0.0,
+                baseline_all_llm_cost_usd=0.0,
+                is_correct=is_correct,
+                ground_truth_label=ground_truth_label,
+            )
+        except Exception as exc:  # noqa: BLE001 - telemetry must never break PATCH
+            log.warning(
+                "Closed-loop feedback outcome logging skipped for %s (%s): %s",
+                visit_id,
+                question_id,
+                type(exc).__name__,
+            )
+
+    def _find_locking_signature_id(self, state: VisitState, item_id: str) -> str | None:
+        """Return the ID of a signed locksSegment SignatureItem in the same segment, if any."""
+        meta = state.compiled.items_by_id.get(item_id)
+        if meta is None:
+            return None
+        blocks = state.compiled.checklist.blocks
+        if not (0 <= meta.block_index < len(blocks)):
+            return None
+        segments = blocks[meta.block_index].segments
+        if not (0 <= meta.segment_index < len(segments)):
+            return None
+        for seg_item in segments[meta.segment_index].items:
+            if (
+                isinstance(seg_item, SignatureItem)
+                and seg_item.locksSegment
+                and seg_item.id != item_id
+                and state.manual_overrides.get(seg_item.id, {}).get("signed") is True
+            ):
+                return seg_item.id
+        return None
 
     def patch_item(
         self,
@@ -1668,15 +2233,28 @@ class VisitPipeline:
                     actual=actual_rev,
                 )
 
+            # Enforce Reonic SignatureItem.locksSegment invariant.
+            if patch.action in {"set_value", "clear", "mark_not_applicable"}:
+                locking_sig_id = self._find_locking_signature_id(state, item_id)
+                if locking_sig_id is not None:
+                    raise ValidationDomainError(
+                        f"Segment is locked by signed signature {locking_sig_id!r}; unlock or clear the signature first.",
+                        error_code="SEGMENT_LOCKED",
+                        detail={
+                            "item_id": item_id,
+                            "locking_signature_id": locking_sig_id,
+                        },
+                    )
+
             item_type = meta.item_type if meta is not None else existing_view.item_type  # type: ignore[union-attr]
             canonical_key = meta.canonical_key if meta is not None else None
             valid_parts = {p.part_id: p for p in meta.parts} if meta is not None else {}
 
             # Validate action & payload against item type.
             if item_type == "Signature":
-                if patch.action not in {"sign", "clear", "mark_not_applicable"}:
+                if patch.action not in {"sign", "clear", "unlock", "mark_not_applicable"}:
                     raise ValidationDomainError(
-                        "Signature items only accept action='sign', 'clear', or 'mark_not_applicable'.",
+                        "Signature items only accept action='sign', 'clear', 'unlock', or 'mark_not_applicable'.",
                         error_code="BAD_REQUEST",
                     )
                 if patch.action == "sign" and not (patch.signer_name and patch.signer_name.strip()):
@@ -1735,6 +2313,20 @@ class VisitPipeline:
                         error_code="BAD_REQUEST",
                     )
 
+            # Snapshot AI prediction before applying human edit for closed-loop telemetry.
+            prior_val_for_fb: Any = None
+            prior_prob_for_fb: float | None = None
+            ground_truth_for_fb: Any = None
+            if patch.action == "set_value":
+                prior_val_for_fb, prior_prob_for_fb = self._capture_prior_item_prediction(
+                    state,
+                    item_id=item_id,
+                    canonical_key=canonical_key,
+                    item_type=item_type,
+                    valid_parts=valid_parts,
+                    part_id=patch.part_id,
+                )
+
             # Mutate manual_overrides and CanonicalFactStore.
             ov = dict(state.manual_overrides.get(item_id) or {})
             if patch.action == "sign":
@@ -1779,6 +2371,11 @@ class VisitPipeline:
                 ov["locked_by_user"] = False
                 ov["not_applicable"] = False
                 ov["cleared"] = False
+                ov["signed"] = False
+                ov.pop("selected_part_id", None)
+                ov.pop("text_value", None)
+                ov.pop("checked_parts", None)
+                ov.pop("attachment_ids_by_part", None)
                 if canonical_key:
                     state.fact_store.unlock_fact(canonical_key)
             elif patch.action == "set_value":
@@ -1790,8 +2387,9 @@ class VisitPipeline:
 
                 if item_type == "Radio" and patch.selected_part_id:
                     ov["selected_part_id"] = patch.selected_part_id
+                    chosen_label = valid_parts[patch.selected_part_id].label
+                    ground_truth_for_fb = chosen_label
                     if canonical_key:
-                        chosen_label = valid_parts[patch.selected_part_id].label
                         state.fact_store.pin_human_value(
                             canonical_key=canonical_key,
                             value=chosen_label,
@@ -1800,6 +2398,7 @@ class VisitPipeline:
                         )
                 elif item_type == "Freetext":
                     ov["text_value"] = patch.text_value
+                    ground_truth_for_fb = patch.text_value
                     if canonical_key:
                         state.fact_store.pin_human_value(
                             canonical_key=canonical_key,
@@ -1811,12 +2410,13 @@ class VisitPipeline:
                     checked_map = dict(ov.get("checked_parts") or {})
                     checked_map[patch.part_id] = bool(patch.checked)
                     ov["checked_parts"] = checked_map
+                    selected_labels = [
+                        valid_parts[pid].label
+                        for pid, is_on in checked_map.items()
+                        if is_on and pid in valid_parts
+                    ]
+                    ground_truth_for_fb = selected_labels
                     if canonical_key:
-                        selected_labels = [
-                            valid_parts[pid].label
-                            for pid, is_on in checked_map.items()
-                            if is_on and pid in valid_parts
-                        ]
                         state.fact_store.pin_human_value(
                             canonical_key=canonical_key,
                             value=selected_labels,
@@ -1827,6 +2427,7 @@ class VisitPipeline:
                     att_map = dict(ov.get("attachment_ids_by_part") or {})
                     att_map[patch.part_id] = list(patch.attachment_ids)
                     ov["attachment_ids_by_part"] = att_map
+                    ground_truth_for_fb = list(patch.attachment_ids)
                     state.fact_store.pin_human_value(
                         canonical_key=f"photo_slot.{patch.part_id}",
                         value=list(patch.attachment_ids),
@@ -1880,6 +2481,16 @@ class VisitPipeline:
                     message=f"Item {item_id} updated by {patch.actor} ({patch.action}).",
                 )
             )
+            if patch.action == "set_value":
+                self._log_human_feedback_outcome(
+                    visit_id=state.visit_id,
+                    question_id=canonical_key or item_id,
+                    question_type="choice" if item_type in {"Radio", "Checkbox"} else "noul",
+                    canonical_key=canonical_key,
+                    prior_value=prior_val_for_fb,
+                    prior_prob=prior_prob_for_fb,
+                    ground_truth_value=ground_truth_for_fb,
+                )
             return updated_item
 
     def patch_flag(
@@ -1933,16 +2544,30 @@ class VisitPipeline:
                         card.status = "confirmed" if patch.status == "confirmed" else "dismissed"
                         updated_cards.append(card.model_copy(deep=True))
 
-            # Optional inline item override carried on FlagPatchRequest.
+            # Snapshot prior override item prediction before applying inline FlagPatchRequest override.
+            ov_prior_key: str | None = None
+            ov_prior_val: Any = None
+            ov_prior_prob: float | None = None
             if patch.override_item_id and patch.override_value is not None:
                 ov_meta = state.compiled.items_by_id.get(patch.override_item_id)
                 if ov_meta is not None:
-                    state.fact_store.pin_human_value(
-                        canonical_key=ov_meta.canonical_key,
-                        value=patch.override_value,
-                        actor=patch.actor,
-                        note=patch.resolution_note,
+                    ov_prior_key = ov_meta.canonical_key
+                    ov_valid_parts = {p.part_id: p for p in ov_meta.parts}
+                    ov_prior_val, ov_prior_prob = self._capture_prior_item_prediction(
+                        state,
+                        item_id=patch.override_item_id,
+                        canonical_key=ov_prior_key,
+                        item_type=ov_meta.item_type,
+                        valid_parts=ov_valid_parts,
+                        part_id=patch.override_part_id,
                     )
+                    if ov_meta.canonical_key:
+                        state.fact_store.pin_human_value(
+                            canonical_key=ov_meta.canonical_key,
+                            value=patch.override_value,
+                            actor=patch.actor,
+                            note=patch.resolution_note,
+                        )
                     ov_entry = dict(state.manual_overrides.get(patch.override_item_id) or {})
                     ov_entry["locked_by_user"] = True
                     ov_entry["actor"] = patch.actor
@@ -2011,6 +2636,38 @@ class VisitPipeline:
                             else "D3 insights updated."
                         ),
                     )
+                )
+
+            if rule_code and patch.status in {"confirmed", "dismissed"}:
+                badge_confs = [
+                    float(b.confidence)
+                    for b in target_flag.provenance
+                    if b.confidence is not None
+                ]
+                flag_prior_prob = (
+                    max(badge_confs)
+                    if badge_confs
+                    else (flywheel.posterior_before if flywheel is not None else 0.85)
+                )
+                self._log_human_feedback_outcome(
+                    visit_id=state.visit_id,
+                    question_id=f"flag:{rule_code}",
+                    question_type="noul",
+                    canonical_key=None,
+                    prior_value="confirmed",
+                    prior_prob=flag_prior_prob,
+                    ground_truth_value=patch.status,
+                    is_correct_override=(patch.status == "confirmed"),
+                )
+            if patch.override_item_id and patch.override_value is not None:
+                self._log_human_feedback_outcome(
+                    visit_id=state.visit_id,
+                    question_id=ov_prior_key or patch.override_item_id,
+                    question_type="choice",
+                    canonical_key=ov_prior_key,
+                    prior_value=ov_prior_val,
+                    prior_prob=ov_prior_prob,
+                    ground_truth_value=patch.override_value,
                 )
 
             return updated_flag

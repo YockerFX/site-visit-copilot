@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import logging
 import os
@@ -30,7 +31,7 @@ from fastapi import (
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import config, security
 from app.adapters.visit_store import SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE
@@ -38,6 +39,7 @@ from app.adapters.visit_store import VisitEvent
 from app.contracts.d2_ingest import (
     PhotoCapturePayload,
     SyncBatchRequest,
+    SyncBatchResponse,
     SyncPackResponse,
 )
 from app.contracts.reonic_schema import Checklist
@@ -79,6 +81,7 @@ _SAFE_CHECKLIST_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _UPLOAD_CHUNK_BYTES = 64 * 1024
 _DEFAULT_MAX_UPLOAD_MB = 15.0
 _DEFAULT_MAX_PHOTOS_PER_VISIT = 60
+_MAX_BATCH_UPLOAD_BYTES = 60 * 1024 * 1024
 
 
 def _max_upload_bytes() -> int:
@@ -139,10 +142,7 @@ def _error_json(
 
 
 def _is_mock_gemini() -> bool:
-    raw = os.environ.get("MOCK_GEMINI")
-    if raw is not None:
-        return raw.strip() == "1"
-    return config.MOCK_GEMINI
+    return config.is_mock_gemini()
 
 
 def _sanitize_disposition_filename(filename: str) -> str:
@@ -214,7 +214,23 @@ class IOSSubmitVisitIn(BaseModel):
     submission_completeness: str = Field(default="complete", pattern=r"^(complete|exception)$")
     exception_reason: str | None = Field(default=None, max_length=120)
     exception_note: str | None = Field(default=None, max_length=2000)
-    overridden_issue_ids: list[str] = Field(default_factory=list)
+    overridden_issue_ids: list[Annotated[str, Field(max_length=128)]] = Field(
+        default_factory=list, max_length=100
+    )
+
+
+class LiveBundleRequest(BaseModel):
+    """Vision Duo (`live-copilot`) session bundle payload with strict schema bounds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session: dict[str, Any] = Field(default_factory=dict)
+    photos: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+    observations: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+    transcript: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
+    flags: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+    defer_recompute: bool = False
+    run_photo_ai: bool = False
 
 
 @asynccontextmanager
@@ -330,7 +346,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code = 415
         elif upper == "PAYLOAD_TOO_LARGE":
             status_code = 413
-        elif upper == "CHECKLIST_EXISTS":
+        elif upper in {"CHECKLIST_EXISTS", "SEGMENT_LOCKED"}:
             status_code = 409
         elif upper == "VALIDATION_ERROR":
             status_code = 422
@@ -445,6 +461,31 @@ async def create_visits_batch(
     )
 
 
+@router.delete("/visits/{visit_id}", dependencies=[Depends(require_api_token)])
+async def delete_visit(
+    visit_id: str,
+    pipeline: PipelineDep,
+) -> dict[str, Any]:
+    """GDPR right-to-erasure: purge visit media, state, VisitStore WAL, registry, and ClickHouse rows."""
+    from app.checklists import get_registry
+
+    async with _per_visit_lock(pipeline, visit_id):
+        result = await anyio.to_thread.run_sync(pipeline.delete_visit, visit_id)
+        try:
+            await anyio.to_thread.run_sync(get_registry().delete_visit, result["visit_id"])
+        except (ValueError, KeyError, OSError) as exc:
+            logger.warning(
+                "ChecklistRegistry delete skipped for %s (%s)",
+                result["visit_id"],
+                type(exc).__name__,
+            )
+    return {
+        "deleted": True,
+        "visit_id": result["visit_id"],
+        "clickhouse": result["clickhouse"],
+    }
+
+
 @router.post(
     "/visits/{visit_id}/photos",
     status_code=202,
@@ -495,6 +536,86 @@ async def upload_photo(
     return payload
 
 
+@router.post(
+    "/visits/{visit_id}/photos/batch",
+    status_code=202,
+    response_model=list[PhotoCapturePayload],
+    response_model_exclude={"__all__": {"storage_uri"}},
+)
+async def upload_photos_batch(
+    visit_id: str,
+    pipeline: PipelineDep,
+    files: Annotated[list[UploadFile], File(...)],
+    hint_part_ids: Annotated[list[str] | None, Form()] = None,
+    defer_recompute: Annotated[bool, Query()] = False,
+) -> list[PhotoCapturePayload]:
+    """Upload multiple site photos with cumulative byte cap, parallel AI analysis, and one recompute."""
+    if len(files) > 30:
+        raise HTTPException(
+            status_code=400,
+            detail={"error_code": "BAD_REQUEST", "message": "At most 30 photos per batch."},
+        )
+    max_photos = _max_photos_per_visit()
+    if pipeline.photo_count(visit_id) + len(files) > max_photos:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "error_code": "TOO_MANY_PHOTOS",
+                "message": "Maximum number of photos per visit reached.",
+            },
+        )
+    max_bytes = _max_upload_bytes()
+    hints = hint_part_ids or []
+    items: list[tuple[bytes, str, str | None, str | None]] = []
+    cumulative_bytes = 0
+    for idx, upload in enumerate(files):
+        remaining_batch_bytes = _MAX_BATCH_UPLOAD_BYTES - cumulative_bytes
+        per_file_cap = min(max_bytes, remaining_batch_bytes)
+        if per_file_cap <= 0:
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    "error_code": "PAYLOAD_TOO_LARGE",
+                    "message": "Cumulative batch upload exceeds maximum allowed size.",
+                },
+            )
+        raw_bytes = await _read_upload_bounded(upload, per_file_cap)
+        cumulative_bytes += len(raw_bytes)
+        if cumulative_bytes > _MAX_BATCH_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    "error_code": "PAYLOAD_TOO_LARGE",
+                    "message": "Cumulative batch upload exceeds maximum allowed size.",
+                },
+            )
+        raw_hint = hints[idx].strip() if idx < len(hints) and hints[idx].strip() else None
+        if raw_hint is not None and len(raw_hint) > 128:
+            raise HTTPException(
+                status_code=422,
+                detail={"error_code": "VALIDATION_ERROR", "message": "hint_part_id too long."},
+            )
+        items.append((raw_bytes, upload.filename or "", raw_hint, None))
+
+    async with _per_visit_lock(pipeline, visit_id):
+        if pipeline.photo_count(visit_id) + len(items) > max_photos:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error_code": "TOO_MANY_PHOTOS",
+                    "message": "Maximum number of photos per visit reached.",
+                },
+            )
+        return await anyio.to_thread.run_sync(
+            functools.partial(
+                pipeline.store_photos_batch,
+                visit_id,
+                items,
+                defer_recompute=defer_recompute,
+            )
+        )
+
+
 @router.get("/visits/{visit_id}/photos/{photo_id}")
 def get_photo(visit_id: str, photo_id: str, pipeline: PipelineDep) -> Response:
     """Serve stored photo or PDF evidence bytes for click-to-evidence lightbox rendering."""
@@ -541,7 +662,7 @@ async def sync_visit_events(
         try:
             payload = _harden_client_events(SyncBatchRequest.model_validate(raw_body))
         except ValidationError as exc:
-            raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
+            raise RequestValidationError(exc.errors()) from exc
         async with _per_visit_lock(pipeline, visit_id):
             result = await anyio.to_thread.run_sync(
                 functools.partial(pipeline.sync_events, visit_id, payload)
@@ -551,7 +672,7 @@ async def sync_visit_events(
     try:
         ios_batch = IOSSyncBatchIn.model_validate(raw_body)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
+        raise RequestValidationError(exc.errors()) from exc
 
     from app.contracts.common import SyncState
     from app.contracts.d2_ingest import (
@@ -598,7 +719,16 @@ async def sync_visit_events(
         facts_by_photo: dict[str, dict[str, Any]] = {}
         conf_by_photo: dict[str, float] = {}
         for fact in ios_batch.draft_facts:
-            pid = fact.source_photo_id or f"ios-batch-{ios_batch.client_batch_id}"
+            verified_pid: str | None = None
+            if fact.source_photo_id:
+                if pipeline.has_photo(visit_id, fact.source_photo_id):
+                    verified_pid = fact.source_photo_id
+                else:
+                    logger.warning(
+                        "Dropping unissued source_photo_id on iOS sync for visit %s",
+                        visit_id,
+                    )
+            pid = verified_pid or f"ios-batch-{ios_batch.client_batch_id}"
             facts_by_photo.setdefault(pid, {})[fact.key] = fact.value
             conf_by_photo[pid] = max(conf_by_photo.get(pid, 0.0), fact.confidence)
         for pid, extracted_facts in facts_by_photo.items():
@@ -642,6 +772,45 @@ async def sync_visit_events(
         "followups": [],
         **sync_res.model_dump(mode="json"),
     }
+
+
+@router.post("/visits/{visit_id}/live-bundle", response_model=SyncBatchResponse)
+async def ingest_live_copilot_bundle(
+    visit_id: str,
+    payload: LiveBundleRequest,
+    pipeline: PipelineDep,
+) -> SyncBatchResponse:
+    """Ingest a Vision Duo (`live-copilot`) session bundle into VisitPipeline with trust-boundary guards."""
+    max_photos = _max_photos_per_visit()
+    bundle_dict = payload.model_dump(exclude={"defer_recompute", "run_photo_ai"})
+    sanitized_photos: list[dict[str, Any]] = []
+    for photo in bundle_dict.get("photos") or []:
+        if isinstance(photo, dict):
+            cleaned = dict(photo)
+            cleaned.pop("path", None)
+            cleaned.pop("storage_uri", None)
+            sanitized_photos.append(cleaned)
+    bundle_dict["photos"] = sanitized_photos
+
+    async with _per_visit_lock(pipeline, visit_id):
+        if len(sanitized_photos) and pipeline.photo_count(visit_id) + len(sanitized_photos) > max_photos:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error_code": "TOO_MANY_PHOTOS",
+                    "message": "Maximum number of photos per visit reached.",
+                },
+            )
+        return await anyio.to_thread.run_sync(
+            functools.partial(
+                pipeline.ingest_live_bundle,
+                visit_id,
+                bundle_dict,
+                defer_recompute=payload.defer_recompute,
+                run_photo_ai=payload.run_photo_ai,
+                client_confidence_cap=CLIENT_VISION_MAX_CONFIDENCE,
+            )
+        )
 
 
 @router.post("/visits/{visit_id}/submit")
@@ -775,37 +944,35 @@ async def stream_visit_events(
             last_event_id=last_event_id,
         )
         emitted = 0
-        heartbeat_seq = 0
+        next_task: asyncio.Task[tuple[str, SSEEventPayload]] | None = None
         try:
             while True:
                 if await request.is_disconnected():
                     break
-                try:
-                    event_id, event_payload = await asyncio.wait_for(
-                        subscription.__anext__(),
-                        timeout=heartbeat_seconds,
-                    )
-                except TimeoutError:
+                if next_task is None:
+                    next_task = asyncio.create_task(subscription.__anext__())
+                done, _ = await asyncio.wait({next_task}, timeout=heartbeat_seconds)
+                if not done:
                     if await request.is_disconnected():
                         break
-                    heartbeat_seq += 1
-                    hb_payload = SSEEventPayload(
-                        event_type="heartbeat",
-                        visit_id=visit_id,
-                        visit_revision=0,
-                        message="keepalive",
-                    )
-                    yield _format_sse_frame(f"hb-{heartbeat_seq}", hb_payload)
-                    emitted += 1
+                    # SSE comment keepalive preserves the browser's Last-Event-ID cursor.
+                    yield ": keepalive\n\n"
+                    continue
+                completed = next_task
+                next_task = None
+                try:
+                    event_id, event_payload = completed.result()
                 except (StopAsyncIteration, asyncio.CancelledError):
                     break
-                else:
-                    yield _format_sse_frame(event_id, event_payload)
-                    emitted += 1
-
+                yield _format_sse_frame(event_id, event_payload)
+                emitted += 1
                 if max_events is not None and emitted >= max_events:
                     break
         finally:
+            if next_task is not None and not next_task.done():
+                next_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await next_task
             await subscription.aclose()
 
     return StreamingResponse(

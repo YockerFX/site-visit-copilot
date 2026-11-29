@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import struct
 import wave
 from pathlib import Path
@@ -494,4 +495,5 @@ def test_offline_autofill_latest_correction_wins_and_private_file_mode(isolated_
     assert kwp_item["evidence"][0]["segment"] == 1
 
     visit_file = reg.visits_dir / "correction-test.json"
-    assert (visit_file.stat().st_mode & 0o777) == 0o600
+    if os.name == "posix":
+        assert (visit_file.stat().st_mode & 0o777) == 0o600

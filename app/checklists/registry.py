@@ -423,6 +423,23 @@ class ChecklistRegistry:
             raise KeyError(f"Visit not found: {visit_id}")
         return ChecklistVisit.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
+    def delete_visit(self, visit_id: str) -> bool:
+        """Delete a persisted checklist visit JSON file and clean up its per-visit lock."""
+        validate_safe_id(visit_id, "visit_id")
+        removed = False
+        with self.visit_lock(visit_id):
+            if self.visits_dir.exists():
+                root = self.visits_dir.resolve()
+                target = (root / f"{visit_id}.json").resolve()
+                if target == root or target.parent != root or not target.is_relative_to(root):
+                    raise ValueError("Visit path escapes storage root.")
+                if target.is_file():
+                    target.unlink()
+                    removed = True
+        with self._locks_guard:
+            self._visit_locks.pop(visit_id, None)
+        return removed
+
     def list_visits(self) -> list[VisitListEntry]:
         if not self.visits_dir.exists():
             return []

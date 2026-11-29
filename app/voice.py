@@ -70,6 +70,11 @@ async def read_validated_audio_upload(audio: UploadFile) -> bytes:
         raise HTTPException(status_code=413, detail="Audio upload exceeds 15 MiB limit.")
     if not payload:
         raise HTTPException(status_code=400, detail="Audio file is empty.")
+    if suffix == ".wav" and (len(payload) < 12 or payload[:4] != b"RIFF" or payload[8:12] != b"WAVE"):
+        raise HTTPException(
+            status_code=415,
+            detail="Invalid WAV upload: missing RIFF/WAVE magic bytes.",
+        )
     return payload
 
 
