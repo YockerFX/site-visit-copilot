@@ -65,12 +65,13 @@ final class AuditReviewViewModel {
             // Non-blocking hints stay listed but must not hide the standard submit.
             phase = verification.hasBlockingIssues ? .actionRequired : .passed
         } catch {
+            DebugLog.log("Submit", "ERROR: \(error)")
             errorMessage = Self.plainMessage(for: error)
             result = VerificationResult(
                 visitId: visitId,
                 checkedAt: Date(),
                 outcome: .backendUnavailable,
-                summaryMessage: "Could not reach backend server. All photos and recordings remain safely saved on this iPhone.",
+                summaryMessage: Self.plainMessage(for: error),
                 issues: []
             )
             phase = .backendUnavailable
@@ -115,6 +116,7 @@ final class AuditReviewViewModel {
             phase = .submitted(wasForcePassed: false)
             return true
         } catch {
+            DebugLog.log("Submit", "ERROR: \(error)")
             errorMessage = Self.plainMessage(for: error)
             phase = .backendUnavailable
             return false

@@ -202,11 +202,15 @@ final class AuditSessionViewModel {
 
     /// Finalizes active walkthrough recording and stops camera before backend submission or exit.
     func finalizeBeforeSubmit() async {
+        DebugLog.log("Session", "finalizeBeforeSubmit start isRecordingAudio=\(isRecordingAudio)")
         if isRecordingAudio {
             await stopAndPersistActiveAudio(transcribeImmediately: false)
+            DebugLog.log("Session", "stopAndPersistActiveAudio done")
         }
         stopCameraPipeline()
+        DebugLog.log("Session", "stopCameraPipeline done")
         await persistAll()
+        DebugLog.log("Session", "persistAll done")
     }
 
     func toggleTorch() {
@@ -438,16 +442,19 @@ final class AuditSessionViewModel {
         }?.id
 
         do {
+            let trimmedTag = subjectLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedTag = (trimmedTag?.isEmpty == false) ? trimmedTag : nil
             var photo = try await offlineQueue.enqueuePhoto(
                 visitId: visitId,
                 slotId: matchingSlotId,
                 jpegData: jpegData,
                 filename: "auto-\(category.rawValue)-\(UUID().uuidString).jpg",
-                category: category,
+                category: category == .other ? nil : category,
                 source: .autoAI,
                 sharpnessScore: sharpness
             )
-            photo.dynamicLabel = subjectLabel
+            photo.dynamicLabel = resolvedTag
+            photo.description = resolvedTag
             capturedPhotos.append(photo)
 
             if let slotId = matchingSlotId {
@@ -469,7 +476,11 @@ final class AuditSessionViewModel {
             draftFacts.append(contentsOf: untrustedFacts)
 
             aiState = .autoCaptured
-            aiBannerText = "Saved: \(subjectLabel ?? category.displayName)"
+            if let bannerLabel = resolvedTag ?? (category != .other ? category.displayName : nil) {
+                aiBannerText = "Saved: \(bannerLabel)"
+            } else {
+                aiBannerText = "Photo saved"
+            }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
 
             await persistAll()
@@ -489,7 +500,7 @@ final class AuditSessionViewModel {
                 slotId: slotId,
                 jpegData: jpegData,
                 filename: "manual-\(UUID().uuidString).jpg",
-                category: slotCategory ?? .other,
+                category: slotCategory,
                 source: .manualCamera,
                 sharpnessScore: sharpness
             )
@@ -556,7 +567,18 @@ final class AuditSessionViewModel {
             let category = checklist.allSlots.first(where: { $0.id == slotId })?.targetCategory
             capturedPhotos[photoIndex].detectedCategory = category
             markSlotCaptured(slotId: slotId, photoId: photoId)
+        } else {
+            capturedPhotos[photoIndex].detectedCategory = nil
         }
+        await persistAll()
+    }
+
+    func updatePhotoDescription(photoId: String, description: String?) async {
+        guard let photoIndex = capturedPhotos.firstIndex(where: { $0.id == photoId }) else { return }
+        let trimmed = description?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = (trimmed?.isEmpty == false) ? trimmed : nil
+        capturedPhotos[photoIndex].description = normalized
+        capturedPhotos[photoIndex].dynamicLabel = normalized
         await persistAll()
     }
 

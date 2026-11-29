@@ -209,7 +209,14 @@ final class APIClient: Sendable {
     }
 
     private func perform(_ request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await session.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let urlError as URLError where urlError.code == .networkConnectionLost {
+            // Stale HTTP/1.1 keep-alive socket closed by server; retry once on a fresh connection.
+            (data, response) = try await session.data(for: request)
+        }
         guard let http = response as? HTTPURLResponse else {
             throw APIClientError.invalidResponse
         }
