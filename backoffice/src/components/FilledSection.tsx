@@ -30,22 +30,22 @@ export function FilledSection({ visit, onInspect }: Props) {
             <StatusChip status="filled" noEvidence={noEvidence} />
             <ConfidenceChip confidence={item.confidence} />
           </div>
-          <p className="text-[14px] font-bold text-[#1A1A1A]">{item.label}</p>
-          <p className="text-[14px] text-[#1A1A1A]">{formatValue(item)}</p>
+          <p className="text-[14px] font-semibold text-[#1B1D20]">{item.label}</p>
+          <p className="text-[14px] text-[#1B1D20]">{formatValue(item)}</p>
         </div>
       </li>
     )
   }
 
   return (
-    <details className="rounded-2xl border border-[#D4D4D8] bg-white p-4">
-      <summary className="cursor-pointer text-[15px] font-bold text-[#1A1A1A]">
-        Ausgefüllt ({total})
+    <details className="shopify-card p-4">
+      <summary className="cursor-pointer text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
+        Ausgefüllt <span className="tabular-nums text-[#6B6B73]">({total})</span>
       </summary>
       <div className="mt-3 space-y-2">
         {groups.map(({ block, items }) => (
-          <details key={block.id} className="rounded-xl border border-[#E4E4E7] px-3 py-2">
-            <summary className="cursor-pointer text-[14px] font-bold text-[#1A1A1A]">
+          <details key={block.id} className="rounded-[10px] border border-[#E4E4E7] px-3 py-2">
+            <summary className="cursor-pointer text-[14px] font-semibold text-[#1B1D20]">
               {block.name} ({items.length})
             </summary>
             <ul className="mt-2">{items.map(row)}</ul>

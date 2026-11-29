@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { AlertCircle, CheckCircle2, Circle, ShieldCheck, Sparkles } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Circle, ShieldCheck } from 'lucide-react'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import {
   buildReonicExportPayload,
@@ -876,7 +876,7 @@ export function App() {
   const openFlagsCount = visit.flags.filter((f) => !isFlagHandled(f)).length
 
   return (
-    <div className="min-h-screen bg-[#F7F5EF] pb-24 text-[#1B1D20]">
+    <div className="min-h-screen bg-[#F4F4F5] pb-24 text-[#1B1D20]">
       <TopBar
         visit={visit}
         visitIndex={visitIndex}
@@ -909,58 +909,58 @@ export function App() {
 
       <main className="mx-auto max-w-[1260px] px-4 pt-6 sm:px-6">
         {/* Page Title & Status Pills mirroring Shopify "S-1390  • Bezahlt  ○ Nicht ausgeführt" */}
-        <div className="mb-5 space-y-1.5">
+        <div className="mb-6 space-y-2 border-b border-[#E4E4E7] pb-5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#1A1A1A] tabular-nums">
+            <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#1B1D20] tabular-nums">
               {visit.orderNumber}
             </h1>
-            <span className="text-[20px] font-medium text-[#616161]">· {visit.title}</span>
+            <span className="text-[20px] font-normal text-[#6B6B73]">· {visit.title}</span>
 
             {!LIVE_MODE && (
-              <span className="inline-flex items-center rounded-full bg-[#E0E7FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#3730A3]">
+              <span className="inline-flex items-center rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46]">
                 Demo data
               </span>
             )}
 
             {/* Completeness gate badge: Standard Complete vs Praxis-Exception */}
             {visit.submissionCompleteness === 'complete' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#047857]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Vollständig eingereicht
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[12px] font-semibold text-[#92400E]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#92400E]">
                 <AlertCircle className="h-3.5 w-3.5" />
                 Praxis-Ausnahme
               </span>
             )}
 
             {/* Grounded completion pill */}
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8E8E8] px-2.5 py-0.5 text-[12px] font-medium text-[#303030] tabular-nums">
-              <span className="h-2 w-2 rounded-full bg-[#4A4A4A]" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] tabular-nums">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
               {filledCount}/{visit.items.length} Belegt
             </span>
 
             {/* Review status pill */}
             {visit.reviewStatus === 'approved' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#047857]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Geprüft & freigegeben
               </span>
             ) : visit.reviewStatus === 'in_clarification' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#6B21A8]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46]">
                 <Circle className="h-3 w-3 stroke-[2.5]" />
                 Klärung durch CS
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE867] px-2.5 py-0.5 text-[12px] font-semibold text-[#473600]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 text-[12px] font-medium text-[#92400E]">
                 <Circle className="h-3 w-3 stroke-[2.5]" />
                 {openFlagsCount > 0 ? `Prüfung offen (${openFlagsCount})` : 'Bereit zur Freigabe'}
               </span>
             )}
           </div>
 
-          <p className="text-[13px] text-[#616161]">
+          <p className="text-[13px] text-[#6B6B73] tabular-nums">
             {visit.createdAtLabel} von {visit.sourceLabel} · {visit.scopeSummary}
           </p>
         </div>
@@ -968,8 +968,8 @@ export function App() {
         {LIVE_MODE && (liveState.error || (liveState.loading && visits.length === 0)) && (
           <div
             role={liveState.error ? 'alert' : 'status'}
-            className={`mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-[13px] font-medium ${
-              liveState.error ? 'bg-[#FEF2F2] text-[#B91C1C]' : 'bg-[#EFF6FF] text-[#1D4ED8]'
+            className={`mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[10px] px-4 py-2.5 text-[13px] font-medium ${
+              liveState.error ? 'border border-[#E5533F]/40 bg-[#FFF4F2] text-[#C2371F]' : 'border border-[#E4E4E7] bg-[#F4F4F5] text-[#1B1D20]'
             }`}
           >
             <span>
@@ -1079,7 +1079,7 @@ export function App() {
           </div>
 
           {/* Right column: audit timeline first, then customer / owner details */}
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-6 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:overflow-y-auto lg:pb-6">
           <AuditTimeline events={visit.timeline} />
           <RightSidebar
             visit={visit}
@@ -1119,14 +1119,14 @@ export function App() {
       {toast && (
         <div
           role={toast.kind === 'error' ? 'alert' : 'status'}
-          className={`fixed bottom-20 right-5 z-50 flex max-w-[420px] items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-medium text-white shadow-xl ${
-            toast.kind === 'error' ? 'bg-[#B91C1C]' : 'bg-[#1A1A1A]'
+          className={`fixed bottom-20 right-5 z-50 flex max-w-[420px] items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-medium text-[#FDFDFB] ${
+            toast.kind === 'error' ? 'bg-[#C2371F]' : 'bg-[#1B1D20]'
           }`}
         >
           {toast.kind === 'error' ? (
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           ) : (
-            <Sparkles className="h-3.5 w-3.5 text-[#FBBF24]" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981]" aria-hidden />
           )}
           <span>{toast.message}</span>
         </div>

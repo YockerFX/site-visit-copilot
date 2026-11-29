@@ -99,13 +99,13 @@ export function CustomerSupportPanel({
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F3E8FF] text-[#6B21A8]">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F4F4F5] text-[#3F3F46]">
             <Headphones className="h-4 w-4" />
           </span>
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1A1A1A]">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
             Customer Support · Kundenklärung
           </h2>
-          <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#6B21A8]">
+          <span className="rounded-full bg-[#F4F4F5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#3F3F46]">
             {openCustomerPoints.length > 0
               ? `${openCustomerPoints.length} Punkte für Kunden`
               : 'Kein Rückfragebedarf'}
@@ -117,33 +117,33 @@ export function CustomerSupportPanel({
           onClick={onHandoffToPlanner}
           className="shopify-pill-btn text-[12px]"
         >
-          <ArrowRightLeft className="h-3.5 w-3.5 text-[#555555]" />
+          <ArrowRightLeft className="h-3.5 w-3.5 text-[#3F3F46]" />
           <span>An Techn. Planung übergeben</span>
         </button>
       </div>
 
       <div className="shopify-card overflow-hidden">
         {/* Customer contact meta bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEFEF] bg-[#FAFAFA] px-4 py-2.5 text-[12.5px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 text-[12.5px]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-semibold text-[#1A1A1A]">{visit.customer.name}</span>
-            <span className="text-[#616161]">{visit.customer.phone}</span>
-            <span className="text-[#616161]">Bevorzugt: {visit.customer.preferredChannel}</span>
+            <span className="font-semibold text-[#1B1D20]">{visit.customer.name}</span>
+            <span className="text-[#6B6B73]">{visit.customer.phone}</span>
+            <span className="text-[#6B6B73]">Bevorzugt: {visit.customer.preferredChannel}</span>
           </div>
-          <span className="text-[12px] font-medium text-[#4A4A4A]">
+          <span className="text-[12px] font-medium text-[#3F3F46]">
             Letzter Kontakt: {visit.customer.lastContactedLabel}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-[#EFEFEF] md:grid-cols-[1fr_1.25fr] md:divide-x md:divide-y-0">
+        <div className="grid grid-cols-1 divide-y divide-[#E4E4E7] md:grid-cols-[1fr_1.25fr] md:divide-x md:divide-y-0">
           {/* Left: Plain-language items CS needs from the homeowner */}
           <div className="p-4 space-y-3">
-            <h3 className="text-[12.5px] font-semibold uppercase tracking-wider text-[#737373]">
+            <h3 className="text-[12.5px] font-semibold uppercase tracking-wider text-[#6B6B73]">
               Was wir vom Kunden brauchen (ohne Fachjargon)
             </h3>
 
             {openCustomerPoints.length === 0 ? (
-              <div className="rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] p-3.5 text-[13px] text-[#166534] flex items-start gap-2.5">
+              <div className="rounded-[10px] border border-[#F4F4F5] bg-[#F4F4F5] p-3.5 text-[13px] text-[#047857] flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-semibold">Alle Kundenangaben vollständig!</p>
@@ -157,24 +157,24 @@ export function CustomerSupportPanel({
                 {openCustomerPoints.map((pt, idx) => (
                   <li
                     key={pt.id}
-                    className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3 space-y-1"
+                    className="rounded-[10px] border border-[#E4E4E7] bg-[#FAFAFA] p-3 space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-[#1A1A1A]">
+                      <span className="text-[13px] font-semibold text-[#1B1D20]">
                         {idx + 1}. {pt.title}
                       </span>
                       <span
                         className={cn(
                           'rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
                           pt.kind === 'conflict'
-                            ? 'bg-[#FEE2E2] text-[#B91C1C]'
-                            : 'bg-[#FEF3C7] text-[#92400E]',
+                            ? 'bg-[#FFF4F2] text-[#C2371F]'
+                            : 'bg-[#F4F4F5] text-[#92400E]',
                         )}
                       >
                         {pt.kind === 'conflict' ? 'Rückbestätigung' : 'Foto'}
                       </span>
                     </div>
-                    <p className="text-[12px] leading-snug text-[#4A4A4A]">{pt.detail}</p>
+                    <p className="text-[12px] leading-snug text-[#3F3F46]">{pt.detail}</p>
                   </li>
                 ))}
               </ul>
@@ -186,7 +186,7 @@ export function CustomerSupportPanel({
                 onClick={onSimulateHakPhoto}
                 className="w-full shopify-pill-btn justify-center py-2 text-[12.5px]"
               >
-                <Camera className="h-3.5 w-3.5 text-[#1A1A1A]" />
+                <Camera className="h-3.5 w-3.5 text-[#1B1D20]" />
                 <span>Demo: Kunde lädt HAK-Foto über Link hoch</span>
               </button>
             )}
@@ -195,7 +195,7 @@ export function CustomerSupportPanel({
           {/* Right: 1-Click Outreach Composer */}
           <div className="p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 rounded-full bg-[#F3F3F3] p-0.5">
+              <div className="inline-flex items-center gap-1 rounded-full bg-[#E4E4E7] p-0.5">
                 {(
                   [
                     { id: 'sms', label: 'SMS-Link', icon: MessageSquare },
@@ -215,8 +215,8 @@ export function CustomerSupportPanel({
                       className={cn(
                         'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer',
                         channel === tab.id
-                          ? 'bg-white text-[#1A1A1A] shadow-2xs'
-                          : 'text-[#616161] hover:text-[#1A1A1A]',
+                          ? 'bg-white text-[#1B1D20]'
+                          : 'text-[#6B6B73] hover:text-[#1B1D20]',
                       )}
                     >
                       <Icon className="h-3 w-3" />
@@ -229,7 +229,7 @@ export function CustomerSupportPanel({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#616161] hover:text-[#1A1A1A] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#6B6B73] hover:text-[#1B1D20] cursor-pointer"
               >
                 <Copy className="h-3.5 w-3.5" />
                 <span>Kopieren</span>
@@ -240,11 +240,11 @@ export function CustomerSupportPanel({
               rows={6}
               value={activeText}
               onChange={(e) => setCustomDraft(e.target.value)}
-              className="w-full rounded-xl border border-[#DCDCDC] bg-white p-3 text-[12.5px] leading-relaxed text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#A1A1AA] bg-white p-3 text-[12.5px] leading-relaxed text-[#1B1D20] focus:border-[#1B1D20]"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11.5px] text-[#737373]">
+              <span className="text-[11.5px] text-[#6B6B73]">
                 Wird automatisch mit Zeitstempel in der Chronik protokolliert
               </span>
               <button

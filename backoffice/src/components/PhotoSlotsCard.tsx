@@ -51,13 +51,13 @@ export function PhotoSlotsCard({
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#1A1A1A] shadow-2xs">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white text-[#1B1D20]">
             <ImageIcon className="h-4 w-4" />
           </span>
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1A1A1A]">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
             Vor-Ort-Fotos & Checklisten-Slots
           </h2>
-          <span className="rounded-full bg-[#EDEDED] px-2.5 py-0.5 text-[12px] font-medium text-[#4A4A4A] tabular-nums">
+          <span className="rounded-full bg-[#E4E4E7] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] tabular-nums">
             {photos.length} Fotos · {slots.length - missingSlots.length}/{slots.length} Slots
           </span>
         </div>
@@ -81,7 +81,7 @@ export function PhotoSlotsCard({
             onClick={() => fileInputRef.current?.click()}
             className="shopify-pill-btn px-3 py-1 text-[12px]"
           >
-            <Upload className="h-3.5 w-3.5 text-[#555555]" />
+            <Upload className="h-3.5 w-3.5 text-[#3F3F46]" />
             <span>Foto hochladen</span>
           </button>
         </div>
@@ -89,7 +89,7 @@ export function PhotoSlotsCard({
 
       <div className="shopify-card overflow-hidden">
         {/* Filter bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5">
           <div className="flex items-center gap-1">
             {(
               [
@@ -105,15 +105,15 @@ export function PhotoSlotsCard({
                 className={cn(
                   'rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
                   filter === tab.id
-                    ? 'bg-[#1C71EF] text-white'
-                    : 'text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20]',
+                    ? 'bg-[#1B1D20] text-[#FDFDFB]'
+                    : 'text-[#3F3F46] hover:bg-[#E4E4E7] hover:text-[#1B1D20]',
                 )}
               >
                 {tab.label}
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[#71717A]">
+          <span className="text-[11px] text-[#6B6B73]">
             EXIF/GPS beim Upload automatisch entfernt
           </span>
         </div>
@@ -125,21 +125,21 @@ export function PhotoSlotsCard({
               missingSlots.map((slot) => (
                 <div
                   key={slot.id}
-                  className="flex flex-col justify-between rounded-[24px] border-2 border-dashed border-[#D5D1C8] bg-[#FBFAF7] p-4"
+                  className="flex flex-col justify-between rounded-[10px] border-2 border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-4"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                      <span className="rounded-full bg-[#F4F4F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]">
                         Pflicht-Slot fehlt
                       </span>
-                      <span className="text-[11px] text-[#71717A]">{slot.blockName}</span>
+                      <span className="text-[11px] text-[#6B6B73]">{slot.blockName}</span>
                     </div>
-                    <div className="flex h-28 items-center justify-center rounded-[18px] bg-white border border-[#E6E3DC]">
-                      <Camera className="h-7 w-7 text-[#1C71EF]/50" />
+                    <div className="flex h-28 items-center justify-center rounded-[10px] bg-white border border-[#E4E4E7]">
+                      <Camera className="h-7 w-7 text-[#1B1D20]/50" />
                     </div>
                     <div>
                       <p className="text-[13px] font-semibold text-[#1B1D20]">{slot.label}</p>
-                      <p className="text-[12px] text-[#52525B]">{slot.hint}</p>
+                      <p className="text-[12px] text-[#3F3F46]">{slot.hint}</p>
                     </div>
                   </div>
 
@@ -166,11 +166,11 @@ export function PhotoSlotsCard({
                 </div>
               ))}
 
-            {/* Captured photos with signature Reonic generous rounded-[24px] outer & rounded-[18px] inset frames */}
+            {/* Captured photos with signature Reonic generous rounded-[10px] outer & rounded-[10px] inset frames */}
             {visiblePhotos.map((photo) => (
               <div
                 key={photo.file}
-                className="group flex flex-col overflow-hidden rounded-[24px] border border-[#E6E3DC] bg-[#FBFAF7] p-2 transition-all hover:border-[#1C71EF]/40 hover:bg-white hover:shadow-md"
+                className="group flex flex-col overflow-hidden rounded-[10px] border border-[#E4E4E7] bg-[#FAFAFA] p-2 transition-all hover:border-[#1B1D20]/40 hover:bg-white hover:shadow-md"
               >
                 <button
                   type="button"
@@ -187,7 +187,7 @@ export function PhotoSlotsCard({
                       `${photo.slotLabel} — ${photo.file}`,
                     )
                   }
-                  className="relative aspect-[4/3] w-full overflow-hidden rounded-[18px] bg-[#ECE9E1] ring-1 ring-black/6 cursor-pointer"
+                  className="relative aspect-[4/3] w-full overflow-hidden rounded-[10px] bg-[#E4E4E7] ring-1 ring-black/6 cursor-pointer"
                 >
                   <AuthImage
                     src={photo.url}
@@ -199,8 +199,8 @@ export function PhotoSlotsCard({
                   {/* Top overlay badges */}
                   <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
                     {photo.riskBadge && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#1B1D20]/88 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-xs">
-                        <AlertTriangle className="h-3 w-3 text-[#FFDA44]" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#1B1D20]/88 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDFDFB] backdrop-blur-xs">
+                        <AlertTriangle className="h-3 w-3 text-[#D97706]" />
                         {photo.riskBadge}
                       </span>
                     )}
@@ -209,12 +209,12 @@ export function PhotoSlotsCard({
                   {/* Quality badge top-right */}
                   <div className="absolute right-2.5 top-2.5">
                     {photo.quality.ok ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/94 px-2.5 py-0.5 text-[11px] font-semibold text-[#10B981] shadow-xs">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/94 px-2.5 py-0.5 text-[11px] font-semibold text-[#10B981]">
                         <CheckCircle2 className="h-3 w-3" />
                         OK
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2]/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C] shadow-xs">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#C2371F]">
                         <AlertTriangle className="h-3 w-3" />
                         {photo.quality.issues[0] ?? 'Qualität'}
                       </span>
@@ -222,7 +222,7 @@ export function PhotoSlotsCard({
                   </div>
 
                   {/* Hover zoom indicator */}
-                  <div className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#1B1D20]/70 text-white opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100">
+                  <div className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#1B1D20]/70 text-[#FDFDFB] opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100">
                     <Expand className="h-3.5 w-3.5" />
                   </div>
                 </button>
@@ -233,18 +233,18 @@ export function PhotoSlotsCard({
                       <span className="truncate text-[13px] font-semibold text-[#1B1D20]">
                         {photo.slotLabel}
                       </span>
-                      <span className="shrink-0 text-[11px] text-[#71717A] tabular-nums">
+                      <span className="shrink-0 text-[11px] text-[#6B6B73] tabular-nums">
                         {photo.capturedAt}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-[#52525B]">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-[#3F3F46]">
                       {photo.aiSummary}
                     </p>
                   </div>
 
-                  <div className="mt-2.5 flex items-center justify-between border-t border-[#ECE9E1] pt-2 text-[11px] text-[#71717A]">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#E4E4E7] pt-2 text-[11px] text-[#6B6B73]">
                     <span className="truncate font-mono text-[10.5px]">{photo.file}</span>
-                    <span className="shrink-0 font-semibold text-[#1C71EF]">
+                    <span className="shrink-0 font-semibold text-[#1B1D20]">
                       {photo.linkedItemIds.length} Feld{photo.linkedItemIds.length === 1 ? '' : 'er'}
                     </span>
                   </div>
@@ -254,7 +254,7 @@ export function PhotoSlotsCard({
           </div>
 
           {filter === 'missing' && missingSlots.length === 0 && (
-            <div className="py-6 text-center text-[13px] text-[#616161]">
+            <div className="py-6 text-center text-[13px] text-[#6B6B73]">
               Alle Pflicht-Foto-Slots sind vollständig belegt.
             </div>
           )}

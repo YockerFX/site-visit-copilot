@@ -30,9 +30,9 @@ interface Props {
   onSimulatePhoto?: () => void
 }
 
-const BTN = 'cursor-pointer rounded-lg border-2 border-[#1B1D20] px-3 py-1.5 text-[13px] font-bold disabled:cursor-not-allowed disabled:opacity-40'
-const DARK = `${BTN} bg-[#1B1D20] text-white`
-const LIGHT = `${BTN} bg-white text-[#1B1D20]`
+const BTN = 'cursor-pointer rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:bg-[#F4F4F5] disabled:text-[#6B6B73]'
+const DARK = `${BTN} bg-[#1B1D20] text-[#FDFDFB] hover:bg-[#2E3136]`
+const LIGHT = `${BTN} bg-[#F4F4F5] text-[#3F3F46] hover:bg-[#E4E4E7] hover:text-[#1B1D20]`
 
 function isTypingTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null
@@ -56,7 +56,7 @@ function RequestControl({
 
   if (request?.status === 'requested') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#1E3A8A] bg-[#DBEAFE] px-2 py-0.5 text-[12px] font-bold text-[#1E3A8A]">
+      <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-[12px] font-medium text-[#3F3F46]">
         <Send className="h-3.5 w-3.5" aria-hidden />
         Angefordert
       </span>
@@ -64,7 +64,7 @@ function RequestControl({
   }
   if (request?.status === 'received' && item.status === 'missing') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#14532D] bg-[#DCFCE7] px-2 py-0.5 text-[12px] font-bold text-[#14532D]">
+      <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-[12px] font-medium text-[#047857]">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
         Foto erhalten, wird verarbeitet
       </span>
@@ -84,7 +84,7 @@ function RequestControl({
         value={note}
         maxLength={300}
         onChange={(e) => setNote(e.target.value)}
-        className="min-w-[220px] flex-1 rounded-lg border border-[#52525B] bg-white px-2 py-1.5 text-[13px]"
+        className="min-w-[220px] flex-1 rounded-lg border border-[#D4D4D8] bg-white px-2 py-1.5 text-[13px]"
       />
       <button
         type="button"
@@ -109,12 +109,12 @@ function RequestControl({
 function FlagLevelChip({ flag }: { flag: VisitFlag }) {
   const cfg =
     flag.level === 'high'
-      ? { cls: 'border-[#991B1B] bg-[#FEE2E2] text-[#991B1B]', icon: <ShieldAlert className="h-3.5 w-3.5" aria-hidden />, word: 'Kritisch' }
+      ? { cls: 'text-[#3F3F46]', icon: <ShieldAlert className="h-3.5 w-3.5 text-[#E5533F]" aria-hidden />, word: 'Kritisch' }
       : flag.level === 'medium'
-        ? { cls: 'border-[#78350F] bg-[#FEF3C7] text-[#78350F]', icon: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />, word: 'Warnung' }
-        : { cls: 'border-[#1E3A8A] bg-[#DBEAFE] text-[#1E3A8A]', icon: <Info className="h-3.5 w-3.5" aria-hidden />, word: 'Hinweis' }
+        ? { cls: 'text-[#3F3F46]', icon: <AlertTriangle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden />, word: 'Warnung' }
+        : { cls: 'text-[#3F3F46]', icon: <Info className="h-3.5 w-3.5 text-[#0284C7]" aria-hidden />, word: 'Hinweis' }
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-bold', cfg.cls)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-[12px] font-medium', cfg.cls)}>
       {cfg.icon}
       {cfg.word}
     </span>
@@ -131,11 +131,11 @@ const STATE_WORD = { done: 'fertig', running: 'läuft', pending: 'wartet', error
 
 function PipelineStrip({ visit, isRerunning }: { visit: VisitRecord; isRerunning: boolean }) {
   return (
-    <ol aria-label="Pipeline" className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#1A1A1A]">
+    <ol aria-label="Pipeline" className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#1B1D20]">
       {STEPS.map((s) => {
         const state = visit.progress[s.key]
         return (
-          <li key={s.key} className="inline-flex items-center gap-1 rounded-full border border-[#52525B] bg-white px-2 py-0.5 font-bold">
+          <li key={s.key} className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 font-medium tabular-nums">
             {state === 'done' ? (
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
             ) : state === 'error' ? (
@@ -147,7 +147,7 @@ function PipelineStrip({ visit, isRerunning }: { visit: VisitRecord; isRerunning
           </li>
         )
       })}
-      {isRerunning && <li className="font-bold">Neuberechnung läuft …</li>}
+      {isRerunning && <li className="font-semibold">Neuberechnung läuft …</li>}
     </ol>
   )
 }
@@ -222,8 +222,10 @@ export function AttentionSection(props: Props) {
         onFocus={() => setSelectedId(entry.id)}
         onClick={() => setSelectedId(entry.id)}
         className={cn(
-          'rounded-xl border bg-white p-3 outline-none',
-          selected ? 'border-2 border-[#1B1D20] ring-2 ring-[#FFDA44]' : 'border-[#D4D4D8]',
+          'relative px-4 py-3 focus-visible:outline-offset-[-2px]',
+          selected
+            ? 'bg-[#FAFAFA] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#1B1D20]'
+            : 'bg-white hover:bg-[#FAFAFA]',
         )}
       >
         <div className="flex gap-3">
@@ -237,18 +239,18 @@ export function AttentionSection(props: Props) {
               />
             </div>
           )}
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {entry.kind === 'flag' ? (
                 <>
                   <FlagLevelChip flag={entry.flag} />
                   {entry.regulatory && (
-                    <span className="rounded-full border border-[#1B1D20] px-2 py-0.5 text-[12px] font-bold text-[#1B1D20]">
+                    <span className="rounded-full border border-[#D4D4D8] px-2 py-0.5 text-[12px] font-medium text-[#1B1D20]">
                       Regulatorisch{entry.flag.ruleCode ? ` · ${entry.flag.ruleCode}` : ''}
                     </span>
                   )}
                   {isFlagHandled(entry.flag) && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#14532D] bg-[#DCFCE7] px-2 py-0.5 text-[12px] font-bold text-[#14532D]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-[12px] font-medium text-[#047857]">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                       Quittiert
                     </span>
@@ -264,11 +266,11 @@ export function AttentionSection(props: Props) {
                 <RequestControl item={linkedItem} visit={visit} onRequestPhoto={onRequestPhoto} />
               )}
             </div>
-            <h3 className="text-[15px] font-bold text-[#1A1A1A]">{entryTitle(entry)}</h3>
+            <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1B1D20]">{entryTitle(entry)}</h3>
             {entry.kind === 'flag' ? (
-              <p className="text-[13px] text-[#27272A]">{entry.flag.text}</p>
+              <p className="text-[13px] text-[#1B1D20]">{entry.flag.text}</p>
             ) : (
-              formatValue(entry.item) && <p className="text-[14px] text-[#1A1A1A]">{formatValue(entry.item)}</p>
+              formatValue(entry.item) && <p className="text-[14px] text-[#1B1D20]">{formatValue(entry.item)}</p>
             )}
             {entry.kind === 'flag' && entry.flag.acknowledgedBy && (
               <p className="text-[12px] text-[#3F3F46]">
@@ -288,7 +290,7 @@ export function AttentionSection(props: Props) {
                       maxLength={300}
                       onChange={(e) => setAckNote(e.target.value)}
                       placeholder="Notiz (optional)"
-                      className="min-w-[200px] flex-1 rounded-lg border border-[#52525B] bg-white px-2 py-1.5 text-[13px]"
+                      className="min-w-[200px] flex-1 rounded-lg border border-[#D4D4D8] bg-white px-2 py-1.5 text-[13px]"
                     />
                     <button
                       type="button"
@@ -341,18 +343,18 @@ export function AttentionSection(props: Props) {
   }
 
   return (
-    <section aria-label="Zu prüfen" className="space-y-3">
+    <section aria-label="Zu prüfen" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[18px] font-bold text-[#1A1A1A]">Zu prüfen ({entries.length})</h2>
-          <p className="text-[12px] text-[#3F3F46]">
+          <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#1B1D20]">Zu prüfen <span className="tabular-nums text-[#6B6B73]">({entries.length})</span></h2>
+          <p className="mt-0.5 text-[12px] text-[#6B6B73]">
             Reihenfolge: Regulatorisches, Konflikte, fehlende Pflichtangaben, Prüfungen. Tasten: j/k wählen, Enter Beleg, Esc schließen.
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
           {approved ? (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#14532D] bg-[#DCFCE7] px-2.5 py-1 text-[13px] font-bold text-[#14532D]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 text-[13px] font-medium text-[#047857]">
                 <ShieldCheck className="h-4 w-4" aria-hidden />
                 Freigegeben
               </span>
@@ -371,7 +373,7 @@ export function AttentionSection(props: Props) {
                 Besuch freigeben
               </button>
               {blocking.length > 0 && (
-                <p role="status" className="text-[12px] font-bold text-[#991B1B]">
+                <p role="status" className="text-[12px] font-semibold text-[#C2371F]">
                   {blocking.length === 1
                     ? '1 regulatorischer Hinweis ist noch nicht quittiert.'
                     : `${blocking.length} regulatorische Hinweise sind noch nicht quittiert.`}
@@ -385,11 +387,11 @@ export function AttentionSection(props: Props) {
       <PipelineStrip visit={visit} isRerunning={isRerunning} />
 
       {entries.length === 0 ? (
-        <p className="rounded-xl border border-[#14532D] bg-[#F0FDF4] p-3 text-[14px] font-bold text-[#14532D]">
+        <p className="rounded-[10px] border border-[#E4E4E7] bg-white p-4 text-[14px] font-medium text-[#047857]">
           Nichts zu prüfen. Alle Pflichtangaben sind belegt.
         </p>
       ) : (
-        <ul className="space-y-2.5">{entries.map(renderEntry)}</ul>
+        <ul className="shopify-card divide-y divide-[#E4E4E7] overflow-hidden">{entries.map(renderEntry)}</ul>
       )}
     </section>
   )

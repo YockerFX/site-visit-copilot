@@ -20,7 +20,7 @@ export function EvidenceThumb({ evidence, sourceNote, onOpen, large }: Props) {
   if (!evidence) {
     if (sourceNote) {
       return (
-        <div className="max-w-[160px] rounded-lg border border-[#D4D4D8] bg-white px-2 py-1 text-[12px] text-[#3F3F46]">
+        <div className="max-w-[160px] rounded-lg border border-[#E4E4E7] bg-white px-2 py-1 text-[12px] text-[#3F3F46]">
           Quelle: {sourceNote}
         </div>
       )
@@ -28,7 +28,7 @@ export function EvidenceThumb({ evidence, sourceNote, onOpen, large }: Props) {
     return (
       <div
         data-testid="no-evidence"
-        className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#991B1B] bg-white px-2 py-1 text-[12px] font-bold text-[#991B1B]"
+        className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#E5533F] bg-white px-2 py-1 text-[12px] font-medium text-[#C2371F]"
       >
         <FileX className="h-3.5 w-3.5" aria-hidden />
         Kein Beleg
@@ -41,10 +41,10 @@ export function EvidenceThumb({ evidence, sourceNote, onOpen, large }: Props) {
       <button
         type="button"
         onClick={onOpen}
-        className="max-w-[240px] cursor-pointer rounded-lg border border-[#6B21A8] bg-[#FAF5FF] px-2 py-1 text-left text-[12px] text-[#1A1A1A] hover:bg-[#F3E8FF]"
+        className="max-w-[240px] cursor-pointer rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-1 text-left text-[12px] text-[#1B1D20] hover:border-[#A1A1AA]"
         aria-label={`Gesprächsbeleg bei ${evidence.timestamp ?? '00:00'} öffnen`}
       >
-        <span className="mb-0.5 flex items-center gap-1 font-bold text-[#6B21A8]">
+        <span className="mb-0.5 flex items-center gap-1 font-semibold text-[#3F3F46]">
           <Mic className="h-3 w-3" aria-hidden />
           {evidence.timestamp ?? '00:00'}
         </span>
@@ -61,7 +61,7 @@ export function EvidenceThumb({ evidence, sourceNote, onOpen, large }: Props) {
       type="button"
       onClick={onOpen}
       aria-label="Foto-Beleg öffnen"
-      className="relative block cursor-pointer overflow-hidden rounded-lg border-2 border-[#1B1D20] bg-[#ECE9E1]"
+      className="relative block cursor-pointer overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] hover:border-[#A1A1AA]"
       style={{ width, aspectRatio: boxAspect }}
     >
       {crop ? (

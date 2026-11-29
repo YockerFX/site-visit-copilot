@@ -11,7 +11,6 @@ import {
   Lock,
   Mic,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { AuthImage } from '@/components/AuthImage'
@@ -31,63 +30,46 @@ interface ChecklistCardProps {
 
 type FilterTab = 'all' | 'issues' | 'filled' | 'missing'
 
+const NEUTRAL_BLOCK = { bar: 'bg-[#A1A1AA]', pill: 'bg-[#F4F4F5] text-[#3F3F46]', dot: 'bg-[#6B6B73]' }
+
+// Block colour is not used for meaning: every block renders the same neutral bar/pill.
 const BLOCK_STYLES: Record<
   ChecklistBlock['color'],
   { bar: string; pill: string; dot: string }
 > = {
-  amber: {
-    bar: 'bg-[#F59E0B]',
-    pill: 'bg-[#FEF3C7] text-[#92400E]',
-    dot: 'bg-[#D97706]',
-  },
-  sky: {
-    bar: 'bg-[#0284C7]',
-    pill: 'bg-[#E0F2FE] text-[#075985]',
-    dot: 'bg-[#0284C7]',
-  },
-  emerald: {
-    bar: 'bg-[#10B981]',
-    pill: 'bg-[#DCFCE7] text-[#166534]',
-    dot: 'bg-[#059669]',
-  },
-  violet: {
-    bar: 'bg-[#7C3AED]',
-    pill: 'bg-[#EDE9FE] text-[#5B21B6]',
-    dot: 'bg-[#7C3AED]',
-  },
-  slate: {
-    bar: 'bg-[#64748B]',
-    pill: 'bg-[#F1F5F9] text-[#334155]',
-    dot: 'bg-[#475569]',
-  },
+  amber: NEUTRAL_BLOCK,
+  sky: NEUTRAL_BLOCK,
+  emerald: NEUTRAL_BLOCK,
+  violet: NEUTRAL_BLOCK,
+  slate: NEUTRAL_BLOCK,
 }
 
 function StatusBadge({ status }: { status: ItemStatus }) {
   switch (status) {
     case 'filled':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-semibold text-[#047857]">
           <CheckCircle2 className="h-3 w-3" />
           Ausgefüllt
         </span>
       )
     case 'conflict':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-semibold text-[#C2371F]">
           <GitCompareArrows className="h-3 w-3" />
           Konflikt
         </span>
       )
     case 'missing':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
           <HelpCircle className="h-3 w-3" />
           Fehlt
         </span>
       )
     case 'needs_human':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#374151]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#E4E4E7] px-2 py-0.5 text-[11px] font-semibold text-[#3F3F46]">
           <FileSignature className="h-3 w-3" />
           Prüfung / Mensch
         </span>
@@ -149,32 +131,32 @@ export function ChecklistCard({
       {/* Section heading mirroring Shopify's "Bezahlt" header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#1A1A1A] shadow-2xs">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white text-[#1B1D20]">
             <ClipboardCheck className="h-4 w-4" />
           </span>
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1A1A1A]">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1B1D20]">
             Reonic-Checkliste
           </h2>
-          <span className="rounded-full bg-[#EDEDED] px-2.5 py-0.5 text-[12px] font-medium text-[#4A4A4A] tabular-nums">
+          <span className="rounded-full bg-[#E4E4E7] px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] tabular-nums">
             {filledCount}/{items.length} ausgefüllt
           </span>
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A8A8A]" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B73]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Feld suchen..."
-            className="h-8 w-44 rounded-full border border-[#E2E2E2] bg-white pl-8 pr-3 text-[12px] text-[#1A1A1A] placeholder:text-[#8A8A8A] focus:border-[#1A1A1A] focus:outline-none sm:w-52"
+            className="h-8 w-44 rounded-full border border-[#E4E4E7] bg-white pl-8 pr-3 text-[12px] text-[#1B1D20] placeholder:text-[#6B6B73] focus:border-[#1B1D20] sm:w-52"
           />
         </div>
       </div>
 
       <div className="shopify-card overflow-hidden">
         {/* Filter tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E1] bg-[#FBFAF7] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
@@ -191,8 +173,8 @@ export function ChecklistCard({
                 className={cn(
                   'rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
                   filter === tab.id
-                    ? 'bg-[#1C71EF] text-white'
-                    : 'text-[#52525B] hover:bg-[#ECE9E1] hover:text-[#1B1D20]',
+                    ? 'bg-[#1B1D20] text-[#FDFDFB]'
+                    : 'text-[#3F3F46] hover:bg-[#E4E4E7] hover:text-[#1B1D20]',
                 )}
               >
                 {tab.label}
@@ -200,14 +182,13 @@ export function ChecklistCard({
             ))}
           </div>
 
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#71717A]">
-            <Sparkles className="h-3 w-3 text-[#1C71EF]" />
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#6B6B73]">
             Klick auf Beleg öffnet Originalfoto / Zitat
           </span>
         </div>
 
         {/* Grouped Reonic blocks */}
-        <div className="divide-y divide-[#EAEAEA]">
+        <div className="divide-y divide-[#E4E4E7]">
           {activeBlocks.map((block) => {
             const blockItems = filteredItems.filter((item) => item.blockId === block.id)
             if (blockItems.length === 0) return null
@@ -216,31 +197,31 @@ export function ChecklistCard({
             return (
               <div key={block.id}>
                 {/* Block band */}
-                <div className="flex items-center justify-between bg-[#FAFAFA] px-4 py-2 border-b border-[#F0F0F0]">
+                <div className="flex items-center justify-between bg-[#FAFAFA] px-4 py-2 border-b border-[#E4E4E7]">
                   <div className="flex items-center gap-2">
                     <span className={cn('h-4 w-1 rounded-full', style.bar)} />
                     <span
                       className={cn(
-                        'rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide',
+                        'rounded-md px-1.5 py-0.5 text-[11px] font-semibold tracking-wide',
                         style.pill,
                       )}
                     >
                       {block.shortCode}
                     </span>
-                    <span className="text-[13px] font-semibold text-[#1A1A1A]">
+                    <span className="text-[13px] font-semibold text-[#1B1D20]">
                       {block.name}
                     </span>
-                    <span className="hidden md:inline text-[12px] text-[#737373]">
+                    <span className="hidden md:inline text-[12px] text-[#6B6B73]">
                       · {block.description}
                     </span>
                   </div>
-                  <span className="text-[11px] font-medium text-[#737373] tabular-nums">
+                  <span className="text-[11px] font-medium text-[#6B6B73] tabular-nums">
                     {blockItems.filter((i) => i.status === 'filled').length}/{blockItems.length}
                   </span>
                 </div>
 
                 {/* Items inside block */}
-                <ul className="divide-y divide-[#F2F2F2]">
+                <ul className="divide-y divide-[#E4E4E7]">
                   {blockItems.map((item) => {
                     const isEditing = editingItemId === item.id || (editMode && item.type !== 'Signature' && item.type !== 'Image')
                     const isHighlighted = highlightedItemId === item.id
@@ -253,30 +234,30 @@ export function ChecklistCard({
                         key={item.id}
                         className={cn(
                           'px-4 py-3.5 transition-colors',
-                          isHighlighted ? 'bg-[#FFFBEB]' : 'hover:bg-[#FCFCFC]',
+                          isHighlighted ? 'bg-[#F4F4F5]' : 'hover:bg-[#FAFAFA]',
                         )}
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[11px] font-medium text-[#8A8A8A]">
+                              <span className="text-[11px] font-medium text-[#6B6B73]">
                                 {item.segment}
                               </span>
                               <StatusBadge status={item.status} />
                               {item.lockedByUser ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-medium text-[#3730A3]">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-medium text-[#3F3F46]">
                                   <Lock className="h-2.5 w-2.5" />
                                   Planer · Gesperrt
                                 </span>
                               ) : item.confidence !== null ? (
-                                <span className="text-[11px] text-[#8A8A8A] tabular-nums">
+                                <span className="text-[11px] text-[#6B6B73] tabular-nums">
                                   KI · {Math.round(item.confidence * 100)} %
                                 </span>
                               ) : null}
                             </div>
 
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                              <p className="text-[14px] font-medium text-[#1A1A1A]">
+                              <p className="text-[14px] font-medium text-[#1B1D20]">
                                 {item.label}
                               </p>
                             </div>
@@ -297,8 +278,8 @@ export function ChecklistCard({
                                       className={cn(
                                         'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
                                         selected
-                                          ? 'border-[#1A1A1A] bg-[#1A1A1A] text-white'
-                                          : 'border-[#E2E2E2] bg-white text-[#1A1A1A] hover:bg-[#F5F5F5]',
+                                          ? 'border-[#1B1D20] bg-[#1B1D20] text-[#FDFDFB]'
+                                          : 'border-[#E4E4E7] bg-white text-[#1B1D20] hover:bg-[#F4F4F5]',
                                       )}
                                     >
                                       {opt}
@@ -309,7 +290,7 @@ export function ChecklistCard({
                                   <button
                                     type="button"
                                     onClick={() => setEditingItemId(null)}
-                                    className="rounded-full p-1 text-[#737373] hover:bg-[#F3F3F3] cursor-pointer"
+                                    className="rounded-full p-1 text-[#6B6B73] hover:bg-[#E4E4E7] cursor-pointer"
                                     aria-label="Abbrechen"
                                   >
                                     <X className="h-3.5 w-3.5" />
@@ -323,7 +304,7 @@ export function ChecklistCard({
                                   value={draftText}
                                   onChange={(e) => setDraftText(e.target.value)}
                                   placeholder="Antwort manuell eingeben..."
-                                  className="h-8 flex-1 rounded-lg border border-[#D4D4D4] px-2.5 text-[13px] focus:border-[#1A1A1A] focus:outline-none"
+                                  className="h-8 flex-1 rounded-lg border border-[#A1A1AA] px-2.5 text-[13px] focus:border-[#1B1D20]"
                                 />
                                 <button
                                   type="button"
@@ -345,8 +326,8 @@ export function ChecklistCard({
                                   className={cn(
                                     'text-[13px] font-semibold',
                                     item.value === null || (Array.isArray(item.value) && item.value.length === 0)
-                                      ? 'font-normal italic text-[#8A8A8A]'
-                                      : 'text-[#1A1A1A]',
+                                      ? 'font-normal italic text-[#6B6B73]'
+                                      : 'text-[#1B1D20]',
                                   )}
                                 >
                                   {formatDisplayValue(item)}
@@ -356,7 +337,7 @@ export function ChecklistCard({
                                   <button
                                     type="button"
                                     onClick={onSimulateHakPhoto}
-                                    className="inline-flex items-center gap-1 rounded-full bg-[#1A1A1A] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#333333] cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded-full bg-[#1B1D20] px-2.5 py-0.5 text-[11px] font-medium text-[#FDFDFB] hover:bg-[#3F3F46] cursor-pointer"
                                   >
                                     <Camera className="h-3 w-3" />
                                     Demo: HAK-Foto zuordnen
@@ -367,7 +348,7 @@ export function ChecklistCard({
 
                             {/* Optional explanation note */}
                             {item.note && (
-                              <p className="text-[12px] leading-relaxed text-[#616161]">
+                              <p className="text-[12px] leading-relaxed text-[#6B6B73]">
                                 {item.note}
                               </p>
                             )}
@@ -386,16 +367,16 @@ export function ChecklistCard({
                                         ev.type === 'photo' ? transcriptEv : photoEv,
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-1 text-[11px] font-medium text-[#303030] transition-colors hover:border-[#BDBDBD] hover:bg-[#F2F2F2] cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-1 text-[11px] font-medium text-[#3F3F46] transition-colors hover:border-[#A1A1AA] hover:bg-[#E4E4E7] cursor-pointer"
                                   >
                                     {ev.type === 'photo' ? (
                                       <>
-                                        <Camera className="h-3 w-3 text-[#2563EB]" />
+                                        <Camera className="h-3 w-3 text-[#1B1D20]" />
                                         <span className="max-w-[180px] truncate">{ev.file}</span>
                                       </>
                                     ) : (
                                       <>
-                                        <Mic className="h-3 w-3 text-[#7C3AED]" />
+                                        <Mic className="h-3 w-3 text-[#3F3F46]" />
                                         <span className="max-w-[230px] truncate">
                                           {ev.timestamp} „{ev.quote}“
                                         </span>
@@ -408,12 +389,12 @@ export function ChecklistCard({
 
                             {/* Inline side-by-side Conflict Resolver */}
                             {item.status === 'conflict' && item.conflictOptions && (
-                              <div className="mt-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2]/60 p-3">
+                              <div className="mt-2.5 rounded-[10px] border border-[#E5533F]/40 bg-white p-3">
                                 <div className="mb-2 flex items-center justify-between gap-2">
-                                  <span className="text-[12px] font-semibold text-[#991B1B]">
+                                  <span className="text-[12px] font-semibold text-[#C2371F]">
                                     Belege widersprechen sich — bitte Entscheidung wählen:
                                   </span>
-                                  <span className="text-[11px] text-[#B91C1C]">
+                                  <span className="text-[11px] text-[#C2371F]">
                                     Regel: Foto &gt; Schätzung
                                   </span>
                                 </div>
@@ -424,7 +405,7 @@ export function ChecklistCard({
                                       onClick={() =>
                                         onInspectEvidence(photoEv, item.label, transcriptEv)
                                       }
-                                      className="flex items-center gap-2.5 rounded-lg border border-[#E5E5E5] bg-white p-2 text-left hover:border-[#BDBDBD] cursor-pointer"
+                                      className="flex items-center gap-2.5 rounded-lg border border-[#E4E4E7] bg-white p-2 text-left hover:border-[#A1A1AA] cursor-pointer"
                                     >
                                       {photoEv.url && (
                                         <AuthImage
@@ -434,21 +415,21 @@ export function ChecklistCard({
                                         />
                                       )}
                                       <div className="min-w-0">
-                                        <div className="text-[11px] font-semibold text-[#2563EB]">
+                                        <div className="text-[11px] font-semibold text-[#1B1D20]">
                                           Foto-Beleg
                                         </div>
-                                        <div className="truncate text-[12px] text-[#1A1A1A]">
+                                        <div className="truncate text-[12px] text-[#1B1D20]">
                                           {photoEv.text}
                                         </div>
                                       </div>
                                     </button>
                                   )}
                                   {transcriptEv && (
-                                    <div className="rounded-lg border border-[#E5E5E5] bg-white p-2">
-                                      <div className="text-[11px] font-semibold text-[#7C3AED]">
+                                    <div className="rounded-lg border border-[#E4E4E7] bg-white p-2">
+                                      <div className="text-[11px] font-semibold text-[#3F3F46]">
                                         Gespräch ({transcriptEv.timestamp})
                                       </div>
-                                      <div className="text-[12px] italic text-[#1A1A1A]">
+                                      <div className="text-[12px] italic text-[#1B1D20]">
                                         „{transcriptEv.quote}“
                                       </div>
                                     </div>
@@ -493,7 +474,7 @@ export function ChecklistCard({
                                     )
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#616161] transition-colors hover:bg-[#F1F1F1] hover:text-[#1A1A1A] cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#6B6B73] transition-colors hover:bg-[#E4E4E7] hover:text-[#1B1D20] cursor-pointer"
                                 title="Wert korrigieren"
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
@@ -501,7 +482,7 @@ export function ChecklistCard({
                               </button>
                             )}
                             {item.type === 'Signature' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[11px] font-medium text-[#616161]">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11px] font-medium text-[#6B6B73]">
                                 <Lock className="h-3 w-3" />
                                 KI gesperrt
                               </span>
@@ -518,30 +499,30 @@ export function ChecklistCard({
         </div>
 
         {/* Bottom summary table echoing Shopify's 'Zwischensumme / Steuern / Gesamt / Bezahlt' */}
-        <div className="border-t border-[#E6E6E6] bg-white px-4 py-3.5 text-[13px]">
+        <div className="border-t border-[#E4E4E7] bg-white px-4 py-3.5 text-[13px]">
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[#4A4A4A]">
+            <div className="flex items-center justify-between text-[#3F3F46]">
               <span>Ausgefüllte Felder</span>
-              <span className="text-[#737373]">{activeBlocks.length} aktive Blöcke</span>
-              <span className="font-medium text-[#1A1A1A] tabular-nums">
+              <span className="text-[#6B6B73]">{activeBlocks.length} aktive Blöcke</span>
+              <span className="font-medium text-[#1B1D20] tabular-nums">
                 {filledCount} / {items.length}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[#4A4A4A]">
+            <div className="flex items-center justify-between text-[#3F3F46]">
               <span>Belegquote (Grounding-Check)</span>
-              <span className="hidden sm:inline text-[#737373]">
+              <span className="hidden sm:inline text-[#6B6B73]">
                 Jede KI-Antwort an fact_id gebunden
               </span>
-              <span className="font-medium text-[#15803D] tabular-nums">
+              <span className="font-medium text-[#047857] tabular-nums">
                 {groundingRate} % belegt
               </span>
             </div>
-            <div className="flex items-center justify-between border-t border-[#EFEFEF] pt-2.5 font-semibold text-[#1A1A1A]">
+            <div className="flex items-center justify-between border-t border-[#E4E4E7] pt-2.5 font-semibold text-[#1B1D20]">
               <span>Angebotsreife</span>
               <span
                 className={cn(
                   'tabular-nums',
-                  issueCount === 0 ? 'text-[#15803D]' : 'text-[#B45309]',
+                  issueCount === 0 ? 'text-[#047857]' : 'text-[#92400E]',
                 )}
               >
                 {issueCount === 0

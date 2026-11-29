@@ -4,27 +4,27 @@ import { CONFIDENCE_WORDS, confidenceBand } from '@/lib/attention'
 import { cn } from '@/lib/utils'
 import type { ItemStatus } from '@/types/visit'
 
-const CHIP = 'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-bold leading-5'
+const CHIP = 'inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 text-[12px] font-medium leading-5'
 
-/** Status is always icon plus word, never colour alone. */
+/** Status is always icon plus word on a neutral chip, never colour alone. Only the icon carries colour. */
 export function StatusChip({ status, noEvidence }: { status: ItemStatus; noEvidence?: boolean }) {
   if (status === 'filled' && noEvidence) {
     return (
-      <span className={cn(CHIP, 'border-[#991B1B] bg-white text-[#991B1B]')}>
-        <FileX className="h-3.5 w-3.5" aria-hidden />
+      <span className={cn(CHIP, 'text-[#3F3F46]')}>
+        <FileX className="h-3.5 w-3.5 text-[#E5533F]" aria-hidden />
         Ohne Beleg
       </span>
     )
   }
-  const map: Record<ItemStatus, { cls: string; icon: ReactNode; word: string }> = {
-    filled: { cls: 'border-[#14532D] bg-[#DCFCE7] text-[#14532D]', icon: <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />, word: 'Ausgefüllt' },
-    missing: { cls: 'border-[#78350F] bg-[#FEF3C7] text-[#78350F]', icon: <HelpCircle className="h-3.5 w-3.5" aria-hidden />, word: 'Fehlt' },
-    conflict: { cls: 'border-[#991B1B] bg-[#FEE2E2] text-[#991B1B]', icon: <GitCompareArrows className="h-3.5 w-3.5" aria-hidden />, word: 'Konflikt' },
-    needs_human: { cls: 'border-[#1E3A8A] bg-[#DBEAFE] text-[#1E3A8A]', icon: <Eye className="h-3.5 w-3.5" aria-hidden />, word: 'Prüfung nötig' },
+  const map: Record<ItemStatus, { icon: ReactNode; word: string }> = {
+    filled: { icon: <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981]" aria-hidden />, word: 'Ausgefüllt' },
+    missing: { icon: <HelpCircle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden />, word: 'Fehlt' },
+    conflict: { icon: <GitCompareArrows className="h-3.5 w-3.5 text-[#E5533F]" aria-hidden />, word: 'Konflikt' },
+    needs_human: { icon: <Eye className="h-3.5 w-3.5 text-[#0284C7]" aria-hidden />, word: 'Prüfung nötig' },
   }
   const m = map[status]
   return (
-    <span className={cn(CHIP, m.cls)}>
+    <span className={cn(CHIP, 'text-[#3F3F46]')}>
       {m.icon}
       {m.word}
     </span>
@@ -36,19 +36,15 @@ export function ConfidenceChip({ confidence }: { confidence: number | null }) {
   const band = confidenceBand(confidence)
   if (!band || confidence === null) return null
   const word = CONFIDENCE_WORDS[band]
-  const cls = {
-    sure: 'border-[#14532D] text-[#14532D]',
-    check: 'border-[#78350F] text-[#78350F]',
-    unsure: 'border-[#991B1B] text-[#991B1B]',
-  }[band]
+  const iconCls = { sure: 'text-[#10B981]', check: 'text-[#D97706]', unsure: 'text-[#E5533F]' }[band]
   const Icon = band === 'sure' ? ShieldCheck : band === 'check' ? Eye : AlertTriangle
   return (
     <span
-      className={cn(CHIP, 'bg-white', cls)}
+      className={cn(CHIP, 'bg-white text-[#6B6B73]')}
       title={`Konfidenz ${Math.round(confidence * 100)} %`}
       aria-label={`Konfidenz: ${word}`}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <Icon className={cn('h-3.5 w-3.5', iconCls)} aria-hidden />
       {word}
     </span>
   )

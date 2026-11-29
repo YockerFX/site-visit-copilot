@@ -56,34 +56,34 @@ export function VisitListDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex bg-black/40 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex bg-[#1B1D20]/40 "
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Besuchsübersicht"
     >
       <div
-        className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
+        className="flex h-full w-full max-w-md flex-col bg-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="border-b border-[#EFEFEF] px-5 py-4 space-y-3">
+        <div className="border-b border-[#E4E4E7] px-5 py-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-[#1A1A1A]" />
-              <h2 className="text-[15px] font-semibold text-[#1A1A1A]">
+              <ClipboardList className="h-4 w-4 text-[#1B1D20]" />
+              <h2 className="text-[15px] font-semibold text-[#1B1D20]">
                 Backoffice-Eingang ({visits.length})
               </h2>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B6B73] hover:bg-[#E4E4E7] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <p className="text-[12px] leading-snug text-[#616161]">
+          <p className="text-[12px] leading-snug text-[#6B6B73]">
             Standardmäßig kommen nur 100 % abgeschlossene Vor-Ort-Termine rein. Praxis-Ausnahmen werden separat markiert & an Customer Support geroutet.
           </p>
 
@@ -112,8 +112,8 @@ export function VisitListDrawer({
                 className={cn(
                   'rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer',
                   queueFilter === tab.id
-                    ? 'bg-[#1A1A1A] text-white'
-                    : 'bg-[#F3F3F3] text-[#4A4A4A] hover:bg-[#E8E8E8]',
+                    ? 'bg-[#1B1D20] text-[#FDFDFB]'
+                    : 'bg-[#E4E4E7] text-[#3F3F46] hover:bg-[#E4E4E7]',
                 )}
               >
                 {tab.label}
@@ -137,43 +137,43 @@ export function VisitListDrawer({
                   onClose()
                 }}
                 className={cn(
-                  'w-full rounded-2xl border p-3.5 text-left transition-colors cursor-pointer space-y-2',
+                  'w-full rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer space-y-2',
                   isSelected
-                    ? 'border-[#1A1A1A] bg-[#F7F7F7]'
-                    : 'border-[#EAEAEA] bg-white hover:border-[#CCCCCC]',
+                    ? 'border-[#1B1D20] bg-[#FAFAFA]'
+                    : 'border-[#E4E4E7] bg-white hover:border-[#A1A1AA]',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[14px] font-semibold text-[#1A1A1A]">
+                  <span className="text-[14px] font-semibold text-[#1B1D20]">
                     {v.orderNumber} · {v.title}
                   </span>
                   {v.submissionCompleteness === 'exception' ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10.5px] font-semibold text-[#92400E]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#92400E]">
                       <AlertCircle className="h-3 w-3" />
                       Praxis-Ausnahme
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[10.5px] font-semibold text-[#15803D]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#047857]">
                       <ShieldCheck className="h-3 w-3" />
                       Vollständig
                     </span>
                   )}
                 </div>
 
-                <p className="text-[12.5px] text-[#4A4A4A]">
+                <p className="text-[12.5px] text-[#3F3F46]">
                   {v.customer.name} · {v.scopeSummary}
                 </p>
 
-                <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F0F0F0] pt-2 text-[11.5px]">
-                  <span className="font-medium text-[#1A1A1A]">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#E4E4E7] pt-2 text-[11.5px]">
+                  <span className="font-medium text-[#1B1D20]">
                     Stand: {STAGE_LABEL[v.workflowStage]}
                   </span>
-                  <span className="text-[#616161]">
-                    Ball bei: <strong className="font-medium text-[#1A1A1A]">{owner?.roleLabel ?? 'Team'}</strong>
+                  <span className="text-[#6B6B73]">
+                    Ball bei: <strong className="font-medium text-[#1B1D20]">{owner?.roleLabel ?? 'Team'}</strong>
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#737373]">
+                <div className="flex items-center justify-between text-[11px] text-[#6B6B73]">
                   <span>
                     Aufgaben {doneTasks}/{v.handoffTasks.length} · {v.photos.length} Fotos
                   </span>
@@ -207,29 +207,29 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B1D20]/40 p-4 "
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Nachforderung senden"
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-[10px] border border-[#E4E4E7] bg-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
           <div>
-            <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
+            <h3 className="text-[15px] font-semibold text-[#1B1D20]">
               Fehlende Fotos / Angaben nachfordern
             </h3>
-            <p className="text-[12px] text-[#616161]">
+            <p className="text-[12px] text-[#6B6B73]">
               {visit.orderNumber} · {visit.title}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B6B73] hover:bg-[#E4E4E7] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -241,45 +241,45 @@ export function FollowUpModal({ open, visit, onSend, onClose }: FollowUpModalPro
               type="button"
               onClick={() => setRecipient('customer')}
               className={cn(
-                'flex items-center gap-2 rounded-xl border p-3 text-left transition-colors cursor-pointer',
+                'flex items-center gap-2 rounded-[10px] border p-3 text-left transition-colors cursor-pointer',
                 recipient === 'customer'
-                  ? 'border-[#1A1A1A] bg-[#F7F7F7]'
-                  : 'border-[#E5E5E5] hover:bg-[#FAFAFA]',
+                  ? 'border-[#1B1D20] bg-[#FAFAFA]'
+                  : 'border-[#E4E4E7] hover:bg-[#FAFAFA]',
               )}
             >
-              <Send className="h-4 w-4 text-[#1A1A1A]" />
+              <Send className="h-4 w-4 text-[#1B1D20]" />
               <div>
-                <p className="text-[13px] font-semibold text-[#1A1A1A]">An Hausbesitzer</p>
-                <p className="text-[11px] text-[#616161]">Sicherer Upload-Link (SMS)</p>
+                <p className="text-[13px] font-semibold text-[#1B1D20]">An Hausbesitzer</p>
+                <p className="text-[11px] text-[#6B6B73]">Sicherer Upload-Link (SMS)</p>
               </div>
             </button>
             <button
               type="button"
               onClick={() => setRecipient('uwe')}
               className={cn(
-                'flex items-center gap-2 rounded-xl border p-3 text-left transition-colors cursor-pointer',
+                'flex items-center gap-2 rounded-[10px] border p-3 text-left transition-colors cursor-pointer',
                 recipient === 'uwe'
-                  ? 'border-[#1A1A1A] bg-[#F7F7F7]'
-                  : 'border-[#E5E5E5] hover:bg-[#FAFAFA]',
+                  ? 'border-[#1B1D20] bg-[#FAFAFA]'
+                  : 'border-[#E4E4E7] hover:bg-[#FAFAFA]',
               )}
             >
-              <Smartphone className="h-4 w-4 text-[#1A1A1A]" />
+              <Smartphone className="h-4 w-4 text-[#1B1D20]" />
               <div>
-                <p className="text-[13px] font-semibold text-[#1A1A1A]">An Uwe (iOS App)</p>
-                <p className="text-[11px] text-[#616161]">Push + Sprachhinweis</p>
+                <p className="text-[13px] font-semibold text-[#1B1D20]">An Uwe (iOS App)</p>
+                <p className="text-[11px] text-[#6B6B73]">Push + Sprachhinweis</p>
               </div>
             </button>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[12.5px] font-medium text-[#1A1A1A]">
+            <label className="text-[12.5px] font-medium text-[#1B1D20]">
               Nachricht & angeforderte Positionen
             </label>
             <textarea
               rows={4}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full rounded-xl border border-[#D4D4D4] p-3 text-[13px] text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#A1A1AA] p-3 text-[13px] text-[#1B1D20] focus:border-[#1B1D20]"
             />
           </div>
 
@@ -326,26 +326,26 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B1D20]/40 p-4 "
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Eval-Scorecard"
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
+        className="w-full max-w-2xl overflow-hidden rounded-[10px] border border-[#E4E4E7] bg-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#F4F4F5] text-[#92400E]">
               <BarChart3 className="h-4 w-4" />
             </span>
             <div>
-              <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
+              <h3 className="text-[15px] font-semibold text-[#1B1D20]">
                 Eval-Scorecard · 5 synthetische Test-Besuche
               </h3>
-              <p className="flex items-center gap-1 text-[12px] text-[#616161]">
+              <p className="flex items-center gap-1 text-[12px] text-[#6B6B73]">
                 <Database className="h-3 w-3" />
                 ClickHouse `eval_runs` · Transparente Qualitätsmessung inkl. Schwächen
               </p>
@@ -354,7 +354,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B6B73] hover:bg-[#E4E4E7] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -362,27 +362,27 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
 
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3">
-              <span className="text-[11.5px] text-[#737373]">Feld-Genauigkeit</span>
-              <p className="mt-0.5 text-[22px] font-bold text-[#1A1A1A] tabular-nums">
+            <div className="rounded-[10px] border border-[#E4E4E7] bg-[#FAFAFA] p-3">
+              <span className="text-[11.5px] text-[#6B6B73]">Feld-Genauigkeit</span>
+              <p className="mt-0.5 text-[22px] font-semibold text-[#1B1D20] tabular-nums">
                 {avgAccuracy} %
               </p>
             </div>
-            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3">
-              <span className="text-[11.5px] text-[#737373]">Risiko-Recall</span>
-              <p className="mt-0.5 text-[22px] font-bold text-[#15803D] tabular-nums">
+            <div className="rounded-[10px] border border-[#E4E4E7] bg-[#FAFAFA] p-3">
+              <span className="text-[11.5px] text-[#6B6B73]">Risiko-Recall</span>
+              <p className="mt-0.5 text-[22px] font-semibold text-[#047857] tabular-nums">
                 {avgRecall} %
               </p>
             </div>
-            <div className="rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-3">
-              <span className="text-[11.5px] text-[#737373]">Erfindungen (0-Beleg)</span>
-              <p className="mt-0.5 text-[22px] font-bold text-[#15803D] tabular-nums">0</p>
+            <div className="rounded-[10px] border border-[#E4E4E7] bg-[#FAFAFA] p-3">
+              <span className="text-[11.5px] text-[#6B6B73]">Erfindungen (0-Beleg)</span>
+              <p className="mt-0.5 text-[22px] font-semibold text-[#047857] tabular-nums">0</p>
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-[#E5E5E5]">
+          <div className="overflow-hidden rounded-[10px] border border-[#E4E4E7]">
             <table className="w-full text-left text-[13px]">
-              <thead className="bg-[#FAFAFA] text-[11.5px] font-semibold text-[#616161]">
+              <thead className="bg-[#FAFAFA] text-[11.5px] font-semibold text-[#6B6B73]">
                 <tr>
                   <th className="px-3.5 py-2.5">Test-Besuch</th>
                   <th className="px-3.5 py-2.5 text-right">Genauigkeit</th>
@@ -391,13 +391,13 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                   <th className="px-3.5 py-2.5 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EFEFEF]">
+              <tbody className="divide-y divide-[#E4E4E7]">
                 {EVAL_BENCHMARK_METRICS.map((row) => (
                   <tr key={row.id} className="bg-white">
                     <td className="px-3.5 py-2.5">
-                      <p className="font-medium text-[#1A1A1A]">{row.name}</p>
+                      <p className="font-medium text-[#1B1D20]">{row.name}</p>
                       {row.knownFailure && (
-                        <p className="mt-0.5 text-[11.5px] text-[#B45309]">
+                        <p className="mt-0.5 text-[11.5px] text-[#92400E]">
                           Bekannte Grenze: {row.knownFailure}
                         </p>
                       )}
@@ -411,12 +411,12 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                     <td className="px-3.5 py-2.5 text-right tabular-nums">{row.falsePositives}</td>
                     <td className="px-3.5 py-2.5 text-right">
                       {row.status === 'pass' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-semibold text-[#047857]">
                           <CheckCircle2 className="h-3 w-3" />
                           OK
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
                           <AlertTriangle className="h-3 w-3" />
                           Grenze
                         </span>
@@ -446,49 +446,49 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B1D20]/40 p-4 "
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="5-Minuten-Objektbrief"
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-[10px] border border-[#E4E4E7] bg-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#EFEFEF] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#1A1A1A]" />
-            <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
+            <ShieldCheck className="h-4 w-4 text-[#1B1D20]" />
+            <h3 className="text-[15px] font-semibold text-[#1B1D20]">
               5-Minuten-Objektbrief · {visit.title}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#616161] hover:bg-[#F3F3F3] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B6B73] hover:bg-[#E4E4E7] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="p-5 space-y-4 text-[13.5px]">
-          <div className="rounded-xl bg-[#FAFAFA] border border-[#EAEAEA] p-3.5">
-            <p className="font-semibold text-[#1A1A1A]">{visit.houseBrief.headline}</p>
-            <p className="mt-1 text-[12.5px] text-[#616161]">
+          <div className="rounded-[10px] bg-[#FAFAFA] border border-[#E4E4E7] p-3.5">
+            <p className="font-semibold text-[#1B1D20]">{visit.houseBrief.headline}</p>
+            <p className="mt-1 text-[12.5px] text-[#6B6B73]">
               {visit.customer.street}, {visit.customer.postalCode} {visit.customer.city} ·{' '}
               {visit.customer.buildingType} · Bj. {visit.customer.buildingYear}
             </p>
           </div>
 
           <div className="space-y-2">
-            <h4 className="text-[12px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+            <h4 className="text-[12px] font-semibold uppercase tracking-wider text-[#6B6B73]">
               Wichtigste Erkenntnisse
             </h4>
             <ul className="space-y-2">
               {visit.houseBrief.topTakeaways.map((t) => (
-                <li key={t} className="flex items-start gap-2 text-[#303030]">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
+                <li key={t} className="flex items-start gap-2 text-[#3F3F46]">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" />
                   <span>{t}</span>
                 </li>
               ))}
@@ -496,10 +496,10 @@ export function HouseBriefModal({ open, visit, onClose }: HouseBriefModalProps) 
           </div>
 
           <div className="space-y-2">
-            <h4 className="text-[12px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+            <h4 className="text-[12px] font-semibold uppercase tracking-wider text-[#6B6B73]">
               Nächste Schritte für Planung & Montage
             </h4>
-            <ol className="list-decimal space-y-1.5 pl-5 text-[#303030]">
+            <ol className="list-decimal space-y-1.5 pl-5 text-[#3F3F46]">
               {visit.houseBrief.nextSteps.map((s) => (
                 <li key={s}>{s}</li>
               ))}

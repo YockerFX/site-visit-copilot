@@ -56,14 +56,14 @@ export function AuthImage({ src, alt, ...rest }: Props) {
         role="img"
         aria-label={alt}
         title={error}
-        className={`flex items-center justify-center bg-[#FEF2F2] p-1 text-center text-[10px] text-[#B91C1C] ${rest.className ?? ''}`}
+        className={`flex items-center justify-center bg-[#FFF4F2] p-1 text-center text-[10px] text-[#C2371F] ${rest.className ?? ''}`}
       >
         Foto nicht ladbar
       </div>
     )
   }
   if (!blobUrl) {
-    return <div role="img" aria-label={alt} className={`animate-pulse bg-[#ECE9E1] ${rest.className ?? ''}`} />
+    return <div role="img" aria-label={alt} className={`animate-pulse bg-[#E4E4E7] ${rest.className ?? ''}`} />
   }
   return <img src={blobUrl} alt={alt} {...rest} />
 }

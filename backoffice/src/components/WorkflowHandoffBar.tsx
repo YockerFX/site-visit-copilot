@@ -40,10 +40,10 @@ const STAGES: Array<{ id: WorkflowStageId; label: string; sub: string }> = [
 ]
 
 const ROLE_BADGE: Record<Exclude<TeamRole, 'system'>, { label: string; className: string }> = {
-  field: { label: 'Vor-Ort', className: 'bg-[#ECFDF3] text-[#15803D]' },
-  support: { label: 'Customer Support', className: 'bg-[#F3E8FF] text-[#6B21A8]' },
-  planner: { label: 'Techn. Planung', className: 'bg-[#FEF3C7] text-[#92400E]' },
-  sales: { label: 'Angebots-Team', className: 'bg-[#E0F2FE] text-[#075985]' },
+  field: { label: 'Vor-Ort', className: 'bg-[#F4F4F5] text-[#047857]' },
+  support: { label: 'Customer Support', className: 'bg-[#F4F4F5] text-[#3F3F46]' },
+  planner: { label: 'Techn. Planung', className: 'bg-[#F4F4F5] text-[#92400E]' },
+  sales: { label: 'Angebots-Team', className: 'bg-[#F4F4F5] text-[#075985]' },
 }
 
 export function WorkflowHandoffBar({
@@ -70,15 +70,15 @@ export function WorkflowHandoffBar({
           className={cn(
             'flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3',
             visit.submissionCompleteness === 'exception'
-              ? 'border-[#FDE68A] bg-[#FFFBEB]'
-              : 'border-[#DCFCE7] bg-[#F0FDF4]',
+              ? 'border-[#F4F4F5] bg-[#F4F4F5]'
+              : 'border-[#F4F4F5] bg-[#F4F4F5]',
           )}
         >
           <div className="flex items-start gap-2.5 min-w-0">
             {visit.submissionCompleteness === 'exception' ? (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#92400E]" />
             ) : (
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" />
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -87,7 +87,7 @@ export function WorkflowHandoffBar({
                     'text-[12.5px] font-semibold',
                     visit.submissionCompleteness === 'exception'
                       ? 'text-[#92400E]'
-                      : 'text-[#166534]',
+                      : 'text-[#047857]',
                   )}
                 >
                   {visit.submissionCompleteness === 'exception'
@@ -96,7 +96,7 @@ export function WorkflowHandoffBar({
                 </span>
               </div>
               {visit.exceptionReason && (
-                <p className="mt-0.5 text-[12px] leading-snug text-[#78350F]">
+                <p className="mt-0.5 text-[12px] leading-snug text-[#92400E]">
                   <span className="font-medium">Ausnahmegrund (Uwe):</span> {visit.exceptionReason}
                 </p>
               )}
@@ -105,13 +105,13 @@ export function WorkflowHandoffBar({
 
           {/* Interactive Current Owner Dropdown */}
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11.5px] font-medium text-[#616161]">Ball liegt bei:</span>
+            <span className="text-[11.5px] font-medium text-[#6B6B73]">Ball liegt bei:</span>
             <div className="relative">
               <select
                 value={currentOwner.id}
                 onChange={(e) => onChangeOwner(e.target.value)}
                 aria-label="Aktuell zuständige Person wählen"
-                className="h-8 rounded-full border border-[#D4D4D4] bg-white pl-3 pr-7 text-[12.5px] font-semibold text-[#1A1A1A] shadow-2xs focus:border-[#1A1A1A] focus:outline-none cursor-pointer"
+                className="h-8 rounded-full border border-[#A1A1AA] bg-white pl-3 pr-7 text-[12.5px] font-semibold text-[#1B1D20] focus:border-[#1B1D20] cursor-pointer"
               >
                 {TEAM_OWNERS.map((owner) => (
                   <option key={owner.id} value={owner.id}>
@@ -124,7 +124,7 @@ export function WorkflowHandoffBar({
         </div>
 
         {/* 5-Step Operational Workflow Stepper */}
-        <div className="border-b border-[#ECE9E1] px-4 py-3.5">
+        <div className="border-b border-[#E4E4E7] px-4 py-3.5">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {STAGES.map((stage, idx) => {
               const isSkipped =
@@ -140,23 +140,23 @@ export function WorkflowHandoffBar({
                   type="button"
                   onClick={() => onChangeWorkflowStage(stage.id)}
                   className={cn(
-                    'flex items-center gap-2 rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer',
-                    isCurrent && 'border-[#1C71EF] bg-[#1C71EF] text-white shadow-xs',
-                    isDone && 'border-[#D1FAE5] bg-[#F4FDF7] text-[#1B1D20] hover:border-[#6EE7B7]',
-                    isSkipped && 'border-[#ECE9E1] bg-[#FBFAF7] text-[#8A8A8A]',
+                    'flex items-center gap-2 rounded-[10px] border px-3 py-2 text-left transition-colors cursor-pointer',
+                    isCurrent && 'border-[#1B1D20] bg-[#1B1D20] text-[#FDFDFB]',
+                    isDone && 'border-[#F4F4F5] bg-[#F4F4F5] text-[#1B1D20] hover:border-[#6EE7B7]',
+                    isSkipped && 'border-[#E4E4E7] bg-[#FAFAFA] text-[#6B6B73]',
                     !isCurrent &&
                       !isDone &&
                       !isSkipped &&
-                      'border-[#E6E3DC] bg-white text-[#616161] hover:border-[#1C71EF]/50',
+                      'border-[#E4E4E7] bg-white text-[#6B6B73] hover:border-[#1B1D20]/50',
                   )}
                 >
                   <span
                     className={cn(
-                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
-                      isCurrent && 'bg-white text-[#1C71EF]',
-                      isDone && 'bg-[#10B981] text-white',
-                      isSkipped && 'bg-[#E6E3DC] text-[#737373]',
-                      !isCurrent && !isDone && !isSkipped && 'bg-[#F3F1EB] text-[#737373]',
+                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                      isCurrent && 'bg-white text-[#1B1D20]',
+                      isDone && 'bg-[#10B981] text-[#FDFDFB]',
+                      isSkipped && 'bg-[#E4E4E7] text-[#6B6B73]',
+                      !isCurrent && !isDone && !isSkipped && 'bg-[#E4E4E7] text-[#6B6B73]',
                     )}
                   >
                     {isDone ? <Check className="h-3 w-3" /> : idx + 1}
@@ -165,7 +165,7 @@ export function WorkflowHandoffBar({
                     <p
                       className={cn(
                         'truncate text-[12px] font-semibold leading-tight',
-                        isCurrent ? 'text-white' : isSkipped ? 'text-[#8A8A8A]' : 'text-[#1B1D20]',
+                        isCurrent ? 'text-[#FDFDFB]' : isSkipped ? 'text-[#6B6B73]' : 'text-[#1B1D20]',
                       )}
                     >
                       {stage.label.replace(/^\d+\.\s*/, '')}
@@ -173,7 +173,7 @@ export function WorkflowHandoffBar({
                     <p
                       className={cn(
                         'truncate text-[10.5px] leading-tight',
-                        isCurrent ? 'text-white/80' : 'text-[#737373]',
+                        isCurrent ? 'text-[#FDFDFB]/80' : 'text-[#6B6B73]',
                       )}
                     >
                       {isSkipped ? 'Übersprungen' : stage.sub}
@@ -185,15 +185,15 @@ export function WorkflowHandoffBar({
           </div>
 
           {/* Current State + Next Action Summary */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FBFAF7] border border-[#ECE9E1] px-3.5 py-2.5 text-[12.5px]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-[#FAFAFA] border border-[#E4E4E7] px-3.5 py-2.5 text-[12.5px]">
             <div className="flex items-start gap-2 min-w-0">
-              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1C71EF]" />
+              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1B1D20]" />
               <p className="text-[#3F3F46]">
                 <span className="font-semibold text-[#1B1D20]">Nächster Schritt:</span>{' '}
                 {visit.nextActionSummary}
               </p>
             </div>
-            <span className="shrink-0 text-[11.5px] text-[#71717A] tabular-nums">
+            <span className="shrink-0 text-[11.5px] text-[#6B6B73] tabular-nums">
               Letzte Aktivität: {visit.lastActivityLabel}
             </span>
           </div>
@@ -203,26 +203,26 @@ export function WorkflowHandoffBar({
         <div className="px-4 py-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-[#4A4A4A]" />
-              <span className="text-[12.5px] font-semibold text-[#1A1A1A]">
+              <UserCheck className="h-4 w-4 text-[#3F3F46]" />
+              <span className="text-[12.5px] font-semibold text-[#1B1D20]">
                 Bearbeitungsstand & Übergabe-Aufgaben
               </span>
-              <span className="rounded-full bg-[#F1F1F1] px-2 py-0.5 text-[11px] font-semibold text-[#4A4A4A] tabular-nums">
+              <span className="rounded-full bg-[#E4E4E7] px-2 py-0.5 text-[11px] font-semibold text-[#3F3F46] tabular-nums">
                 {doneTasks}/{visit.handoffTasks.length} erledigt
               </span>
             </div>
             {openTasks > 0 ? (
-              <span className="text-[11.5px] font-medium text-[#B45309]">
+              <span className="text-[11.5px] font-medium text-[#92400E]">
                 {openTasks} Aufgabe{openTasks === 1 ? '' : 'n'} offen
               </span>
             ) : (
-              <span className="text-[11.5px] font-medium text-[#15803D]">
+              <span className="text-[11.5px] font-medium text-[#047857]">
                 Alle Schritte erledigt
               </span>
             )}
           </div>
 
-          <ul className="divide-y divide-[#F2F2F2]">
+          <ul className="divide-y divide-[#E4E4E7]">
             {visit.handoffTasks.map((task: HandoffTask) => {
               const roleBadge = ROLE_BADGE[task.ownerRole]
               return (
@@ -234,13 +234,13 @@ export function WorkflowHandoffBar({
                     <button
                       type="button"
                       onClick={() => onToggleTask(task.id)}
-                      className="mt-0.5 shrink-0 text-[#4A4A4A] hover:text-[#1A1A1A] cursor-pointer"
+                      className="mt-0.5 shrink-0 text-[#3F3F46] hover:text-[#1B1D20] cursor-pointer"
                       aria-label={task.done ? 'Aufgabe wieder öffnen' : 'Aufgabe abhaken'}
                     >
                       {task.done ? (
-                        <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                        <CheckCircle2 className="h-4 w-4 text-[#047857]" />
                       ) : (
-                        <Circle className="h-4 w-4 text-[#BDBDBD]" />
+                        <Circle className="h-4 w-4 text-[#A1A1AA]" />
                       )}
                     </button>
                     <div className="min-w-0">
@@ -248,7 +248,7 @@ export function WorkflowHandoffBar({
                         <span
                           className={cn(
                             'text-[13px] font-medium',
-                            task.done ? 'line-through text-[#737373]' : 'text-[#1A1A1A]',
+                            task.done ? 'line-through text-[#6B6B73]' : 'text-[#1B1D20]',
                           )}
                         >
                           {task.title}
@@ -262,30 +262,30 @@ export function WorkflowHandoffBar({
                           {roleBadge.label}
                         </span>
                         {task.blockingOffer && !task.done && (
-                          <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[10.5px] font-semibold text-[#B91C1C]">
+                          <span className="rounded-full bg-[#F4F4F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#C2371F]">
                             Blockiert Angebot
                           </span>
                         )}
                       </div>
-                      <p className="text-[12px] text-[#616161]">{task.description}</p>
+                      <p className="text-[12px] text-[#6B6B73]">{task.description}</p>
                     </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2 pl-6 sm:pl-0">
                     {task.done && task.completedBy ? (
-                      <span className="text-[11.5px] text-[#15803D] tabular-nums">
+                      <span className="text-[11.5px] text-[#047857] tabular-nums">
                         ✓ {task.completedBy} · {task.completedAt}
                       </span>
                     ) : task.linkedItemId ? (
                       <button
                         type="button"
                         onClick={() => onJumpToItem(task.linkedItemId!)}
-                        className="rounded-full border border-[#E2E2E2] bg-white px-2.5 py-0.5 text-[11.5px] font-medium text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                        className="rounded-full border border-[#E4E4E7] bg-white px-2.5 py-0.5 text-[11.5px] font-medium text-[#1B1D20] hover:bg-[#F4F4F5] cursor-pointer"
                       >
                         Zum Feld →
                       </button>
                     ) : (
-                      <span className="text-[11.5px] text-[#8A8A8A]">Offen</span>
+                      <span className="text-[11.5px] text-[#6B6B73]">Offen</span>
                     )}
                   </div>
                 </li>
@@ -298,7 +298,7 @@ export function WorkflowHandoffBar({
       {/* Role Workspace Switcher: Overview vs Planner (Technical) vs Customer Support */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
-          className="inline-flex items-center rounded-full border border-[#E2E2E2] bg-white p-1 shadow-2xs"
+          className="inline-flex items-center rounded-full border border-[#E4E4E7] bg-white p-1"
           role="tablist"
           aria-label="Arbeitsmodus nach Rolle"
         >
@@ -321,8 +321,8 @@ export function WorkflowHandoffBar({
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer',
                   active
-                    ? 'bg-[#1A1A1A] text-white shadow-xs'
-                    : 'text-[#616161] hover:text-[#1A1A1A]',
+                    ? 'bg-[#1B1D20] text-[#FDFDFB]'
+                    : 'text-[#6B6B73] hover:text-[#1B1D20]',
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -332,7 +332,7 @@ export function WorkflowHandoffBar({
           })}
         </div>
 
-        <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] text-[#737373]">
+        <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] text-[#6B6B73]">
           <ClipboardCheck className="h-3.5 w-3.5" />
           {roleView === 'support'
             ? 'Fokus: Kundenrückfragen, Upload-Links & Kontakt-Protokoll'
