@@ -639,3 +639,11 @@ def test_client_ip_joins_multiple_forwarded_lines(monkeypatch):
     }
     monkeypatch.setenv("TRUST_FORWARDED_FOR", "1")
     assert _client_ip(Request(scope)) == "203.0.113.7"
+
+
+@pytest.mark.parametrize("token", ["v1.ab\xe9cd.sig", "v1.abc.s\xffg", "v1.a+b/c.sig", "v1..sig"])
+def test_non_base64url_session_token_is_rejected_not_500(token, monkeypatch):
+    from app.accounts import verify_session_token
+
+    monkeypatch.setenv("SESSION_SECRET", "a1" * 32)
+    assert verify_session_token(token) is None

@@ -286,13 +286,18 @@ def revoke_session_token(token: str) -> bool:
     return True
 
 
+_B64URL_SEGMENT = re.compile(r"[A-Za-z0-9_-]{1,2048}")
+
+
 def verify_session_token(token: str) -> Principal | None:
     """Return the principal for a valid, unexpired, unrevoked session token, else None."""
     secret = session_secret()
     if secret is None or not token.startswith(SESSION_PREFIX) or len(token) > 2048:
         return None
     parts = token.split(".")
-    if len(parts) != 3 or parts[0] != "v1":
+    # Headers arrive latin-1 decoded; anything outside base64url must be rejected before
+    # it reaches the ASCII-only signing/decoding code (else a crafted header gives a 500).
+    if len(parts) != 3 or parts[0] != "v1" or not all(_B64URL_SEGMENT.fullmatch(p) for p in parts[1:]):
         return None
     with _revoked_lock:
         if _token_key(token) in _revoked:
