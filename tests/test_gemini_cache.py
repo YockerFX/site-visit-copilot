@@ -118,3 +118,60 @@ def test_decide_does_not_cache_empty_answers_and_hashes_log_preview(tmp_path, mo
     assert not cache_dir.exists() or list(cache_dir.glob("*.json")) == []
     assert "Muster" not in caplog.text
     assert "sha256=" in caplog.text
+
+
+def test_generate_json_encrypts_cache_and_redacts_prompt_logs(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("MOCK_GEMINI", "0")
+    monkeypatch.setattr(gemini, "CACHE", tmp_path / "cache")
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config):
+            return SimpleNamespace(text=json.dumps({"owner": "Frau Muster, Lindenweg 7"}))
+
+    monkeypatch.setattr(gemini, "_get_client", lambda: SimpleNamespace(models=FakeModels()))
+
+    with caplog.at_level("INFO", logger="gemini"):
+        res = gemini.generate_json("gemini-3.8-flash", "Transcript: Frau Muster, Lindenweg 7")
+
+    assert res == {"owner": "Frau Muster, Lindenweg 7"}
+    files = list((tmp_path / "cache").glob("*.json"))
+    assert len(files) == 1
+    assert b"Muster" not in files[0].read_bytes()
+    if os.name != "nt":
+        assert files[0].stat().st_mode & 0o077 == 0
+    assert all("Muster" not in rec.getMessage() for rec in caplog.records)
+    assert all("Lindenweg" not in rec.getMessage() for rec in caplog.records)
+
+
+def test_decide_encrypts_cache_and_redacts_input_logs(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("MOCK_GEMINI", "0")
+    monkeypatch.setattr(gemini, "CACHE", tmp_path / "cache")
+
+    class FakeDecisions:
+        def create(self, *, model, input, questions):
+            return SimpleNamespace(
+                answers={"q1": {"type": "noul", "noul": 0.9, "confidence": 0.9}},
+                usage={"total_input_tokens": 12, "total_output_tokens": 0, "total_tokens": 12},
+            )
+
+    monkeypatch.setattr(
+        gemini,
+        "_get_decisions_client",
+        lambda: SimpleNamespace(decisions=FakeDecisions()),
+    )
+
+    with caplog.at_level("INFO", logger="gemini"):
+        gemini.decide(
+            "Confidential homeowner note: Frau Muster, Lindenweg 7",
+            {"q1": {"type": "noul", "instructions": "Check cabinet?"}},
+        )
+
+    files = list((tmp_path / "cache").glob("decide_*.json"))
+    assert len(files) == 1
+    assert b"noul" not in files[0].read_bytes()
+    if os.name != "nt":
+        assert files[0].stat().st_mode & 0o077 == 0
+    assert all("Muster" not in rec.getMessage() for rec in caplog.records)
+    assert all("Lindenweg" not in rec.getMessage() for rec in caplog.records)
