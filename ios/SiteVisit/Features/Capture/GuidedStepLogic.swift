@@ -13,6 +13,14 @@ struct VisitStatusStrip: Equatable, Sendable {
     let tone: StatusStripTone
 }
 
+extension VisitStatusStrip {
+    /// The sync part of the strip ("All saved", "2 sending"), without the "3 of 9" count.
+    var syncText: String {
+        let parts = text.components(separatedBy: " \u{00B7} ")
+        return parts.dropFirst().joined(separator: " \u{00B7} ")
+    }
+}
+
 enum SafeToLeaveState: Equatable, Sendable {
     case safeToLeave
     case stillSending(count: Int)
@@ -301,6 +309,13 @@ enum GuidedStepPlanner {
             systemImage: "checkmark.circle.fill",
             tone: .saved
         )
+    }
+
+    /// "Step 3 of 9". The current step is the one after the completed ones, never past the total.
+    static func stepLabel(completed: Int, total: Int) -> String {
+        guard total > 0 else { return "Steps" }
+        let current = min(max(completed, 0) + 1, total)
+        return "Step \(current) of \(total)"
     }
 
     static func referenceIllustration(for slot: ChecklistSlot) -> (systemImage: String, coachingHint: CoachingHint) {

@@ -376,13 +376,13 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
             zones.append(
                 ChecklistZone(
                     id: "zone_roof",
-                    title: "Roof & Exterior",
+                    title: "Roof & exterior",
                     order: 1,
                     slots: [
                         ChecklistSlot(
                             id: "roof_overview_1",
                             zoneId: "zone_roof",
-                            title: "Main Roof Overview",
+                            title: "Main roof overview",
                             prompt: "Capture full south/west roof face showing chimneys, dormers, and shading.",
                             hint: "Step back so gutters and ridge are visible.",
                             kind: .photo,
@@ -401,7 +401,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                         ChecklistSlot(
                             id: "roof_edge_closeup",
                             zoneId: "zone_roof",
-                            title: "Roof Edge & Material Close-Up",
+                            title: "Roof edge & material close-up",
                             prompt: "Take a close-up of the roof tiles or corrugated sheets along the edge.",
                             hint: "Important for pre-1993 buildings to verify roof material.",
                             kind: .photo,
@@ -420,7 +420,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                         ChecklistSlot(
                             id: "roof_material_choice",
                             zoneId: "zone_roof",
-                            title: "Roof Covering Material",
+                            title: "Roof covering material",
                             prompt: "Select the primary roof covering type.",
                             hint: nil,
                             kind: .choice,
@@ -444,13 +444,13 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
         zones.append(
             ChecklistZone(
                 id: "zone_electrical",
-                title: "Basement & Electrical",
+                title: "Basement & electrical",
                 order: 2,
                 slots: [
                     ChecklistSlot(
                         id: "meter_cabinet_open",
                         zoneId: "zone_electrical",
-                        title: "Meter Cabinet (Open)",
+                        title: "Meter cabinet (open)",
                         prompt: "Open the cabinet door and capture the full interior, meters, and top rail.",
                         hint: "Use torch in dark basements so fuse labels stay crisp.",
                         kind: .photo,
@@ -469,7 +469,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                     ChecklistSlot(
                         id: "main_fuse_label",
                         zoneId: "zone_electrical",
-                        title: "Main Fuse Rating Label",
+                        title: "Main fuse rating label",
                         prompt: "Capture a sharp close-up of the SLS / NH main fuse amperage rating.",
                         hint: "Hold steady until label text (for example 35A or 63A) is clear.",
                         kind: .photo,
@@ -488,7 +488,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                     ChecklistSlot(
                         id: "hak_photo",
                         zoneId: "zone_electrical",
-                        title: "House Connection Box (HAK)",
+                        title: "House connection box (HAK)",
                         prompt: "Capture the sealed house connection box on the cellar wall.",
                         hint: nil,
                         kind: .photo,
@@ -507,7 +507,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                     ChecklistSlot(
                         id: "cable_route_meters",
                         zoneId: "zone_electrical",
-                        title: "Estimated Cable Route Length",
+                        title: "Estimated cable route length",
                         prompt: "Enter estimated distance from meter cabinet to inverter or wallbox.",
                         hint: nil,
                         kind: .number,
@@ -531,13 +531,13 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
             zones.append(
                 ChecklistZone(
                     id: "zone_heating",
-                    title: "Heating & Hot Water",
+                    title: "Heating & hot water",
                     order: 3,
                     slots: [
                         ChecklistSlot(
                             id: "heating_room_overview",
                             zoneId: "zone_heating",
-                            title: "Heating System & Boiler Room",
+                            title: "Heating system & boiler room",
                             prompt: "Capture the existing boiler, piping, hot water tank, or mechanical heating room.",
                             hint: nil,
                             kind: .photo,
@@ -556,7 +556,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                         ChecklistSlot(
                             id: "heater_nameplate",
                             zoneId: "zone_heating",
-                            title: "Existing Heater Nameplate",
+                            title: "Existing heater nameplate",
                             prompt: "Capture the brand, model, kW rating, and construction year plate.",
                             hint: nil,
                             kind: .photo,
@@ -575,7 +575,7 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
                         ChecklistSlot(
                             id: "heating_notes",
                             zoneId: "zone_heating",
-                            title: "Heating Room & Hot Water Notes",
+                            title: "Heating room & hot water notes",
                             prompt: "Note hot water tank volume, radiator types, or pipe access.",
                             hint: nil,
                             kind: .freetext,
@@ -597,13 +597,13 @@ actor MockVisitService: VisitRepository, ChecklistService, AuditSyncService {
             zones.append(
                 ChecklistZone(
                     id: "zone_outdoor",
-                    title: "Outdoor Unit Placement",
+                    title: "Outdoor unit placement",
                     order: 4,
                     slots: [
                         ChecklistSlot(
                             id: "hp_outdoor",
                             zoneId: "zone_outdoor",
-                            title: "Proposed Outdoor Unit Spot",
+                            title: "Proposed outdoor unit spot",
                             prompt: "Capture the planned heat pump outdoor spot and clearance to property line.",
                             hint: "Include wall penetration path and ground surface.",
                             kind: .photo,

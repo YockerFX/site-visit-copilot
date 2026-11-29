@@ -152,7 +152,7 @@ enum ForcePassReason: String, Codable, CaseIterable, Identifiable, Hashable, Sen
 
     var label: String {
         switch self {
-        case .aiFalsePositive: return "AI check incorrect — verified on site"
+        case .aiFalsePositive: return "Checked on site, AI was wrong"
         case .areaInaccessible: return "Area locked or inaccessible"
         case .homeownerFollowUp: return "Homeowner will send photo later"
         case .consultantVerified: return "All required evidence is complete"

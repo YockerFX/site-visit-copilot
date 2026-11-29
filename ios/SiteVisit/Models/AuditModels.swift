@@ -59,13 +59,13 @@ enum EquipmentCategory: String, Codable, CaseIterable, Hashable, Sendable {
     var shortLabel: String {
         switch self {
         case .meterCabinet: return "Meter"
-        case .mainFuseLabel: return "Main Fuse"
+        case .mainFuseLabel: return "Main fuse"
         case .houseConnectionBox: return "HAK"
         case .heaterNameplate: return "Nameplate"
         case .heatingSystem: return "Heating"
-        case .heatPump: return "Heat Pump"
+        case .heatPump: return "Heat pump"
         case .roofOverview: return "Roof"
-        case .roofCloseUp: return "Roof Edge"
+        case .roofCloseUp: return "Roof edge"
         case .outdoorUnitLocation: return "Outdoor"
         case .other: return "Extra"
         }
@@ -73,16 +73,16 @@ enum EquipmentCategory: String, Codable, CaseIterable, Hashable, Sendable {
 
     var displayName: String {
         switch self {
-        case .meterCabinet: return "Meter Cabinet"
-        case .mainFuseLabel: return "Main Fuse Label"
-        case .houseConnectionBox: return "House Connection Box"
-        case .heaterNameplate: return "Heater Nameplate"
-        case .heatingSystem: return "Heating System"
-        case .heatPump: return "Heat Pump"
-        case .roofOverview: return "Roof Overview"
-        case .roofCloseUp: return "Roof Close-Up"
-        case .outdoorUnitLocation: return "Outdoor Unit Location"
-        case .other: return "Site Photo"
+        case .meterCabinet: return "Meter cabinet"
+        case .mainFuseLabel: return "Main fuse label"
+        case .houseConnectionBox: return "House connection box"
+        case .heaterNameplate: return "Heater nameplate"
+        case .heatingSystem: return "Heating system"
+        case .heatPump: return "Heat pump"
+        case .roofOverview: return "Roof overview"
+        case .roofCloseUp: return "Roof close-up"
+        case .outdoorUnitLocation: return "Outdoor unit location"
+        case .other: return "Site photo"
         }
     }
 }

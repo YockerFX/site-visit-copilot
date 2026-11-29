@@ -11,7 +11,7 @@ enum JobType: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     var displayName: String {
         switch self {
         case .pv: return "Solar PV"
-        case .heatPump: return "Heat Pump"
+        case .heatPump: return "Heat pump"
         case .battery: return "Battery"
         case .wallbox: return "Wallbox"
         }
@@ -36,11 +36,11 @@ enum BuildingType: String, Codable, CaseIterable, Hashable, Sendable {
 
     var displayName: String {
         switch self {
-        case .singleFamily: return "Single-Family House"
-        case .multiFamily: return "Multi-Family House"
-        case .semiDetached: return "Semi-Detached House"
-        case .terraced: return "Terraced House"
-        case .commercial: return "Commercial Building"
+        case .singleFamily: return "Single-family house"
+        case .multiFamily: return "Multi-family house"
+        case .semiDetached: return "Semi-detached house"
+        case .terraced: return "Terraced house"
+        case .commercial: return "Commercial building"
         }
     }
 }
