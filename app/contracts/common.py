@@ -29,6 +29,7 @@ class ReviewReason(StrEnum):
     DOOR_CLOSED = "door_closed"
     D3_SUPPOSITION = "d3_supposition"
     RETAKE_RECOMMENDED = "retake_recommended"
+    MISSING_PHOTO = "missing_photo"
 
 
 class SyncState(StrEnum):

@@ -55,6 +55,7 @@ const REVIEW_REASON_LABELS: Record<ReviewReason, { label: string; tone: 'danger'
   door_closed: { label: 'Raum verschlossen', tone: 'warn' },
   d3_supposition: { label: 'D3 Prior (prüfen)', tone: 'info' },
   retake_recommended: { label: 'Foto wiederholen', tone: 'warn' },
+  missing_photo: { label: 'Foto fehlt', tone: 'warn' },
 }
 
 function StatusDot({ status }: { status: ItemStatus }) {

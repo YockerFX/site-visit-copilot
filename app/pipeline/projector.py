@@ -1132,11 +1132,14 @@ class ChecklistProjector:
 
         return by_segment
 
-    def _collect_flags(self, visit_state: VisitState) -> list[FlagView]:
+    def _collect_flags(
+        self, visit_state: VisitState, blocks: list[BlockView] | None = None
+    ) -> list[FlagView]:
         """Merge rules, adjudication, and active D3 flags with persisted human dispositions."""
         merged: list[FlagView] = []
         seen_ids: set[str] = set()
         seen_d3_facts: set[str] = set()
+        seen_rule_codes: set[str] = set()
 
         def _append_flag(flag: FlagView) -> None:
             if flag.flag_id in seen_ids:
@@ -1144,6 +1147,8 @@ class ChecklistProjector:
             seen_ids.add(flag.flag_id)
             if flag.d3_fact_id:
                 seen_d3_facts.add(flag.d3_fact_id)
+            if flag.rule_code:
+                seen_rule_codes.add(flag.rule_code.upper())
             merged.append(flag.model_copy(deep=True))
 
         if visit_state.rules_result is not None:
@@ -1169,7 +1174,8 @@ class ChecklistProjector:
                 continue
             rule_code = card.d3_fact_id.removeprefix("d3:")
             flag_id = f"flag:d3:{rule_code}"
-            if flag_id in seen_ids:
+            # A rule flag with the same code already carries observed evidence; the prior card would duplicate it.
+            if flag_id in seen_ids or rule_code.upper() in seen_rule_codes:
                 continue
             severity: str = "critical" if card.tier == D3InsightTier.RISK_PRIOR and card.posterior >= 0.45 else "warning"
             if card.tier == D3InsightTier.ACOUSTIC_CHECK and (card.acoustic_db_a_margin or 0.0) < 0.0:
@@ -1197,6 +1203,32 @@ class ChecklistProjector:
                     flywheel_provenance=card.flywheel_provenance,
                 )
             )
+
+        # Required photo slots still empty once capture has started (e.g. the HAK box).
+        if blocks is not None and visit_state.photos:
+            for block in blocks:
+                if not block.visible:
+                    continue
+                for segment in block.segments:
+                    if not segment.visible:
+                        continue
+                    for item in segment.items:
+                        if item.item_type != "Image" or not item.visible:
+                            continue
+                        for part in item.parts:
+                            if not (part.required and part.status == FieldStatus.MISSING):
+                                continue
+                            _append_flag(
+                                FlagView(
+                                    flag_id=f"flag:missing_photo:{item.item_id}:{part.part_id}",
+                                    visit_id=visit_state.visit_id,
+                                    reason=ReviewReason.MISSING_PHOTO,
+                                    severity="warning",
+                                    title=f"Missing photo: {item.title}",
+                                    detail=f"Required photo '{part.label}' not captured yet. Ask the consultant or homeowner for it.",
+                                    item_id=item.item_id,
+                                )
+                            )
 
         # Overlay persisted human dispositions.
         cards_by_id = {c.d3_fact_id: c for c in visit_state.d3_insights}
@@ -1428,7 +1460,7 @@ class ChecklistProjector:
             needs_human_total += b_needs_human
             missing_required_total += b_missing_req
 
-        flags = self._collect_flags(visit_state)
+        flags = self._collect_flags(visit_state, blocks)
         open_flags_count = sum(1 for f in flags if f.status == "open")
         post_visit_action = self._compute_post_visit_action(flags, blocks)
         followup_draft = self._build_homeowner_followup_draft(visit_state, blocks)

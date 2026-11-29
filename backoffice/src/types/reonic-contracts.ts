@@ -18,6 +18,7 @@ export type ReviewReason =
   | 'door_closed'
   | 'd3_supposition'
   | 'retake_recommended'
+  | 'missing_photo'
 
 export type SyncState = 'captured_offline' | 'syncing' | 'synced'
 export type ItemOrigin = 'reonic_template' | 'd3_injected'

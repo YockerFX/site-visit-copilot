@@ -211,7 +211,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
         ? 'conflict'
         : f.reason === 'retake_recommended'
           ? 'quality'
-          : f.reason === 'door_closed'
+          : f.reason === 'door_closed' || f.reason === 'missing_photo'
             ? 'missing'
             : 'overlooked',
     title: f.title,
