@@ -189,8 +189,13 @@ def verify_bearer_token(
     return hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
 
 
-def require_api_token(authorization: Annotated[str | None, Header()] = None) -> None:
-    """FastAPI dependency enforcing bearer auth on protected /api/* routes."""
+def require_api_token(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+    """FastAPI dependency enforcing bearer auth on protected /api/* routes.
+
+    A session already accepted (and role-checked) by the auth middleware passes as well.
+    """
+    if getattr(request.state, "principal", None) is not None:
+        return
     if not verify_bearer_token(authorization):
         raise HTTPException(
             status_code=401,
