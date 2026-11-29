@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import threading
@@ -28,9 +29,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
+from app.security import is_pii_key, redact_pii_dict, redact_pii_text
+
+log = logging.getLogger("clickhouse_store")
+
 ALPHA_PRIOR = 10.0
 DEFAULT_CIRCUIT_COOLDOWN_S = 15.0
 DEFAULT_REF_CACHE_TTL_S = 300.0
+_LOOPBACK_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FALLBACK_PATH = REPO_ROOT / "data_seed" / "fallback_demo_plzs.json"
@@ -114,10 +120,10 @@ WITH
             toUInt8(1) AS plz_found,
             plz AS plz_code,
             city AS plz_city,
-            toString(bundesland) AS plz_bundesland,
+            CAST(bundesland AS String) AS plz_bundesland,
             lat AS plz_lat,
             lon AS plz_lon,
-            gitter_id_1km AS plz_gitter_id_1km
+            CAST(gitter_id_1km AS String) AS plz_gitter_id_1km
         FROM ref_plz_de
         WHERE plz = {plz:String}
            OR ({has_prefix3:UInt8} = 1 AND startsWith(plz, {prefix3:String}))
@@ -149,7 +155,7 @@ WITH
             share_1995_2001 AS z_share_1995_2001,
             share_2002_2009 AS z_share_2002_2009,
             share_2010_plus AS z_share_2010_plus,
-            toString(dominant_era_bucket) AS z_dominant_era_bucket,
+            CAST(dominant_era_bucket AS String) AS z_dominant_era_bucket,
             share_gas AS z_share_gas,
             share_oil AS z_share_oil,
             share_hp AS z_share_hp,
@@ -175,7 +181,7 @@ WITH
         SELECT
             toUInt8(1) AS _k,
             toUInt8(1) AS era_found,
-            toString(era_bucket) AS era_bucket_str,
+            CAST(era_bucket AS String) AS era_bucket_str,
             u_wall AS era_u_wall,
             baseline_kwh_m2a AS era_baseline_kwh_m2a,
             p_prior_meter_swap AS era_p_prior_meter_swap,
@@ -205,8 +211,8 @@ WITH
             toUInt8(1) AS _k,
             toUInt8(1) AS mastr_found,
             plz AS m_plz,
-            toString(vnb_mastr_id) AS m_vnb_mastr_id,
-            toString(vnb_name) AS m_vnb_name,
+            CAST(vnb_mastr_id AS String) AS m_vnb_mastr_id,
+            CAST(vnb_name AS String) AS m_vnb_name,
             pv_count AS m_pv_count,
             balcony_solar_count AS m_balcony_solar_count,
             battery_count AS m_battery_count,
@@ -237,27 +243,17 @@ WITH
         )
         LIMIT 1
     ),
-    posteriors_dedup AS (
+    posteriors_agg AS (
         SELECT
             toString(rule_code) AS rule_code_str,
-            if(visit_id != '', visit_id, event_id) AS dedup_visit_id,
-            argMax(confirmed, (event_ts, event_id)) AS latest_confirmed
-        FROM visit_events
+            greatest(0, toInt64(sum(live_confirmed_count))) AS live_confirmed_count,
+            greatest(0, toInt64(sum(live_verified_count))) AS live_verified_count
+        FROM regional_risk_posterior
         WHERE plz = {plz:String}
           AND era_bucket = coalesce(
               nullIf(toString((SELECT resolved_era FROM resolved_era_cte LIMIT 1)), ''),
               '1958_1968'
           )
-          AND event_type IN ('flag_confirmation', 'flag_confirmation_override')
-          AND provenance_type = 'live_verified_visit'
-        GROUP BY rule_code_str, dedup_visit_id
-    ),
-    posteriors_agg AS (
-        SELECT
-            rule_code_str,
-            toUInt64(sum(latest_confirmed)) AS live_confirmed_count,
-            toUInt64(count()) AS live_verified_count
-        FROM posteriors_dedup
         GROUP BY rule_code_str
     ),
     posteriors_pack AS (
@@ -267,6 +263,53 @@ WITH
                 (toString(rule_code_str), live_confirmed_count, live_verified_count)
             ) AS post_entries
         FROM posteriors_agg
+    ),
+    resolved_coords AS (
+        SELECT
+            if(
+                {has_req_lat:UInt8} = 1,
+                {q_lat:Float64},
+                if(
+                    coalesce((SELECT plz_found FROM plz_match LIMIT 1), 0) = 1,
+                    coalesce((SELECT plz_lat FROM plz_match LIMIT 1), 51.1657),
+                    51.1657
+                )
+            ) AS target_lat,
+            if(
+                {has_req_lon:UInt8} = 1,
+                {q_lon:Float64},
+                if(
+                    coalesce((SELECT plz_found FROM plz_match LIMIT 1), 0) = 1,
+                    coalesce((SELECT plz_lon FROM plz_match LIMIT 1), 10.4515),
+                    10.4515
+                )
+            ) AS target_lon
+    ),
+    street_twin_agg AS (
+        SELECT
+            toUInt8(1) AS _k,
+            toUInt64(count()) AS twin_count,
+            toUInt64(sum(meter_swap_confirmed)) AS twin_meter_swap_count,
+            toUInt64(sum(asbestos_confirmed)) AS twin_asbestos_count,
+            toUInt64(sum(tnc_confirmed)) AS twin_tnc_count,
+            coalesce(
+                nullIf(
+                    toString(arrayElement(topKIf(1)(toString(roof_tile_type), roof_tile_type != ''), 1)),
+                    ''
+                ),
+                ''
+            ) AS twin_common_roof_tile
+        FROM verified_house_twins
+        WHERE era_bucket = coalesce(
+                nullIf(toString((SELECT resolved_era FROM resolved_era_cte LIMIT 1)), ''),
+                '1958_1968'
+            )
+          AND geoDistance(
+                lon_approx,
+                lat_approx,
+                coalesce((SELECT target_lon FROM resolved_coords LIMIT 1), 10.4515),
+                coalesce((SELECT target_lat FROM resolved_coords LIMIT 1), 51.1657)
+            ) <= 500
     )
 SELECT
     plz_match.plz_found AS plz_found,
@@ -322,7 +365,12 @@ SELECT
     vnb_match.v_sls_default_amps AS v_sls_default_amps,
     vnb_match.v_modul1_discount_eur AS v_modul1_discount_eur,
     vnb_match.v_notes AS v_notes,
-    posteriors_pack.post_entries AS post_entries
+    posteriors_pack.post_entries AS post_entries,
+    street_twin_agg.twin_count AS twin_count,
+    street_twin_agg.twin_meter_swap_count AS twin_meter_swap_count,
+    street_twin_agg.twin_asbestos_count AS twin_asbestos_count,
+    street_twin_agg.twin_tnc_count AS twin_tnc_count,
+    street_twin_agg.twin_common_roof_tile AS twin_common_roof_tile
 FROM (SELECT toUInt8(1) AS _k) AS base
 LEFT JOIN plz_match USING (_k)
 LEFT JOIN zensus_match USING (_k)
@@ -330,6 +378,7 @@ LEFT JOIN era_match USING (_k)
 LEFT JOIN mastr_match USING (_k)
 LEFT JOIN vnb_match USING (_k)
 LEFT JOIN posteriors_pack USING (_k)
+LEFT JOIN street_twin_agg USING (_k)
 """
 
 # Single-CTE precheck for record_flag_confirmation(): fetches zensus + era + deduplicated
@@ -353,7 +402,7 @@ WITH
             share_1995_2001 AS z_share_1995_2001,
             share_2002_2009 AS z_share_2002_2009,
             share_2010_plus AS z_share_2010_plus,
-            toString(dominant_era_bucket) AS z_dominant_era_bucket,
+            CAST(dominant_era_bucket AS String) AS z_dominant_era_bucket,
             share_gas AS z_share_gas,
             share_oil AS z_share_oil,
             share_hp AS z_share_hp,
@@ -369,7 +418,7 @@ WITH
         SELECT
             toUInt8(1) AS _k,
             toUInt8(1) AS era_found,
-            toString(era_bucket) AS era_bucket_str,
+            CAST(era_bucket AS String) AS era_bucket_str,
             u_wall AS era_u_wall,
             baseline_kwh_m2a AS era_baseline_kwh_m2a,
             p_prior_meter_swap AS era_p_prior_meter_swap,
@@ -380,34 +429,25 @@ WITH
         WHERE era_bucket = {era_bucket:String}
         LIMIT 1
     ),
-    rule_dedup AS (
-        SELECT
-            if(visit_id != '', visit_id, event_id) AS dedup_visit_id,
-            argMax(confirmed, (event_ts, event_id)) AS latest_confirmed
-        FROM visit_events
-        WHERE plz = {plz:String}
-          AND era_bucket = {era_bucket:String}
-          AND rule_code = {rule_code:String}
-          AND event_type IN ('flag_confirmation', 'flag_confirmation_override')
-          AND provenance_type = 'live_verified_visit'
-        GROUP BY dedup_visit_id
-    ),
     rule_posteriors AS (
         SELECT
             toUInt8(1) AS _k,
-            toUInt64(sum(latest_confirmed)) AS live_confirmed_count,
-            toUInt64(count()) AS live_verified_count
-        FROM rule_dedup
+            greatest(0, toInt64(sum(live_confirmed_count))) AS live_confirmed_count,
+            greatest(0, toInt64(sum(live_verified_count))) AS live_verified_count
+        FROM regional_risk_posterior
+        WHERE plz = {plz:String}
+          AND era_bucket = {era_bucket:String}
+          AND rule_code = {rule_code:String}
     ),
     visit_vote AS (
         SELECT
             toUInt8(1) AS _k,
             toUInt8(if(count() > 0, 1, 0)) AS has_existing_vote,
+            coalesce(nullIf(toString(argMax(plz, (event_ts, event_id))), ''), '') AS existing_plz,
+            coalesce(nullIf(toString(argMax(era_bucket, (event_ts, event_id))), ''), '') AS existing_era_bucket,
             toUInt8(argMax(confirmed, (event_ts, event_id))) AS existing_confirmed
         FROM visit_events
-        WHERE plz = {plz:String}
-          AND era_bucket = {era_bucket:String}
-          AND rule_code = {rule_code:String}
+        WHERE rule_code = {rule_code:String}
           AND visit_id = {visit_id:String}
           AND event_type IN ('flag_confirmation', 'flag_confirmation_override')
           AND provenance_type = 'live_verified_visit'
@@ -444,6 +484,8 @@ SELECT
     rule_posteriors.live_confirmed_count AS live_confirmed_count,
     rule_posteriors.live_verified_count AS live_verified_count,
     visit_vote.has_existing_vote AS has_existing_vote,
+    visit_vote.existing_plz AS existing_plz,
+    visit_vote.existing_era_bucket AS existing_era_bucket,
     visit_vote.existing_confirmed AS existing_confirmed
 FROM (SELECT toUInt8(1) AS _k) AS base
 LEFT JOIN zensus_match USING (_k)
@@ -534,10 +576,50 @@ GROUP BY confidence_bin
 ORDER BY confidence_bin ASC
 """
 
+# Static parameterized GDPR lightweight DELETE statements (zero f-string SQL).
+_SQL_DELETE_VISIT_EVENTS = "DELETE FROM visit_events WHERE visit_id = {visit_id:String}"
+_SQL_DELETE_DECISION_EVENTS = "DELETE FROM decision_events WHERE visit_id = {visit_id:String}"
+_SQL_DELETE_DECISION_OUTCOMES = "DELETE FROM decision_outcomes WHERE visit_id = {visit_id:String}"
+_SQL_DELETE_VERIFIED_HOUSE_TWINS = (
+    "DELETE FROM verified_house_twins WHERE visit_id = {visit_id:String}"
+)
+_SQL_DELETE_EVAL_RUNS = "DELETE FROM eval_runs WHERE visit_id = {visit_id:String}"
+
+_DELETE_VISIT_SQL_STATEMENTS: tuple[tuple[str, str], ...] = (
+    ("visit_events", _SQL_DELETE_VISIT_EVENTS),
+    ("decision_events", _SQL_DELETE_DECISION_EVENTS),
+    ("decision_outcomes", _SQL_DELETE_DECISION_OUTCOMES),
+    ("verified_house_twins", _SQL_DELETE_VERIFIED_HOUSE_TWINS),
+    ("eval_runs", _SQL_DELETE_EVAL_RUNS),
+)
+
 
 # ---------------------------------------------------------------------------
-# Pure Math & Domain Helpers
+# Pure Math, Security & Domain Helpers
 # ---------------------------------------------------------------------------
+
+
+def _scrub_json_payload(raw_json: str) -> str:
+    """Scrub PII keys and free-text contact data from JSON strings before persistence."""
+    if not raw_json:
+        return "{}"
+    try:
+        parsed = json.loads(raw_json)
+    except (json.JSONDecodeError, TypeError):
+        return redact_pii_text(str(raw_json))
+    if isinstance(parsed, dict):
+        return json.dumps(redact_pii_dict(parsed), ensure_ascii=False)
+    # Reuse app.security's recursive dict/list/string redactor on non-dict JSON values.
+    return json.dumps(redact_pii_dict({"_": parsed})["_"], ensure_ascii=False)
+
+
+def _scrub_decision_label(question_id: str, label: str) -> str:
+    """Scrub PII from decision labels, fully redacting PII-keyed questions."""
+    if not label:
+        return ""
+    if is_pii_key(question_id):
+        return "[REDACTED]"
+    return redact_pii_text(label)
 
 
 def _load_dotenv_into_env() -> None:
@@ -672,6 +754,168 @@ def _summarize_calibration_bins(bin_rows: list[dict[str, Any]]) -> dict[str, Any
     }
 
 
+def round_privacy_coord(val: float) -> float:
+    """Round WGS84 coordinate to 3 decimal places (~100 m privacy grid, zero PII)."""
+    return round(float(val), 3)
+
+
+def haversine_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute WGS84 great-circle distance in meters (matches ClickHouse geoDistance)."""
+    earth_radius_m = 6371000.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lam = math.radians(lon2 - lon1)
+    a = (
+        math.sin(d_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lam / 2.0) ** 2
+    )
+    return 2.0 * earth_radius_m * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _build_street_twin_payload(
+    *,
+    resolved_era: str,
+    neighbor_count: int,
+    meter_swap_sum: int,
+    asbestos_sum: int,
+    tnc_sum: int,
+    common_roof_tile: str | None,
+    query_elapsed_ms: float,
+) -> dict[str, Any]:
+    if neighbor_count <= 0:
+        confirmed_rates = {
+            "VDE4100-APZ-RFZ": 0.0,
+            "TRGS519-CORRUGATED": 0.0,
+            "VDE4100-TNC": 0.0,
+        }
+        tile_val: str | None = None
+    else:
+        confirmed_rates = {
+            "VDE4100-APZ-RFZ": round(meter_swap_sum / neighbor_count, 4),
+            "TRGS519-CORRUGATED": round(asbestos_sum / neighbor_count, 4),
+            "VDE4100-TNC": round(tnc_sum / neighbor_count, 4),
+        }
+        tile_val = common_roof_tile or None
+    return {
+        "radius_m": 500,
+        "era_bucket": resolved_era,
+        "neighbor_count": int(neighbor_count),
+        "confirmed_rates": confirmed_rates,
+        "common_roof_tile": tile_val,
+        "query_elapsed_ms": round(float(query_elapsed_ms), 3),
+        "provenance": "anonymized_street_twin_geodistance",
+    }
+
+
+def _aggregate_fallback_bins(decision_outcomes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    bins_agg: dict[int, dict[str, Any]] = {}
+    for out in decision_outcomes:
+        cbin = int(out["confidence_bin"])
+        first_flag = int(out.get("is_first_in_call", 1))
+        entry = bins_agg.setdefault(
+            cbin,
+            {
+                "confidence_bin": cbin,
+                "sample_count": 0,
+                "correct_count": 0,
+                "prob_sum": 0.0,
+                "call_count": 0,
+                "total_cost_usd": 0.0,
+                "total_baseline_cost_usd": 0.0,
+            },
+        )
+        entry["sample_count"] += 1
+        entry["correct_count"] += int(out["is_correct"])
+        entry["prob_sum"] += float(out["predicted_prob"])
+        if first_flag == 1:
+            entry["call_count"] += 1
+            entry["total_cost_usd"] += float(out.get("cost_usd", 0.0))
+            entry["total_baseline_cost_usd"] += float(
+                out.get("baseline_all_llm_cost_usd", 0.0)
+            )
+    return [bins_agg[k] for k in sorted(bins_agg.keys())]
+
+
+def _compute_calibrated_thresholds(
+    bin_rows: list[dict[str, Any]],
+    *,
+    min_samples: int = 20,
+    target_precision: float = 0.95,
+    engine_mode: EngineMode = "fallback_json",
+    elapsed_ms: float = 0.0,
+) -> dict[str, Any]:
+    """Compute conformal tau_fill thresholds per confidence decile [0..9]."""
+    counts = {b: 0 for b in range(10)}
+    corrects = {b: 0 for b in range(10)}
+    for row in bin_rows:
+        cbin = int(row.get("confidence_bin", 0))
+        if 0 <= cbin <= 9:
+            counts[cbin] += int(row.get("sample_count", 0))
+            corrects[cbin] += int(row.get("correct_count", 0))
+
+    total_samples = sum(counts.values())
+    bin_precisions: list[dict[str, Any]] = []
+    for b in range(10):
+        n = counts[b]
+        c = corrects[b]
+        prec = round(c / n, 4) if n > 0 else None
+        bin_precisions.append(
+            {
+                "bin": b,
+                "lower_bound": round(b * 0.10, 2),
+                "sample_count": n,
+                "correct_count": c,
+                "precision": prec,
+            }
+        )
+
+    if total_samples < min_samples:
+        return {
+            "tau_fill_standard": 0.82,
+            "tau_fill_grid": 0.90,
+            "target_precision": float(target_precision),
+            "min_samples": int(min_samples),
+            "total_samples": total_samples,
+            "calibrated": False,
+            "selected_bin": None,
+            "bin_precisions": bin_precisions,
+            "engine_mode": engine_mode,
+            "server_elapsed_ms": round(float(elapsed_ms), 3),
+        }
+
+    selected_bin: int | None = None
+    for b in (8, 9):
+        n_bin = counts[b]
+        tail_samples = sum(counts[k] for k in range(b, 10))
+        if n_bin > 0 and tail_samples >= 5:
+            precision = corrects[b] / n_bin
+            if precision >= target_precision:
+                selected_bin = b
+                break
+
+    if selected_bin is not None:
+        raw_tau = selected_bin * 0.10
+        tau_std = round(max(0.80, min(0.94, raw_tau)), 4)
+        tau_grid = round(max(0.88, min(0.95, raw_tau + (0.08 if selected_bin == 8 else 0.04))), 4)
+    else:
+        tau_std = 0.94
+        tau_grid = 0.95
+
+    return {
+        "tau_fill_standard": tau_std,
+        "tau_fill_grid": tau_grid,
+        "target_precision": float(target_precision),
+        "min_samples": int(min_samples),
+        "total_samples": total_samples,
+        "calibrated": True,
+        "selected_bin": selected_bin,
+        "bin_precisions": bin_precisions,
+        "engine_mode": engine_mode,
+        "server_elapsed_ms": round(float(elapsed_ms), 3),
+    }
+
+
 def _default_plz_info(plz: str) -> dict[str, Any]:
     lat, lon = 51.1657, 10.4515
     return {
@@ -722,14 +966,15 @@ def _default_era_prior(era_bucket: str) -> dict[str, Any]:
 
 def _default_vnb_profile() -> dict[str, Any]:
     return {
-        "vnb_mastr_id": "SNB931245678901",
-        "vnb_name": "ENERGIE Region",
+        "vnb_mastr_id": "UNMAPPED",
+        "vnb_name": "Regional Default VNB",
         "tab_edition": "TAB-2023-DE",
         "preferred_control_box": "BOTH",
         "apz_strictness": "pragmatic",
         "sls_default_amps": 35,
         "modul1_discount_eur": 150.0,
-        "notes": "Default fallback regional VNB profile for unmapped German PLZs.",
+        "known": False,
+        "notes": "Unmapped German PLZ; confirm local distribution system operator (VNB) TAB profile.",
     }
 
 
@@ -739,10 +984,12 @@ def _default_mastr_context(plz: str) -> dict[str, Any]:
         "plz": plz,
         "vnb_mastr_id": default_vnb["vnb_mastr_id"],
         "vnb_name": default_vnb["vnb_name"],
-        "pv_count": 250,
-        "balcony_solar_count": 180,
-        "battery_count": 120,
-        "pv_total_kwp": 2900.0,
+        "pv_count": 0,
+        "balcony_solar_count": 0,
+        "battery_count": 0,
+        "pv_total_kwp": 0.0,
+        "sample_n": 0,
+        "known": False,
         "match_level": "default",
     }
 
@@ -852,6 +1099,7 @@ class InMemorySeedFallback:
         self._decision_events: list[dict[str, Any]] = []
         self._decision_outcomes: list[dict[str, Any]] = list(raw.get("seed_decision_outcomes", []))
         self._eval_runs: list[dict[str, Any]] = list(raw.get("seed_eval_runs", []))
+        self._street_twins: list[dict[str, Any]] = list(raw.get("seed_street_twins", []))
 
     @property
     def engine_mode(self) -> EngineMode:
@@ -901,6 +1149,15 @@ class InMemorySeedFallback:
         """Write-through a Cloud/Local flag disposition & exact posterior counts into fallback RAM."""
         plz_clean = plz.strip()
         with self._lock:
+            prev = self._flag_dispositions.get((visit_id, rule_code))
+            if prev is not None and (prev[0] != plz_clean or prev[1] != era_bucket):
+                old_key = (prev[0], prev[1], rule_code)
+                old_conf, old_ver = self._posteriors.get(old_key, [0, 0])
+                if old_ver > 0:
+                    self._posteriors[old_key] = [
+                        max(0, old_conf - (1 if prev[2] else 0)),
+                        max(0, old_ver - 1),
+                    ]
             self._flag_dispositions[(visit_id, rule_code)] = (plz_clean, era_bucket, confirmed)
             self._posteriors[(plz_clean, era_bucket, rule_code)] = [
                 max(0, int(live_confirmed_count)),
@@ -959,11 +1216,55 @@ class InMemorySeedFallback:
                 return out
         return _default_mastr_context(plz)
 
+    def _lookup_street_twin(
+        self,
+        resolved_era: str,
+        q_lat: float,
+        q_lon: float,
+    ) -> dict[str, Any]:
+        started = time.perf_counter()
+        neighbor_count = 0
+        meter_swap_sum = 0
+        asbestos_sum = 0
+        tnc_sum = 0
+        tile_counts: dict[str, int] = {}
+        for twin in self._street_twins:
+            if str(twin.get("era_bucket", "")) != resolved_era:
+                continue
+            t_lat = float(twin.get("lat_approx", 0.0))
+            t_lon = float(twin.get("lon_approx", 0.0))
+            if haversine_distance_m(q_lat, q_lon, t_lat, t_lon) <= 500.0:
+                neighbor_count += 1
+                meter_swap_sum += int(twin.get("meter_swap_confirmed", 0))
+                asbestos_sum += int(twin.get("asbestos_confirmed", 0))
+                tnc_sum += int(twin.get("tnc_confirmed", 0))
+                tile = str(twin.get("roof_tile_type") or "").strip()
+                if tile:
+                    tile_counts[tile] = tile_counts.get(tile, 0) + 1
+        common_tile = (
+            min(tile_counts.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+            if tile_counts
+            else None
+        )
+        twin_elapsed = (time.perf_counter() - started) * 1000.0
+        return _build_street_twin_payload(
+            resolved_era=resolved_era,
+            neighbor_count=neighbor_count,
+            meter_swap_sum=meter_swap_sum,
+            asbestos_sum=asbestos_sum,
+            tnc_sum=tnc_sum,
+            common_roof_tile=common_tile,
+            query_elapsed_ms=twin_elapsed,
+        )
+
     def query_d3_context(
         self,
         plz: str,
         gitter_id_1km: str | None = None,
         era_bucket: str | None = None,
+        *,
+        lat: float | None = None,
+        lon: float | None = None,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         plz_clean = plz.strip()
@@ -981,9 +1282,15 @@ class InMemorySeedFallback:
                 self._era_by_bucket.get(resolved_era, _default_era_prior(resolved_era))
             )
             mastr_context = self._lookup_mastr(plz_clean)
-            vnb_tab_profile = dict(
-                self._vnb_by_id.get(mastr_context["vnb_mastr_id"], _default_vnb_profile())
-            )
+            if mastr_context.get("match_level") == "default":
+                vnb_tab_profile = _default_vnb_profile()
+            else:
+                vnb_tab_profile = dict(
+                    self._vnb_by_id.get(mastr_context["vnb_mastr_id"], _default_vnb_profile())
+                )
+            q_lat = float(lat) if lat is not None else float(plz_info["lat"])
+            q_lon = float(lon) if lon is not None else float(plz_info["lon"])
+            street_twin = self._lookup_street_twin(resolved_era, q_lat, q_lon)
 
             rule_posteriors: dict[str, dict[str, Any]] = {}
             enriched_rules: list[dict[str, Any]] = []
@@ -1026,6 +1333,7 @@ class InMemorySeedFallback:
                 "statutory_rules": enriched_rules,
                 "rule_posteriors": rule_posteriors,
                 "hp_acoustic_archetypes": _copy_archetypes(self._hp_archetypes),
+                "street_twin": street_twin,
                 "silent_by_default": silent_by_default,
                 "server_elapsed_ms": elapsed_ms,
                 "engine_mode": "fallback_json",
@@ -1036,12 +1344,17 @@ class InMemorySeedFallback:
         plz: str,
         gitter_id_1km: str | None = None,
         era_bucket: str | None = None,
+        *,
+        lat: float | None = None,
+        lon: float | None = None,
     ) -> dict[str, Any]:
         return await asyncio.to_thread(
             self.query_d3_context,
             plz=plz,
             gitter_id_1km=gitter_id_1km,
             era_bucket=era_bucket,
+            lat=lat,
+            lon=lon,
         )
 
     def record_flag_confirmation(
@@ -1206,6 +1519,8 @@ class InMemorySeedFallback:
         clamped_prob = max(0.0, min(0.9999, float(predicted_prob)))
         conf_bin = min(9, math.floor(clamped_prob * 10.0))
         first_flag = 1 if is_first_in_call else 0
+        safe_pred_label = _scrub_decision_label(question_id, str(predicted_label))
+        safe_gt_label = _scrub_decision_label(question_id, str(ground_truth_label))
         with self._lock:
             self._decision_events.append(
                 {
@@ -1215,7 +1530,7 @@ class InMemorySeedFallback:
                     "stage": stage,
                     "question_id": question_id,
                     "question_type": question_type,
-                    "predicted_label": predicted_label,
+                    "predicted_label": safe_pred_label,
                     "predicted_prob": float(predicted_prob),
                     "confidence_bin": conf_bin,
                     "is_first_in_call": first_flag,
@@ -1236,7 +1551,7 @@ class InMemorySeedFallback:
                         "confidence_bin": conf_bin,
                         "model_name": model_name,
                         "is_correct": 1 if is_correct else 0,
-                        "ground_truth_label": ground_truth_label,
+                        "ground_truth_label": safe_gt_label,
                         "is_first_in_call": first_flag,
                         "cost_usd": float(cost_usd),
                         "baseline_all_llm_cost_usd": float(baseline_all_llm_cost_usd),
@@ -1290,6 +1605,137 @@ class InMemorySeedFallback:
             ground_truth_label=ground_truth_label,
         )
 
+    def _append_eval_run(
+        self,
+        *,
+        run_id: str,
+        suite_id: str,
+        visit_id: str,
+        model_name: str,
+        prompt_version: str,
+        field_accuracy: float,
+        flag_recall: float,
+        false_positives: int,
+        hallucinated_fields: int,
+        latency_ms: int,
+        cost_usd: float,
+        details_json: str,
+    ) -> dict[str, Any]:
+        safe_details = _scrub_json_payload(details_json)
+        with self._lock:
+            self._eval_runs.append(
+                {
+                    "run_id": run_id,
+                    "suite_id": suite_id,
+                    "visit_id": visit_id,
+                    "model_name": model_name,
+                    "prompt_version": prompt_version,
+                    "field_accuracy": float(field_accuracy),
+                    "flag_recall": float(flag_recall),
+                    "false_positives": int(false_positives),
+                    "hallucinated_fields": int(hallucinated_fields),
+                    "latency_ms": int(latency_ms),
+                    "cost_usd": float(cost_usd),
+                    "details_json": safe_details,
+                }
+            )
+        return {
+            "recorded": True,
+            "run_id": run_id,
+            "suite_id": suite_id,
+            "visit_id": visit_id,
+            "model_name": model_name,
+            "engine_mode": "fallback_json",
+        }
+
+    def record_eval_run(
+        self,
+        *,
+        suite_id: str,
+        visit_id: str,
+        model_name: str,
+        prompt_version: str = "d3-compiled-v1",
+        field_accuracy: float = 0.0,
+        flag_recall: float = 0.0,
+        false_positives: int = 0,
+        hallucinated_fields: int = 0,
+        latency_ms: int = 0,
+        cost_usd: float = 0.0,
+        details_json: str = "{}",
+    ) -> dict[str, Any]:
+        return self._append_eval_run(
+            run_id=str(uuid.uuid4()),
+            suite_id=suite_id,
+            visit_id=visit_id,
+            model_name=model_name,
+            prompt_version=prompt_version,
+            field_accuracy=field_accuracy,
+            flag_recall=flag_recall,
+            false_positives=false_positives,
+            hallucinated_fields=hallucinated_fields,
+            latency_ms=latency_ms,
+            cost_usd=cost_usd,
+            details_json=details_json,
+        )
+
+    async def record_eval_run_async(
+        self,
+        *,
+        suite_id: str,
+        visit_id: str,
+        model_name: str,
+        prompt_version: str = "d3-compiled-v1",
+        field_accuracy: float = 0.0,
+        flag_recall: float = 0.0,
+        false_positives: int = 0,
+        hallucinated_fields: int = 0,
+        latency_ms: int = 0,
+        cost_usd: float = 0.0,
+        details_json: str = "{}",
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            self.record_eval_run,
+            suite_id=suite_id,
+            visit_id=visit_id,
+            model_name=model_name,
+            prompt_version=prompt_version,
+            field_accuracy=field_accuracy,
+            flag_recall=flag_recall,
+            false_positives=false_positives,
+            hallucinated_fields=hallucinated_fields,
+            latency_ms=latency_ms,
+            cost_usd=cost_usd,
+            details_json=details_json,
+        )
+
+    def get_calibrated_thresholds(
+        self,
+        min_samples: int = 20,
+        target_precision: float = 0.95,
+    ) -> dict[str, Any]:
+        started = time.perf_counter()
+        with self._lock:
+            bin_rows = _aggregate_fallback_bins(self._decision_outcomes)
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        return _compute_calibrated_thresholds(
+            bin_rows,
+            min_samples=min_samples,
+            target_precision=target_precision,
+            engine_mode="fallback_json",
+            elapsed_ms=elapsed_ms,
+        )
+
+    async def get_calibrated_thresholds_async(
+        self,
+        min_samples: int = 20,
+        target_precision: float = 0.95,
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            self.get_calibrated_thresholds,
+            min_samples=min_samples,
+            target_precision=target_precision,
+        )
+
     def get_eval_summary(self, suite_id: str | None = None) -> dict[str, Any]:
         started = time.perf_counter()
         with self._lock:
@@ -1336,46 +1782,74 @@ class InMemorySeedFallback:
             ]
             leaderboard.sort(key=lambda r: (-r["avg_field_accuracy"], r["avg_latency_ms"]))
 
-            bins_agg: dict[int, dict[str, Any]] = {}
-            for out in self._decision_outcomes:
-                cbin = int(out["confidence_bin"])
-                first_flag = int(out.get("is_first_in_call", 1))
-                entry = bins_agg.setdefault(
-                    cbin,
-                    {
-                        "confidence_bin": cbin,
-                        "sample_count": 0,
-                        "correct_count": 0,
-                        "prob_sum": 0.0,
-                        "call_count": 0,
-                        "total_cost_usd": 0.0,
-                        "total_baseline_cost_usd": 0.0,
-                    },
-                )
-                entry["sample_count"] += 1
-                entry["correct_count"] += int(out["is_correct"])
-                entry["prob_sum"] += float(out["predicted_prob"])
-                if first_flag == 1:
-                    entry["call_count"] += 1
-                    entry["total_cost_usd"] += float(out.get("cost_usd", 0.0))
-                    entry["total_baseline_cost_usd"] += float(
-                        out.get("baseline_all_llm_cost_usd", 0.0)
-                    )
-
-            calibration = _summarize_calibration_bins(
-                [bins_agg[k] for k in sorted(bins_agg.keys())]
-            )
+            bin_rows = _aggregate_fallback_bins(self._decision_outcomes)
+            calibration = _summarize_calibration_bins(bin_rows)
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+            calibrated_thresholds = _compute_calibrated_thresholds(
+                bin_rows,
+                engine_mode="fallback_json",
+                elapsed_ms=elapsed_ms,
+            )
 
             return {
                 "leaderboard": leaderboard,
                 "calibration": calibration,
+                "calibrated_thresholds": calibrated_thresholds,
                 "engine_mode": "fallback_json",
                 "server_elapsed_ms": elapsed_ms,
             }
 
     async def get_eval_summary_async(self, suite_id: str | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(self.get_eval_summary, suite_id=suite_id)
+
+    def delete_visit_data(self, visit_id: str) -> dict[str, Any]:
+        """GDPR right-to-erasure in fallback RAM while preserving anonymous regional posteriors."""
+        started = time.perf_counter()
+        with self._lock:
+            ve_before = len(self._visit_events)
+            self._visit_events = [
+                ev for ev in self._visit_events if ev.get("visit_id") != visit_id
+            ]
+            de_before = len(self._decision_events)
+            self._decision_events = [
+                ev for ev in self._decision_events if ev.get("visit_id") != visit_id
+            ]
+            do_before = len(self._decision_outcomes)
+            self._decision_outcomes = [
+                ev for ev in self._decision_outcomes if ev.get("visit_id") != visit_id
+            ]
+            er_before = len(self._eval_runs)
+            self._eval_runs = [
+                ev for ev in self._eval_runs if ev.get("visit_id") != visit_id
+            ]
+            st_before = len(self._street_twins)
+            self._street_twins = [
+                ev for ev in self._street_twins if ev.get("visit_id") != visit_id
+            ]
+            disp_keys = [k for k in self._flag_dispositions if k[0] == visit_id]
+            for k in disp_keys:
+                del self._flag_dispositions[k]
+            pruned = {
+                "visit_events": ve_before - len(self._visit_events),
+                "decision_events": de_before - len(self._decision_events),
+                "decision_outcomes": do_before - len(self._decision_outcomes),
+                "eval_runs": er_before - len(self._eval_runs),
+                "verified_house_twins": st_before - len(self._street_twins),
+                "flag_dispositions": len(disp_keys),
+            }
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+        return {
+            "deleted": True,
+            "visit_id": visit_id,
+            "tables_erased": [tbl for tbl, _ in _DELETE_VISIT_SQL_STATEMENTS],
+            "fallback_pruned": pruned,
+            "regional_risk_posterior_preserved": True,
+            "engine_mode": "fallback_json",
+            "server_elapsed_ms": elapsed_ms,
+        }
+
+    async def delete_visit_data_async(self, visit_id: str) -> dict[str, Any]:
+        return await asyncio.to_thread(self.delete_visit_data, visit_id)
 
 
 # ---------------------------------------------------------------------------
@@ -1477,20 +1951,30 @@ class ClickHouseStore:
         host = os.environ.get("CLICKHOUSE_HOST", "").strip()
         if not host:
             return False
+        secure = os.environ.get("CLICKHOUSE_SECURE", "true").strip().lower() == "true"
+        if not secure and host.lower() not in _LOOPBACK_HOSTS:
+            log.warning(
+                "Refusing insecure ClickHouse connection (CLICKHOUSE_SECURE=false) to non-loopback host %s; falling back.",
+                host,
+            )
+            return False
         try:
             import clickhouse_connect
 
-            client = clickhouse_connect.get_client(
-                host=host,
-                port=int(os.environ.get("CLICKHOUSE_HTTP_PORT", "8443")),
-                username=os.environ.get("CLICKHOUSE_USER", "default"),
-                password=os.environ.get("CLICKHOUSE_PASSWORD", ""),
-                secure=os.environ.get("CLICKHOUSE_SECURE", "true").lower() == "true",
-                database=os.environ.get("CLICKHOUSE_DATABASE", "default"),
-                connect_timeout=5,
-                send_receive_timeout=20,
-                autogenerate_session_id=False,
-            )
+            client_kwargs: dict[str, Any] = {
+                "host": host,
+                "port": int(os.environ.get("CLICKHOUSE_HTTP_PORT", "8443")),
+                "username": os.environ.get("CLICKHOUSE_USER", "default"),
+                "password": os.environ.get("CLICKHOUSE_PASSWORD", ""),
+                "secure": secure,
+                "database": os.environ.get("CLICKHOUSE_DATABASE", "default"),
+                "connect_timeout": 3,
+                "send_receive_timeout": 12,
+                "autogenerate_session_id": False,
+            }
+            if secure:
+                client_kwargs["verify"] = True
+            client = clickhouse_connect.get_client(**client_kwargs)
             client.command(_SQL_SELECT_ONE)
             with self._state_lock:
                 self._client = client
@@ -1499,15 +1983,22 @@ class ClickHouseStore:
                 self._degraded_until = 0.0
                 self._probe_in_flight = False
             return True
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - degrade gracefully to local/fallback on any connect error
             return False
 
     def _try_connect_local(self) -> bool:
+        local_host = os.environ.get("CLICKHOUSE_LOCAL_HOST", "localhost").strip()
+        if local_host.lower() not in _LOOPBACK_HOSTS:
+            log.warning(
+                "Refusing insecure local ClickHouse connection to non-loopback host %s; falling back.",
+                local_host,
+            )
+            return False
         try:
             import clickhouse_connect
 
             client = clickhouse_connect.get_client(
-                host=os.environ.get("CLICKHOUSE_LOCAL_HOST", "localhost"),
+                host=local_host,
                 port=int(os.environ.get("CLICKHOUSE_LOCAL_PORT", "8123")),
                 username=os.environ.get("CLICKHOUSE_LOCAL_USER", "default"),
                 password=os.environ.get("CLICKHOUSE_LOCAL_PASSWORD", ""),
@@ -1525,7 +2016,7 @@ class ClickHouseStore:
                 self._degraded_until = 0.0
                 self._probe_in_flight = False
             return True
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - degrade gracefully to fallback JSON if local Docker unavailable
             return False
 
     def _trip_circuit_locked(self) -> None:
@@ -1579,7 +2070,7 @@ class ClickHouseStore:
                 try:
                     existing_client.command(_SQL_SELECT_ONE)
                     healed = True
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001 - failed health probe falls through to reconnect attempt
                     healed = False
 
             if not healed:
@@ -1609,6 +2100,13 @@ class ClickHouseStore:
                         self._degraded_until = self._clock() + self._circuit_cooldown_s
                         self._mode = "fallback_json"
             raise
+
+    def _is_live_ready_locked(self, is_probe: bool) -> bool:
+        """Double-check circuit breaker and client readiness after acquiring _query_lock."""
+        if is_probe:
+            return self._execute_half_open_probe_locked()
+        with self._state_lock:
+            return self._circuit_state == "closed" and self._client is not None
 
     @property
     def engine_mode(self) -> EngineMode:
@@ -1701,13 +2199,13 @@ class ClickHouseStore:
             }
 
         with self._query_lock:
-            if is_probe and not self._execute_half_open_probe_locked():
+            if not self._is_live_ready_locked(is_probe):
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
                 return {
                     "ok": False,
                     "engine_mode": self.engine_mode,
                     "elapsed_ms": elapsed_ms,
-                    "error": "ProbeFailed",
+                    "error": "ProbeFailed" if is_probe else "CircuitOpen",
                 }
             try:
                 client = self._client
@@ -1725,7 +2223,7 @@ class ClickHouseStore:
                     "elapsed_ms": elapsed_ms,
                     "error": None,
                 }
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001 - trip circuit breaker on any warmup transport error
                 self._trip_circuit_locked()
                 elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
                 return {
@@ -1743,26 +2241,42 @@ class ClickHouseStore:
         plz: str,
         gitter_id_1km: str | None = None,
         era_bucket: str | None = None,
+        *,
+        lat: float | None = None,
+        lon: float | None = None,
     ) -> dict[str, Any]:
         should_try, is_probe = self._begin_live_attempt()
         if not should_try:
             return self._fallback.query_d3_context(
-                plz=plz, gitter_id_1km=gitter_id_1km, era_bucket=era_bucket
+                plz=plz,
+                gitter_id_1km=gitter_id_1km,
+                era_bucket=era_bucket,
+                lat=lat,
+                lon=lon,
             )
 
         started = time.perf_counter()
         plz_clean = plz.strip()
         prefix3 = plz_clean[:3]
         has_prefix3 = 1 if len(prefix3) == 3 else 0
+        has_req_lat = 1 if lat is not None else 0
+        has_req_lon = 1 if lon is not None else 0
+        q_lat_param = float(lat) if lat is not None else 0.0
+        q_lon_param = float(lon) if lon is not None else 0.0
 
         try:
             with self._query_lock:
-                if is_probe and not self._execute_half_open_probe_locked():
+                if not self._is_live_ready_locked(is_probe):
                     return self._fallback.query_d3_context(
-                        plz=plz, gitter_id_1km=gitter_id_1km, era_bucket=era_bucket
+                        plz=plz,
+                        gitter_id_1km=gitter_id_1km,
+                        era_bucket=era_bucket,
+                        lat=lat,
+                        lon=lon,
                     )
 
                 rules, hp_archetypes = self._get_reference_tables_locked()
+                cte_started = time.perf_counter()
                 cte_rows = self._query_named_locked(
                     _SQL_D3_CONTEXT_SINGLE_CTE,
                     {
@@ -1771,8 +2285,13 @@ class ClickHouseStore:
                         "has_prefix3": has_prefix3,
                         "req_gitter_id": gitter_id_1km or "",
                         "req_era_bucket": era_bucket or "",
+                        "has_req_lat": has_req_lat,
+                        "has_req_lon": has_req_lon,
+                        "q_lat": q_lat_param,
+                        "q_lon": q_lon_param,
                     },
                 )
+                cte_elapsed_ms = (time.perf_counter() - cte_started) * 1000.0
                 active_mode = self.engine_mode
 
             row = cte_rows[0] if cte_rows else {}
@@ -1809,7 +2328,7 @@ class ClickHouseStore:
             else:
                 mastr_context = _default_mastr_context(plz_clean)
 
-            if row.get("vnb_found"):
+            if row.get("vnb_found") and mastr_context.get("match_level") != "default":
                 vnb_tab_profile = {
                     "vnb_mastr_id": str(row.get("v_vnb_mastr_id") or mastr_context["vnb_mastr_id"]),
                     "vnb_name": str(row.get("v_vnb_name") or mastr_context["vnb_name"]),
@@ -1823,10 +2342,23 @@ class ClickHouseStore:
             else:
                 vnb_tab_profile = _default_vnb_profile()
 
+            street_twin = _build_street_twin_payload(
+                resolved_era=resolved_era,
+                neighbor_count=int(row.get("twin_count") or 0),
+                meter_swap_sum=int(row.get("twin_meter_swap_count") or 0),
+                asbestos_sum=int(row.get("twin_asbestos_count") or 0),
+                tnc_sum=int(row.get("twin_tnc_count") or 0),
+                common_roof_tile=str(row.get("twin_common_roof_tile") or "").strip() or None,
+                query_elapsed_ms=cte_elapsed_ms,
+            )
+
             live_by_rule: dict[str, tuple[int, int]] = {}
             for entry in row.get("post_entries") or []:
                 if isinstance(entry, (tuple, list)) and len(entry) >= 3:
-                    live_by_rule[str(entry[0])] = (int(entry[1]), int(entry[2]))
+                    live_by_rule[str(entry[0])] = (
+                        max(0, int(entry[1])),
+                        max(0, int(entry[2])),
+                    )
 
             # Write-through sync of live posteriors so fallback RAM stays up to date.
             if live_by_rule:
@@ -1871,14 +2403,19 @@ class ClickHouseStore:
                 "statutory_rules": enriched_rules,
                 "rule_posteriors": rule_posteriors,
                 "hp_acoustic_archetypes": hp_archetypes,
+                "street_twin": street_twin,
                 "silent_by_default": silent_by_default,
                 "server_elapsed_ms": elapsed_ms,
                 "engine_mode": active_mode,
             }
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - trip circuit breaker and degrade cleanly to fallback D3 context
             self._trip_circuit_locked()
             return self._fallback.query_d3_context(
-                plz=plz, gitter_id_1km=gitter_id_1km, era_bucket=era_bucket
+                plz=plz,
+                gitter_id_1km=gitter_id_1km,
+                era_bucket=era_bucket,
+                lat=lat,
+                lon=lon,
             )
 
     async def query_d3_context_async(
@@ -1886,12 +2423,17 @@ class ClickHouseStore:
         plz: str,
         gitter_id_1km: str | None = None,
         era_bucket: str | None = None,
+        *,
+        lat: float | None = None,
+        lon: float | None = None,
     ) -> dict[str, Any]:
         return await asyncio.to_thread(
             self.query_d3_context,
             plz=plz,
             gitter_id_1km=gitter_id_1km,
             era_bucket=era_bucket,
+            lat=lat,
+            lon=lon,
         )
 
     def record_flag_confirmation(
@@ -1919,7 +2461,7 @@ class ClickHouseStore:
 
         try:
             with self._query_lock:
-                if is_probe and not self._execute_half_open_probe_locked():
+                if not self._is_live_ready_locked(is_probe):
                     return self._fallback.record_flag_confirmation(
                         visit_id=visit_id,
                         plz=plz,
@@ -1945,10 +2487,13 @@ class ClickHouseStore:
                 _, era_prior = _extract_era_from_cte_row(row, era_bucket)
                 prior_prob = compute_rule_prior(rule_code, era_prior, zensus_cell)
 
-                prev_confirmed = int(row.get("live_confirmed_count") or 0)
-                prev_verified = int(row.get("live_verified_count") or 0)
+                prev_confirmed = max(0, int(row.get("live_confirmed_count") or 0))
+                prev_verified = max(0, int(row.get("live_verified_count") or 0))
                 has_existing_vote = bool(int(row.get("has_existing_vote") or 0))
+                existing_plz = str(row.get("existing_plz") or plz_clean)
+                existing_era = str(row.get("existing_era_bucket") or era_bucket)
                 existing_confirmed = bool(int(row.get("existing_confirmed") or 0))
+                same_bucket = existing_plz == plz_clean and existing_era == era_bucket
 
                 posterior_before = empirical_bayes_posterior(
                     prior_prob, prev_confirmed, prev_verified, ALPHA_PRIOR
@@ -1958,8 +2503,8 @@ class ClickHouseStore:
                 vote_flipped = False
                 event_id: str | None = None
 
-                if has_existing_vote and existing_confirmed == confirmed:
-                    # Exact duplicate (visit_id, rule_code, confirmed): safe no-op.
+                if has_existing_vote and same_bucket and existing_confirmed == confirmed:
+                    # Exact duplicate (visit_id, rule_code, confirmed) in same bucket: safe no-op.
                     idempotent_replay = True
                     new_confirmed = prev_confirmed
                     new_verified = prev_verified
@@ -1969,60 +2514,159 @@ class ClickHouseStore:
                         msg = "ClickHouse client not initialized"
                         raise RuntimeError(msg)
 
-                    event_id = self._next_event_id()
-                    if has_existing_vote:
-                        vote_flipped = True
-                        event_type = "flag_confirmation_override"
-                        delta = 1 if confirmed else -1
-                        new_verified = max(1, prev_verified)
-                        new_confirmed = max(0, min(new_verified, prev_confirmed + delta))
-                    else:
-                        event_type = "flag_confirmation"
-                        new_confirmed = prev_confirmed + (1 if confirmed else 0)
-                        new_verified = prev_verified + 1
+                    cols = [
+                        "event_id",
+                        "visit_id",
+                        "event_type",
+                        "provenance_type",
+                        "plz",
+                        "era_bucket",
+                        "rule_code",
+                        "confirmed",
+                        "signed_confirmed_delta",
+                        "signed_verified_delta",
+                        "slot_key",
+                        "source_type",
+                        "evidence_ref",
+                        "status",
+                        "severity",
+                        "confidence",
+                        "summary",
+                        "payload_json",
+                    ]
+                    rows_to_insert: list[list[Any]] = []
 
-                    client.insert(
-                        table="visit_events",
-                        data=[
+                    if has_existing_vote and same_bucket:
+                        vote_flipped = True
+                        event_id = self._next_event_id()
+                        delta_conf = 1 if confirmed else -1
+                        delta_ver = 0
+                        new_verified = max(1, prev_verified)
+                        new_confirmed = max(0, min(new_verified, prev_confirmed + delta_conf))
+                        rows_to_insert.append(
                             [
                                 event_id,
                                 visit_id,
-                                event_type,
+                                "flag_confirmation_override",
                                 "live_verified_visit",
                                 plz_clean,
                                 era_bucket,
                                 rule_code,
                                 1 if confirmed else 0,
+                                delta_conf,
+                                delta_ver,
                                 "",
                                 "user",
-                                "",
+                                redact_pii_text(""),
                                 "confirmed" if confirmed else "rejected",
                                 "high" if confirmed else "low",
                                 1.0,
-                                f"Flag {rule_code} {'confirmed' if confirmed else 'rejected'}",
-                                json.dumps(
-                                    {"confirmed": confirmed, "vote_flipped": vote_flipped}
+                                redact_pii_text(
+                                    f"Flag {rule_code} {'confirmed' if confirmed else 'rejected'}"
+                                ),
+                                _scrub_json_payload(
+                                    json.dumps({"confirmed": confirmed, "vote_flipped": vote_flipped})
                                 ),
                             ]
-                        ],
-                        column_names=[
-                            "event_id",
-                            "visit_id",
-                            "event_type",
-                            "provenance_type",
-                            "plz",
-                            "era_bucket",
-                            "rule_code",
-                            "confirmed",
-                            "slot_key",
-                            "source_type",
-                            "evidence_ref",
-                            "status",
-                            "severity",
-                            "confidence",
-                            "summary",
-                            "payload_json",
-                        ],
+                        )
+                    elif has_existing_vote:
+                        # Cross-bucket move: retract from old bucket and add to new bucket.
+                        vote_flipped = existing_confirmed != confirmed
+                        old_event_id = self._next_event_id()
+                        event_id = self._next_event_id()
+                        old_delta_conf = -1 if existing_confirmed else 0
+                        old_delta_ver = -1
+                        new_delta_conf = 1 if confirmed else 0
+                        new_delta_ver = 1
+                        new_confirmed = prev_confirmed + new_delta_conf
+                        new_verified = prev_verified + new_delta_ver
+                        rows_to_insert.append(
+                            [
+                                old_event_id,
+                                visit_id,
+                                "flag_confirmation_override",
+                                "live_verified_visit",
+                                existing_plz,
+                                existing_era,
+                                rule_code,
+                                0,
+                                old_delta_conf,
+                                old_delta_ver,
+                                "",
+                                "user",
+                                redact_pii_text(""),
+                                "retracted",
+                                "low",
+                                1.0,
+                                redact_pii_text(f"Flag {rule_code} moved bucket"),
+                                _scrub_json_payload(
+                                    json.dumps({"moved_to": [plz_clean, era_bucket]})
+                                ),
+                            ]
+                        )
+                        rows_to_insert.append(
+                            [
+                                event_id,
+                                visit_id,
+                                "flag_confirmation_override",
+                                "live_verified_visit",
+                                plz_clean,
+                                era_bucket,
+                                rule_code,
+                                1 if confirmed else 0,
+                                new_delta_conf,
+                                new_delta_ver,
+                                "",
+                                "user",
+                                redact_pii_text(""),
+                                "confirmed" if confirmed else "rejected",
+                                "high" if confirmed else "low",
+                                1.0,
+                                redact_pii_text(
+                                    f"Flag {rule_code} {'confirmed' if confirmed else 'rejected'}"
+                                ),
+                                _scrub_json_payload(
+                                    json.dumps({"confirmed": confirmed, "vote_flipped": vote_flipped})
+                                ),
+                            ]
+                        )
+                    else:
+                        event_id = self._next_event_id()
+                        delta_conf = 1 if confirmed else 0
+                        delta_ver = 1
+                        new_confirmed = prev_confirmed + delta_conf
+                        new_verified = prev_verified + delta_ver
+                        rows_to_insert.append(
+                            [
+                                event_id,
+                                visit_id,
+                                "flag_confirmation",
+                                "live_verified_visit",
+                                plz_clean,
+                                era_bucket,
+                                rule_code,
+                                1 if confirmed else 0,
+                                delta_conf,
+                                delta_ver,
+                                "",
+                                "user",
+                                redact_pii_text(""),
+                                "confirmed" if confirmed else "rejected",
+                                "high" if confirmed else "low",
+                                1.0,
+                                redact_pii_text(
+                                    f"Flag {rule_code} {'confirmed' if confirmed else 'rejected'}"
+                                ),
+                                _scrub_json_payload(
+                                    json.dumps({"confirmed": confirmed, "vote_flipped": False})
+                                ),
+                            ]
+                        )
+
+                    client.insert(
+                        table="visit_events",
+                        data=rows_to_insert,
+                        column_names=cols,
                     )
 
                 active_mode = self.engine_mode
@@ -2064,7 +2708,7 @@ class ClickHouseStore:
                 "idempotent_replay": idempotent_replay,
                 "vote_flipped": vote_flipped,
             }
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - trip circuit breaker and fall back on flag confirmation error
             self._trip_circuit_locked()
             return self._fallback.record_flag_confirmation(
                 visit_id=visit_id,
@@ -2111,6 +2755,8 @@ class ClickHouseStore:
         is_correct: bool | None = None,
         ground_truth_label: str = "",
     ) -> dict[str, Any]:
+        safe_pred_label = _scrub_decision_label(question_id, str(predicted_label))
+        safe_gt_label = _scrub_decision_label(question_id, str(ground_truth_label))
         should_try, is_probe = self._begin_live_attempt()
         if not should_try:
             return self._fallback.log_decision_event(
@@ -2120,7 +2766,7 @@ class ClickHouseStore:
                 stage=stage,
                 question_id=question_id,
                 question_type=question_type,
-                predicted_label=predicted_label,
+                predicted_label=safe_pred_label,
                 predicted_prob=predicted_prob,
                 is_first_in_call=is_first_in_call,
                 call_latency_ms=call_latency_ms,
@@ -2129,7 +2775,7 @@ class ClickHouseStore:
                 cost_usd=cost_usd,
                 baseline_all_llm_cost_usd=baseline_all_llm_cost_usd,
                 is_correct=is_correct,
-                ground_truth_label=ground_truth_label,
+                ground_truth_label=safe_gt_label,
             )
 
         clamped_prob = max(0.0, min(0.9999, float(predicted_prob)))
@@ -2137,7 +2783,7 @@ class ClickHouseStore:
         first_flag = 1 if is_first_in_call else 0
         try:
             with self._query_lock:
-                if is_probe and not self._execute_half_open_probe_locked():
+                if not self._is_live_ready_locked(is_probe):
                     return self._fallback.log_decision_event(
                         call_id=call_id,
                         visit_id=visit_id,
@@ -2145,7 +2791,7 @@ class ClickHouseStore:
                         stage=stage,
                         question_id=question_id,
                         question_type=question_type,
-                        predicted_label=predicted_label,
+                        predicted_label=safe_pred_label,
                         predicted_prob=predicted_prob,
                         is_first_in_call=is_first_in_call,
                         call_latency_ms=call_latency_ms,
@@ -2154,7 +2800,7 @@ class ClickHouseStore:
                         cost_usd=cost_usd,
                         baseline_all_llm_cost_usd=baseline_all_llm_cost_usd,
                         is_correct=is_correct,
-                        ground_truth_label=ground_truth_label,
+                        ground_truth_label=safe_gt_label,
                     )
 
                 client = self._client
@@ -2172,7 +2818,7 @@ class ClickHouseStore:
                             stage,
                             question_id,
                             question_type,
-                            predicted_label,
+                            safe_pred_label,
                             float(predicted_prob),
                             conf_bin,
                             first_flag,
@@ -2213,7 +2859,7 @@ class ClickHouseStore:
                                 conf_bin,
                                 model_name,
                                 1 if is_correct else 0,
-                                ground_truth_label,
+                                safe_gt_label,
                                 first_flag,
                                 float(cost_usd),
                                 float(baseline_all_llm_cost_usd),
@@ -2243,7 +2889,7 @@ class ClickHouseStore:
                 stage=stage,
                 question_id=question_id,
                 question_type=question_type,
-                predicted_label=predicted_label,
+                predicted_label=safe_pred_label,
                 predicted_prob=predicted_prob,
                 is_first_in_call=is_first_in_call,
                 call_latency_ms=call_latency_ms,
@@ -2252,7 +2898,7 @@ class ClickHouseStore:
                 cost_usd=cost_usd,
                 baseline_all_llm_cost_usd=baseline_all_llm_cost_usd,
                 is_correct=is_correct,
-                ground_truth_label=ground_truth_label,
+                ground_truth_label=safe_gt_label,
             )
 
             return {
@@ -2262,7 +2908,7 @@ class ClickHouseStore:
                 "confidence_bin": conf_bin,
                 "engine_mode": active_mode,
             }
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - trip circuit breaker and fall back on telemetry write error
             self._trip_circuit_locked()
             return self._fallback.log_decision_event(
                 call_id=call_id,
@@ -2271,7 +2917,7 @@ class ClickHouseStore:
                 stage=stage,
                 question_id=question_id,
                 question_type=question_type,
-                predicted_label=predicted_label,
+                predicted_label=safe_pred_label,
                 predicted_prob=predicted_prob,
                 is_first_in_call=is_first_in_call,
                 call_latency_ms=call_latency_ms,
@@ -2280,7 +2926,7 @@ class ClickHouseStore:
                 cost_usd=cost_usd,
                 baseline_all_llm_cost_usd=baseline_all_llm_cost_usd,
                 is_correct=is_correct,
-                ground_truth_label=ground_truth_label,
+                ground_truth_label=safe_gt_label,
             )
 
     async def log_decision_event_async(
@@ -2323,6 +2969,211 @@ class ClickHouseStore:
             ground_truth_label=ground_truth_label,
         )
 
+    def record_eval_run(
+        self,
+        *,
+        suite_id: str,
+        visit_id: str,
+        model_name: str,
+        prompt_version: str = "d3-compiled-v1",
+        field_accuracy: float = 0.0,
+        flag_recall: float = 0.0,
+        false_positives: int = 0,
+        hallucinated_fields: int = 0,
+        latency_ms: int = 0,
+        cost_usd: float = 0.0,
+        details_json: str = "{}",
+    ) -> dict[str, Any]:
+        safe_details = _scrub_json_payload(details_json)
+        should_try, is_probe = self._begin_live_attempt()
+        if not should_try:
+            return self._fallback.record_eval_run(
+                suite_id=suite_id,
+                visit_id=visit_id,
+                model_name=model_name,
+                prompt_version=prompt_version,
+                field_accuracy=field_accuracy,
+                flag_recall=flag_recall,
+                false_positives=false_positives,
+                hallucinated_fields=hallucinated_fields,
+                latency_ms=latency_ms,
+                cost_usd=cost_usd,
+                details_json=safe_details,
+            )
+
+        try:
+            with self._query_lock:
+                if not self._is_live_ready_locked(is_probe):
+                    return self._fallback.record_eval_run(
+                        suite_id=suite_id,
+                        visit_id=visit_id,
+                        model_name=model_name,
+                        prompt_version=prompt_version,
+                        field_accuracy=field_accuracy,
+                        flag_recall=flag_recall,
+                        false_positives=false_positives,
+                        hallucinated_fields=hallucinated_fields,
+                        latency_ms=latency_ms,
+                        cost_usd=cost_usd,
+                        details_json=safe_details,
+                    )
+
+                client = self._client
+                if client is None:
+                    msg = "ClickHouse client not initialized"
+                    raise RuntimeError(msg)
+
+                run_id = self._next_event_id()
+                client.insert(
+                    table="eval_runs",
+                    data=[
+                        [
+                            run_id,
+                            suite_id,
+                            visit_id,
+                            model_name,
+                            prompt_version,
+                            float(field_accuracy),
+                            float(flag_recall),
+                            int(false_positives),
+                            int(hallucinated_fields),
+                            int(latency_ms),
+                            float(cost_usd),
+                            safe_details,
+                        ]
+                    ],
+                    column_names=[
+                        "run_id",
+                        "suite_id",
+                        "visit_id",
+                        "model_name",
+                        "prompt_version",
+                        "field_accuracy",
+                        "flag_recall",
+                        "false_positives",
+                        "hallucinated_fields",
+                        "latency_ms",
+                        "cost_usd",
+                        "details_json",
+                    ],
+                )
+                active_mode = self.engine_mode
+
+            self._fallback._append_eval_run(
+                run_id=run_id,
+                suite_id=suite_id,
+                visit_id=visit_id,
+                model_name=model_name,
+                prompt_version=prompt_version,
+                field_accuracy=field_accuracy,
+                flag_recall=flag_recall,
+                false_positives=false_positives,
+                hallucinated_fields=hallucinated_fields,
+                latency_ms=latency_ms,
+                cost_usd=cost_usd,
+                details_json=safe_details,
+            )
+
+            return {
+                "recorded": True,
+                "run_id": run_id,
+                "suite_id": suite_id,
+                "visit_id": visit_id,
+                "model_name": model_name,
+                "engine_mode": active_mode,
+            }
+        except Exception:  # noqa: BLE001 - trip circuit breaker and fall back on eval run write error
+            self._trip_circuit_locked()
+            return self._fallback.record_eval_run(
+                suite_id=suite_id,
+                visit_id=visit_id,
+                model_name=model_name,
+                prompt_version=prompt_version,
+                field_accuracy=field_accuracy,
+                flag_recall=flag_recall,
+                false_positives=false_positives,
+                hallucinated_fields=hallucinated_fields,
+                latency_ms=latency_ms,
+                cost_usd=cost_usd,
+                details_json=safe_details,
+            )
+
+    async def record_eval_run_async(
+        self,
+        *,
+        suite_id: str,
+        visit_id: str,
+        model_name: str,
+        prompt_version: str = "d3-compiled-v1",
+        field_accuracy: float = 0.0,
+        flag_recall: float = 0.0,
+        false_positives: int = 0,
+        hallucinated_fields: int = 0,
+        latency_ms: int = 0,
+        cost_usd: float = 0.0,
+        details_json: str = "{}",
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            self.record_eval_run,
+            suite_id=suite_id,
+            visit_id=visit_id,
+            model_name=model_name,
+            prompt_version=prompt_version,
+            field_accuracy=field_accuracy,
+            flag_recall=flag_recall,
+            false_positives=false_positives,
+            hallucinated_fields=hallucinated_fields,
+            latency_ms=latency_ms,
+            cost_usd=cost_usd,
+            details_json=details_json,
+        )
+
+    def get_calibrated_thresholds(
+        self,
+        min_samples: int = 20,
+        target_precision: float = 0.95,
+    ) -> dict[str, Any]:
+        should_try, is_probe = self._begin_live_attempt()
+        if not should_try:
+            return self._fallback.get_calibrated_thresholds(
+                min_samples=min_samples, target_precision=target_precision
+            )
+
+        started = time.perf_counter()
+        try:
+            with self._query_lock:
+                if not self._is_live_ready_locked(is_probe):
+                    return self._fallback.get_calibrated_thresholds(
+                        min_samples=min_samples, target_precision=target_precision
+                    )
+                bin_rows = self._query_named_locked(_SQL_CALIBRATION_BINS)
+                active_mode = self.engine_mode
+
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            return _compute_calibrated_thresholds(
+                bin_rows,
+                min_samples=min_samples,
+                target_precision=target_precision,
+                engine_mode=active_mode,
+                elapsed_ms=elapsed_ms,
+            )
+        except Exception:  # noqa: BLE001 - trip circuit breaker and fall back on calibration read error
+            self._trip_circuit_locked()
+            return self._fallback.get_calibrated_thresholds(
+                min_samples=min_samples, target_precision=target_precision
+            )
+
+    async def get_calibrated_thresholds_async(
+        self,
+        min_samples: int = 20,
+        target_precision: float = 0.95,
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            self.get_calibrated_thresholds,
+            min_samples=min_samples,
+            target_precision=target_precision,
+        )
+
     def get_eval_summary(self, suite_id: str | None = None) -> dict[str, Any]:
         should_try, is_probe = self._begin_live_attempt()
         if not should_try:
@@ -2331,7 +3182,7 @@ class ClickHouseStore:
         started = time.perf_counter()
         try:
             with self._query_lock:
-                if is_probe and not self._execute_half_open_probe_locked():
+                if not self._is_live_ready_locked(is_probe):
                     return self._fallback.get_eval_summary(suite_id=suite_id)
 
                 if suite_id:
@@ -2345,15 +3196,63 @@ class ClickHouseStore:
 
             calibration = _summarize_calibration_bins(bin_rows)
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+            calibrated_thresholds = _compute_calibrated_thresholds(
+                bin_rows,
+                engine_mode=active_mode,
+                elapsed_ms=elapsed_ms,
+            )
             return {
                 "leaderboard": leaderboard,
                 "calibration": calibration,
+                "calibrated_thresholds": calibrated_thresholds,
                 "engine_mode": active_mode,
                 "server_elapsed_ms": elapsed_ms,
             }
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - trip circuit breaker and fall back on eval summary read error
             self._trip_circuit_locked()
             return self._fallback.get_eval_summary(suite_id=suite_id)
 
     async def get_eval_summary_async(self, suite_id: str | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(self.get_eval_summary, suite_id=suite_id)
+
+    def delete_visit_data(self, visit_id: str) -> dict[str, Any]:
+        """GDPR right-to-erasure: lightweight DELETE per-visit rows while preserving regional posteriors."""
+        started = time.perf_counter()
+        # Always prune in-memory fallback so failover cannot resurrect erased visit data.
+        fb_res = self._fallback.delete_visit_data(visit_id)
+        should_try, is_probe = self._begin_live_attempt()
+        if not should_try:
+            return fb_res
+
+        try:
+            with self._query_lock:
+                if not self._is_live_ready_locked(is_probe):
+                    return fb_res
+
+                client = self._client
+                if client is None:
+                    msg = "ClickHouse client not initialized"
+                    raise RuntimeError(msg)
+
+                erased_tables: list[str] = []
+                for table_name, delete_sql in _DELETE_VISIT_SQL_STATEMENTS:
+                    client.command(delete_sql, parameters={"visit_id": visit_id})
+                    erased_tables.append(table_name)
+                active_mode = self.engine_mode
+
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+            return {
+                "deleted": True,
+                "visit_id": visit_id,
+                "tables_erased": erased_tables,
+                "fallback_pruned": fb_res["fallback_pruned"],
+                "regional_risk_posterior_preserved": True,
+                "engine_mode": active_mode,
+                "server_elapsed_ms": elapsed_ms,
+            }
+        except Exception:  # noqa: BLE001 - trip circuit breaker after pruning fallback on GDPR delete error
+            self._trip_circuit_locked()
+            return fb_res
+
+    async def delete_visit_data_async(self, visit_id: str) -> dict[str, Any]:
+        return await asyncio.to_thread(self.delete_visit_data, visit_id)

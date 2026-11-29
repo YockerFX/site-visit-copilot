@@ -178,8 +178,10 @@ def test_d3_silent_by_default_triggered_by_zensus_share_2010_plus() -> None:
     assert batch.vnb_name == "SWM Infrastruktur"
     assert batch.silent_by_default is True
     assert batch.insights == []
-    assert len(batch.questions) == 6
+    # PV-only scope filters out HP-only R290 always-on safety rule -> 5 safety checks.
+    assert len(batch.questions) == 5
     assert all(q.always_on_safety for q in batch.questions)
+    assert "DIN378-R290-SCHUTZBEREICH" not in {q.rule_code for q in batch.questions}
 
 
 def test_d3_10115_berlin_1974_stromnetz_berlin() -> None:
@@ -490,3 +492,113 @@ def test_conditional_action_dag_cascading_and_hidden_part_semantics() -> None:
     assert compiled_1 is compiled_2  # Cache hit by sha256
     assert compiled_1.total_items == 7
     assert compiled_1.image_slot_count == 1
+
+
+def test_d3_street_twin_k_anonymity_requires_at_least_3_neighbors() -> None:
+    """Street twin card is suppressed when neighbor_count < 3 and emitted when neighbor_count >= 3."""
+    engine, _ = _make_engine()
+
+    card_n2 = engine._build_street_twin_card(
+        {
+            "radius_m": 500,
+            "era_bucket": "1958_1968",
+            "neighbor_count": 2,
+            "confirmed_rates": {"VDE4100-APZ-RFZ": 1.0},
+            "common_roof_tile": "concrete_tile",
+        },
+        era_bucket=EraBucket.ERA_1958_1968,
+        gitter_id_1km="CRS3035RES1000mN2806000E4387000",
+        vnb_mastr_id="SNB935578300972",
+        vnb_name="swa Netze",
+    )
+    assert card_n2 is None
+
+    card_n3 = engine._build_street_twin_card(
+        {
+            "radius_m": 500,
+            "era_bucket": "1958_1968",
+            "neighbor_count": 3,
+            "confirmed_rates": {"VDE4100-APZ-RFZ": 0.6667},
+            "common_roof_tile": "concrete_tile",
+        },
+        era_bucket=EraBucket.ERA_1958_1968,
+        gitter_id_1km="CRS3035RES1000mN2806000E4387000",
+        vnb_mastr_id="SNB935578300972",
+        vnb_name="swa Netze",
+    )
+    assert card_n3 is not None
+    assert card_n3.d3_fact_id == "d3:STREET-TWIN-500M"
+    assert card_n3.sample_n == 3
+
+
+def test_d3_68159_mannheim_lookup_and_street_twins() -> None:
+    """68159 Mannheim (1968) resolves to MVV Netze with active pre-visit risk cards and 4 street twins."""
+    engine, _ = _make_engine()
+    d1 = D1Intake(
+        postal_code="68159",
+        construction_year=1968,
+        project_scope=[ProjectScope.PV, ProjectScope.BATTERY, ProjectScope.HEAT_PUMP],
+    )
+    batch = engine.analyze_pre_visit("visit-mannheim-1968", d1)
+    assert batch.plz == "68159"
+    assert batch.vnb_name == "MVV Netze"
+    assert batch.silent_by_default is False
+    assert len(batch.insights) >= 2
+    assert batch.street_twin is not None
+    assert batch.street_twin["neighbor_count"] == 4
+
+
+def test_d3_explicit_1968_house_not_silenced_by_modern_zensus_neighborhood() -> None:
+    """Explicit 1968 house in 81829 (share_2010_plus=0.78) must NOT be silenced by Zensus prior."""
+    engine, _ = _make_engine()
+    d1 = D1Intake(
+        postal_code="81829",
+        construction_year=1968,
+        project_scope=[ProjectScope.PV, ProjectScope.HEAT_PUMP],
+    )
+    batch = engine.analyze_pre_visit("visit-munich-1968-infill", d1)
+    assert batch.silent_by_default is False
+    assert len(batch.insights) >= 2
+    assert any(c.d3_fact_id.startswith("d3:VDE4100") for c in batch.insights)
+
+
+def test_d3_r290_scope_filtering_and_opendoor_polarity_and_unknown_plz_99999() -> None:
+    """R290 stays out of PV-only visits, OPENDOOR asks door-closed polarity, and 99999 is honest."""
+    engine, _ = _make_engine()
+
+    # 1. PV-only visit: R290 must not leak into compiled always-on safety questions.
+    pv_batch = engine.analyze_pre_visit(
+        "visit-pv-only-scope",
+        D1Intake(
+            postal_code="86150",
+            construction_year=1968,
+            project_scope=[ProjectScope.PV],
+        ),
+    )
+    pv_rule_codes = {q.rule_code for q in pv_batch.questions}
+    assert "DIN378-R290-SCHUTZBEREICH" not in pv_rule_codes
+    assert "TRGS519-CORRUGATED" in pv_rule_codes
+
+    # VDE4100-OPENDOOR polarity: yes/TRUE means door closed or interior obscured.
+    open_door_q = next(q for q in pv_batch.questions if q.rule_code == "VDE4100-OPENDOOR")
+    assert "closed" in open_door_q.instructions.lower()
+    assert isinstance(open_door_q.criteria, dict)
+    assert "closed" in open_door_q.criteria["true_description"].lower()
+
+    # 2. Unknown PLZ 99999: honest Regional Default VNB (no fabricated 95% / ENERGIE Region).
+    unknown_batch = engine.analyze_pre_visit(
+        "visit-unknown-99999",
+        D1Intake(
+            postal_code="99999",
+            construction_year=1968,
+            project_scope=[ProjectScope.PV],
+        ),
+    )
+    assert unknown_batch.vnb_name == "Regional Default VNB"
+    vnb_card = next(
+        c for c in unknown_batch.insights if c.tier == D3InsightTier.VNB_TAB_PROFILE
+    )
+    assert vnb_card.vnb_name == "Regional Default VNB"
+    assert vnb_card.sample_n == 0
+    assert vnb_card.posterior == pytest.approx(0.5)
+    assert vnb_card.ci_lower_95 == 0.0
