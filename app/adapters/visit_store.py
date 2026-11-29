@@ -36,7 +36,8 @@ from app.security import redact_pii_dict
 log = logging.getLogger("visit_store")
 
 DEFAULT_VISITS_DIR = Path("data/visits")
-SAFE_VISIT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_SAFE_VISIT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+SAFE_VISIT_ID_RE = _SAFE_VISIT_ID_RE
 MAX_IDEMPOTENCY_KEY_LENGTH = 256
 _TMP_PREFIX = ".snapshot."
 _TMP_SUFFIX = ".tmp"
@@ -99,10 +100,11 @@ class RecoveryStats(BaseModel):
 
 
 def validate_visit_id(visit_id: str) -> str:
-    """Validate visit_id against the strict filesystem-safe allowlist ``^[a-zA-Z0-9_-]{1,64}$``."""
-    if not isinstance(visit_id, str) or not SAFE_VISIT_ID_RE.fullmatch(visit_id):
+    """Validate visit_id against the strict filesystem-safe allowlist ``^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$``."""
+    if not isinstance(visit_id, str) or not _SAFE_VISIT_ID_RE.fullmatch(visit_id):
         raise ValueError(
-            "Invalid visit_id: must match ^[a-zA-Z0-9_-]{1,64}$ with no path separators or traversal."
+            "Invalid visit_id: must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ "
+            "with no leading punctuation, path separators, or traversal."
         )
     return visit_id
 
@@ -230,10 +232,11 @@ class VisitStore:
 
     def _visit_dir(self, visit_id: str) -> Path:
         safe_id = validate_visit_id(visit_id)
-        candidate = (self._base_dir / safe_id).resolve()
-        if not candidate.is_relative_to(self._base_dir) or candidate.parent != self._base_dir:
+        root = self._base_dir.resolve()
+        target = (root / safe_id).resolve()
+        if target == root or target.parent != root or not target.is_relative_to(root):
             raise ValueError(f"Resolved visit directory escapes base_dir for visit {safe_id!r}.")
-        return candidate
+        return target
 
     def _events_path(self, visit_id: str) -> Path:
         return self._visit_dir(visit_id) / "events.jsonl"
@@ -691,6 +694,62 @@ class VisitStore:
             return None
         return loaded
 
+    @staticmethod
+    def _merge_unredacted_fields(base_obj: Any, newer_obj: Any) -> Any:
+        """Preserve non-redacted strings from an existing snapshot when replaying redacted WAL."""
+        if newer_obj == "[REDACTED]" and isinstance(base_obj, str) and base_obj and base_obj != "[REDACTED]":
+            return base_obj
+        if isinstance(newer_obj, dict) and isinstance(base_obj, dict):
+            merged: dict[str, Any] = {}
+            for k, v in newer_obj.items():
+                if k in base_obj:
+                    merged[k] = VisitStore._merge_unredacted_fields(base_obj[k], v)
+                else:
+                    merged[k] = v
+            return merged
+        if isinstance(newer_obj, list) and isinstance(base_obj, list):
+            if len(newer_obj) == len(base_obj):
+                return [
+                    VisitStore._merge_unredacted_fields(b_item, n_item)
+                    for b_item, n_item in zip(base_obj, newer_obj, strict=False)
+                ]
+            # Match dict items by stable identifier when list lengths diverge.
+            id_keys = ("item_id", "part_id", "fact_id", "flag_id", "block_index", "segment_index")
+            id_key = next(
+                (
+                    k
+                    for k in id_keys
+                    if all(isinstance(x, dict) and k in x for x in newer_obj)
+                    and all(isinstance(x, dict) and k in x for x in base_obj)
+                ),
+                None,
+            )
+            if id_key is not None:
+                base_by_id = {x[id_key]: x for x in base_obj}
+                return [
+                    VisitStore._merge_unredacted_fields(base_by_id[x[id_key]], x)
+                    if x[id_key] in base_by_id
+                    else x
+                    for x in newer_obj
+                ]
+        return newer_obj
+
+    @classmethod
+    def _preserve_snapshot_unredacted_fields(
+        cls,
+        file_snapshot: ChecklistYView,
+        event_snapshot: ChecklistYView,
+    ) -> ChecklistYView:
+        """Replay a newer redacted WAL snapshot without clobbering unredacted snapshot PII."""
+        merged_dict = cls._merge_unredacted_fields(
+            file_snapshot.model_dump(mode="json"),
+            event_snapshot.model_dump(mode="json"),
+        )
+        try:
+            return ChecklistYView.model_validate(merged_dict)
+        except ValidationError:
+            return event_snapshot
+
     def _recover_from_disk(self) -> None:
         """Auto-load snapshots and rebuild event/idempotency ledgers from base_dir."""
         stats = RecoveryStats()
@@ -698,15 +757,16 @@ class VisitStore:
             self._recovery_stats = stats
             return
 
+        root = self._base_dir.resolve()
         for entry in sorted(self._base_dir.iterdir(), key=lambda p: p.name):
             if not entry.is_dir():
                 continue
-            if not SAFE_VISIT_ID_RE.fullmatch(entry.name):
+            if not _SAFE_VISIT_ID_RE.fullmatch(entry.name):
                 stats.skipped_corrupt_dirs += 1
                 log.warning("Skipping visit directory with unsafe name.")
                 continue
             resolved = entry.resolve()
-            if not resolved.is_relative_to(self._base_dir) or resolved.parent != self._base_dir:
+            if resolved == root or resolved.parent != root or not resolved.is_relative_to(root):
                 stats.skipped_corrupt_dirs += 1
                 log.warning("Skipping symlinked visit directory outside base_dir.")
                 continue
@@ -739,7 +799,10 @@ class VisitStore:
 
             if file_snapshot is not None and event_snapshot is not None:
                 if event_snapshot.visit_revision > file_snapshot.visit_revision:
-                    chosen_snapshot = event_snapshot
+                    chosen_snapshot = self._preserve_snapshot_unredacted_fields(
+                        file_snapshot,
+                        event_snapshot,
+                    )
                     needs_heal = True
                 else:
                     chosen_snapshot = file_snapshot

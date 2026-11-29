@@ -76,6 +76,11 @@ _LAEA_D = (
 )
 
 
+def round_privacy_coord(val: float) -> float:
+    """Round WGS84 coordinate to 3 decimals (~100 m privacy grid, zero PII)."""
+    return round(float(val), 3)
+
+
 def latlon_to_gitter_id_1km(lat: float, lon: float) -> str:
     """Convert WGS84 (lat, lon) degrees to Destatis Zensus 2022 1 km INSPIRE grid ID."""
     phi = math.radians(lat)
@@ -151,7 +156,7 @@ def build_statutory_rules() -> list[dict[str, Any]]:
             "decision_q_type": "noul",
             "decision_q_instructions": (
                 "Inspect the roof covering photo for flat fibre-cement artificial slate shingles "
-                "(Kunstschiefer / Berliner Welle) manufactured before 1993."
+                "(Kunstschiefer / Faserzementplatten) manufactured before 1993."
             ),
             "decision_q_criteria_json": json.dumps(
                 {
@@ -233,15 +238,22 @@ def build_statutory_rules() -> list[dict[str, Any]]:
             "cost_delta_eur_min": 0,
             "cost_delta_eur_max": 350,
             "delay_weeks_max": 1,
-            "decision_q_id": "vde4100_cabinet_door_open",
+            "decision_q_id": "vde4100_cabinet_door_closed",
             "decision_q_type": "noul",
             "decision_q_instructions": (
-                "Check whether the meter cabinet door is open enough to clearly inspect the "
-                "meter field, lower connection space (NAR), and breakers."
+                "Check whether the meter cabinet door is closed or the cabinet interior is "
+                "obscured so the meter field, lower connection space (NAR), and breakers "
+                "cannot be inspected."
             ),
             "decision_q_criteria_json": json.dumps(
                 {
-                    "criterion": "Meter cabinet interior clearly visible with door open",
+                    "true_description": (
+                        "Meter cabinet door is closed or cabinet interior is obscured/illegible."
+                    ),
+                    "false_description": (
+                        "Meter cabinet door is fully open and interior components are clearly visible."
+                    ),
+                    "criterion": "Meter cabinet door is closed or interior is obscured",
                     "positive_label": "yes",
                     "negative_label": "no",
                 }
@@ -412,8 +424,8 @@ def build_statutory_rules() -> list[dict[str, Any]]:
             "decision_q_id": "eeg9_solarspitzen_ems",
             "decision_q_type": "noul",
             "decision_q_instructions": (
-                "Check whether PV system >=7 kWp or paired with smart energy management (HEMS) "
-                "needs dynamic 60% feed-in limitation until iMSys + Steuerbox commissioning."
+                "Check whether PV system >2 kWp without iMSys + Steuerbox or paired with smart "
+                "energy management (HEMS) requires a 60% active feed-in cap under §9 EEG 2025."
             ),
             "decision_q_criteria_json": json.dumps(
                 {
@@ -1147,16 +1159,6 @@ def build_vnb_tab_profiles() -> list[dict[str, Any]]:
             "notes": "Bremen / Bremerhaven DSO.",
         },
         {
-            "vnb_mastr_id": "SNB931245678901",
-            "vnb_name": "ENERGIE Region",
-            "tab_edition": "TAB-2023-DE",
-            "preferred_control_box": "BOTH",
-            "apz_strictness": "pragmatic",
-            "sls_default_amps": 35,
-            "modul1_discount_eur": 150.0,
-            "notes": "Default fallback regional VNB profile for unmapped German PLZs.",
-        },
-        {
             "vnb_mastr_id": "SNB926471829304",
             "vnb_name": "Netzgesellschaft Duesseldorf",
             "tab_edition": "TAB-2023-NRW",
@@ -1165,6 +1167,56 @@ def build_vnb_tab_profiles() -> list[dict[str, Any]]:
             "sls_default_amps": 35,
             "modul1_discount_eur": 143.0,
             "notes": "Duesseldorf municipal grid; strict VDE-AR-N 4100 cabinet compliance.",
+        },
+        {
+            "vnb_mastr_id": "SNB986531940215",
+            "vnb_name": "enercity Netz",
+            "tab_edition": "TAB-2023-NI",
+            "preferred_control_box": "EEBUS",
+            "apz_strictness": "strict",
+            "sls_default_amps": 35,
+            "modul1_discount_eur": 146.0,
+            "notes": "Hannover municipal DSO (enercity Netz GmbH); strict TAB 2023 APZ/EEBUS.",
+        },
+        {
+            "vnb_mastr_id": "SNB938712490163",
+            "vnb_name": "DONETZ",
+            "tab_edition": "TAB-2023-NRW",
+            "preferred_control_box": "BOTH",
+            "apz_strictness": "strict",
+            "sls_default_amps": 35,
+            "modul1_discount_eur": 155.0,
+            "notes": "Dortmund municipal DSO (Dortmunder Netz GmbH / DONETZ).",
+        },
+        {
+            "vnb_mastr_id": "SNB919482736512",
+            "vnb_name": "SachsenNetze",
+            "tab_edition": "TAB-2023-SN",
+            "preferred_control_box": "BOTH",
+            "apz_strictness": "moderate",
+            "sls_default_amps": 35,
+            "modul1_discount_eur": 161.0,
+            "notes": "Dresden and eastern Saxony DSO (SachsenNetze GmbH).",
+        },
+        {
+            "vnb_mastr_id": "SNB947281936405",
+            "vnb_name": "Netz Leipzig",
+            "tab_edition": "TAB-2023-SN",
+            "preferred_control_box": "EEBUS",
+            "apz_strictness": "strict",
+            "sls_default_amps": 35,
+            "modul1_discount_eur": 159.0,
+            "notes": "Leipzig municipal DSO (Netz Leipzig GmbH); strict TAB 2023 APZ checks.",
+        },
+        {
+            "vnb_mastr_id": "SNB961482937504",
+            "vnb_name": "MVV Netze",
+            "tab_edition": "TAB-2023-BW",
+            "preferred_control_box": "EEBUS",
+            "apz_strictness": "strict",
+            "sls_default_amps": 35,
+            "modul1_discount_eur": 149.0,
+            "notes": "Mannheim municipal DSO (MVV Netze GmbH); enforces TAB 2023 APZ & EEBUS.",
         },
     ]
 
@@ -1328,7 +1380,7 @@ _PRIORITY_PLZ_SPECS: list[tuple[Any, ...]] = [
          "1969_1978": 0.12, "1979_1983": 0.04, "1984_1994": 0.04, "1995_2001": 0.04,
          "2002_2009": 0.03, "2010_plus": 0.04},
         1320, 0.56, 0.06, 0.04, 0.30, 0.28,
-        "SNB943640284928", "Avacon", 242, 280, 118, 2860.0,
+        "SNB986531940215", "enercity Netz", 242, 280, 118, 2860.0,
     ),
     (
         "40210", "Duesseldorf", "Nordrhein-Westfalen", 51.2217, 6.7825, "1958_1968",
@@ -1344,7 +1396,7 @@ _PRIORITY_PLZ_SPECS: list[tuple[Any, ...]] = [
          "1969_1978": 0.11, "1979_1983": 0.04, "1984_1994": 0.04, "1995_2001": 0.03,
          "2002_2009": 0.03, "2010_plus": 0.03},
         1540, 0.65, 0.08, 0.04, 0.19, 0.30,
-        "SNB982046657236", "Westnetz", 318, 390, 165, 3720.0,
+        "SNB938712490163", "DONETZ", 318, 390, 165, 3720.0,
     ),
     (
         "45127", "Essen", "Nordrhein-Westfalen", 51.4566, 7.0123, "1958_1968",
@@ -1379,6 +1431,14 @@ _PRIORITY_PLZ_SPECS: list[tuple[Any, ...]] = [
         "SNB974308339205", "Syna", 310, 290, 158, 3680.0,
     ),
     (
+        "68159", "Mannheim", "Baden-Wuerttemberg", 49.4875, 8.4660, "1958_1968",
+        {"pre_1919": 0.14, "1919_1948": 0.09, "1949_1957": 0.18, "1958_1968": 0.25,
+         "1969_1978": 0.13, "1979_1983": 0.05, "1984_1994": 0.05, "1995_2001": 0.04,
+         "2002_2009": 0.03, "2010_plus": 0.04},
+        1360, 0.44, 0.08, 0.05, 0.39, 0.26,
+        "SNB961482937504", "MVV Netze", 346, 310, 172, 4080.0,
+    ),
+    (
         "70173", "Stuttgart", "Baden-Wuerttemberg", 48.7775, 9.1800, "1958_1968",
         {"pre_1919": 0.18, "1919_1948": 0.11, "1949_1957": 0.17, "1958_1968": 0.22,
          "1969_1978": 0.12, "1979_1983": 0.04, "1984_1994": 0.05, "1995_2001": 0.04,
@@ -1408,7 +1468,7 @@ _PRIORITY_PLZ_SPECS: list[tuple[Any, ...]] = [
          "1969_1978": 0.20, "1979_1983": 0.07, "1984_1994": 0.05, "1995_2001": 0.05,
          "2002_2009": 0.04, "2010_plus": 0.05},
         1340, 0.31, 0.05, 0.05, 0.55, 0.22,
-        "SNB991021249123", "MITNETZ STROM", 268, 320, 144, 3210.0,
+        "SNB919482736512", "SachsenNetze", 268, 320, 144, 3210.0,
     ),
     (
         "04109", "Leipzig", "Sachsen", 51.3397, 12.3731, "pre_1919",
@@ -1416,7 +1476,7 @@ _PRIORITY_PLZ_SPECS: list[tuple[Any, ...]] = [
          "1969_1978": 0.09, "1979_1983": 0.04, "1984_1994": 0.04, "1995_2001": 0.04,
          "2002_2009": 0.03, "2010_plus": 0.05},
         1510, 0.39, 0.04, 0.04, 0.49, 0.18,
-        "SNB991021249123", "MITNETZ STROM", 248, 380, 126, 2940.0,
+        "SNB947281936405", "Netz Leipzig", 248, 380, 126, 2940.0,
     ),
 ]
 
@@ -1544,7 +1604,7 @@ def download_geonames_de(existing_plzs: list[dict[str, Any]]) -> list[dict[str, 
                 "gitter_id_1km": latlon_to_gitter_id_1km(lat, lon),
             }
         print(f"[seed_d3] Merged GeoNames DE: {len(by_plz)} total German PLZs.")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - optional GeoNames download falls back to built-in PLZs
         print(f"[seed_d3] GeoNames download skipped due to error ({type(exc).__name__}); using built-in seed.")
     return list(by_plz.values())
 
@@ -1665,7 +1725,7 @@ def download_zensus_1km(
                     }
                     added += 1
         print(f"[seed_d3] Enriched Zensus 2022 1 km cells: +{added} cells ({len(by_gitter)} total).")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - optional Zensus download falls back to built-in cells
         print(f"[seed_d3] Zensus live download skipped ({type(exc).__name__}); using built-in cells.")
     return list(by_gitter.values())
 
@@ -1805,6 +1865,197 @@ def build_baseline_eval_seed() -> tuple[list[dict[str, Any]], list[dict[str, Any
     return eval_runs, decision_outcomes
 
 
+def build_seed_street_twins(plz_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Build compact anonymized street-twin priors around key demo PLZs (zero PII, 3-decimal grid)."""
+    plz_by_code = {row["plz"]: row for row in plz_rows}
+    specs: list[tuple[str, str, list[tuple[str, float, float, str, int, int, int]]]] = [
+        (
+            "86150",
+            "1958_1968",
+            [
+                ("sfh", 0.001, 0.001, "concrete_tile", 1, 1, 0),
+                ("sfh", -0.001, 0.002, "concrete_tile", 1, 0, 1),
+                ("semi_detached", 0.002, -0.001, "concrete_tile", 1, 1, 0),
+                ("mfh", -0.002, -0.001, "clay_pantile", 0, 0, 1),
+            ],
+        ),
+        (
+            "10115",
+            "pre_1919",
+            [
+                ("mfh", 0.001, 0.001, "clay_pantile", 1, 0, 1),
+                ("mfh", -0.001, 0.001, "slate", 1, 0, 0),
+                ("mfh", 0.002, -0.001, "clay_pantile", 0, 0, 1),
+                ("semi_detached", -0.001, -0.002, "biberschwanz", 1, 0, 1),
+            ],
+        ),
+        (
+            "80331",
+            "pre_1919",
+            [
+                ("mfh", 0.001, 0.001, "biberschwanz", 1, 0, 1),
+                ("mfh", -0.001, 0.002, "biberschwanz", 1, 0, 0),
+                ("sfh", 0.002, -0.001, "clay_pantile", 0, 0, 1),
+                ("mfh", -0.002, 0.000, "biberschwanz", 1, 0, 1),
+            ],
+        ),
+        (
+            "86316",
+            "1969_1978",
+            [
+                ("sfh", 0.001, 0.001, "concrete_tile", 1, 1, 0),
+                ("sfh", -0.001, 0.002, "concrete_tile", 0, 1, 0),
+                ("semi_detached", 0.002, -0.001, "concrete_tile", 1, 0, 0),
+                ("sfh", -0.002, -0.001, "clay_pantile", 1, 1, 1),
+            ],
+        ),
+        (
+            "68159",
+            "1958_1968",
+            [
+                ("sfh", 0.001, 0.001, "concrete_tile", 1, 1, 0),
+                ("semi_detached", -0.001, 0.002, "concrete_tile", 1, 1, 1),
+                ("sfh", 0.002, -0.001, "clay_pantile", 1, 0, 0),
+                ("mfh", -0.002, -0.001, "concrete_tile", 0, 1, 1),
+            ],
+        ),
+    ]
+
+    twins: list[dict[str, Any]] = []
+    for plz, era_bucket, offsets in specs:
+        base = plz_by_code.get(plz)
+        if not base:
+            continue
+        base_lat = float(base["lat"])
+        base_lon = float(base["lon"])
+        for idx, (btype, dlat, dlon, tile, meter_swap, asbestos, tnc) in enumerate(offsets, start=1):
+            twins.append(
+                {
+                    "visit_id": f"seed-twin-{plz}-{idx:02d}",
+                    "plz": plz,
+                    "era_bucket": era_bucket,
+                    "building_type": btype,
+                    "lat_approx": round_privacy_coord(base_lat + dlat),
+                    "lon_approx": round_privacy_coord(base_lon + dlon),
+                    "roof_tile_type": tile,
+                    "meter_swap_confirmed": int(meter_swap),
+                    "asbestos_confirmed": int(asbestos),
+                    "tnc_confirmed": int(tnc),
+                    "provenance_type": "anonymized_street_twin_geodistance",
+                }
+            )
+    return twins
+
+
+def build_benchmark_dataset(
+    n_events: int,
+    plz_rows: list[dict[str, Any]],
+    zensus_rows: list[dict[str, Any]],
+    rules: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Generate deterministic, zero-PII synthetic_benchmark rows for ClickHouse volume tests."""
+    if n_events <= 0 or not plz_rows or not rules:
+        return [], [], []
+
+    zensus_by_plz = {row["plz"]: row for row in zensus_rows}
+    rule_codes = [str(r["rule_code"]) for r in rules]
+    roof_tiles = ("concrete_tile", "clay_pantile", "biberschwanz", "slate", "standing_seam")
+    btypes = ("sfh", "semi_detached", "mfh")
+
+    visit_events: list[dict[str, Any]] = []
+    for i in range(n_events):
+        plz_row = plz_rows[i % len(plz_rows)]
+        plz = str(plz_row["plz"])
+        z_row = zensus_by_plz.get(plz)
+        era = str(z_row["dominant_era_bucket"]) if z_row else ERA_BUCKETS[i % len(ERA_BUCKETS)]
+        rc = rule_codes[i % len(rule_codes)]
+        confirmed = 1 if ((i * 7 + 3) % 10) < 6 else 0
+        dlat = (((i % 7) - 3) * 0.001)
+        dlon = ((((i // 7) % 7) - 3) * 0.001)
+        tile = roof_tiles[i % len(roof_tiles)]
+        visit_events.append(
+            {
+                "event_id": f"bench-ev-{i:07d}",
+                "visit_id": f"bench-visit-{i // 3:07d}",
+                "event_type": "flag_confirmation",
+                "provenance_type": "synthetic_benchmark",
+                "plz": plz,
+                "era_bucket": era,
+                "rule_code": rc,
+                "confirmed": confirmed,
+                "signed_confirmed_delta": 0,
+                "signed_verified_delta": 0,
+                "lat_approx": round_privacy_coord(float(plz_row["lat"]) + dlat),
+                "lon_approx": round_privacy_coord(float(plz_row["lon"]) + dlon),
+                "roof_tile_type": tile,
+                "slot_key": "",
+                "source_type": "synthetic_benchmark",
+                "evidence_ref": "",
+                "status": "confirmed" if confirmed else "rejected",
+                "severity": "medium",
+                "confidence": 0.85 if confirmed else 0.72,
+                "summary": f"Synthetic benchmark {rc}",
+                "payload_json": json.dumps({"provenance": "synthetic_benchmark", "idx": i}),
+            }
+        )
+
+    n_twins = max(200, min(n_events // 5, 25000))
+    benchmark_twins: list[dict[str, Any]] = []
+    for j in range(n_twins):
+        plz_row = plz_rows[j % len(plz_rows)]
+        plz = str(plz_row["plz"])
+        z_row = zensus_by_plz.get(plz)
+        era = str(z_row["dominant_era_bucket"]) if z_row else ERA_BUCKETS[j % len(ERA_BUCKETS)]
+        dlat = (((j % 5) - 2) * 0.001)
+        dlon = ((((j // 5) % 5) - 2) * 0.001)
+        benchmark_twins.append(
+            {
+                "visit_id": f"bench-twin-{j:06d}",
+                "plz": plz,
+                "era_bucket": era,
+                "building_type": btypes[j % len(btypes)],
+                "lat_approx": round_privacy_coord(float(plz_row["lat"]) + dlat),
+                "lon_approx": round_privacy_coord(float(plz_row["lon"]) + dlon),
+                "roof_tile_type": roof_tiles[j % len(roof_tiles)],
+                "meter_swap_confirmed": 1 if era in {"pre_1919", "1919_1948", "1949_1957", "1958_1968", "1969_1978"} else 0,
+                "asbestos_confirmed": 1 if era in {"1958_1968", "1969_1978"} and (j % 2 == 0) else 0,
+                "tnc_confirmed": 1 if era in {"pre_1919", "1919_1948", "1949_1957"} and (j % 3 != 0) else 0,
+                "provenance_type": "synthetic_benchmark",
+            }
+        )
+
+    n_outcomes = max(100, min(n_events // 10, 10000))
+    benchmark_outcomes: list[dict[str, Any]] = []
+    bin_schedule = (5, 6, 7, 8, 8, 9, 9, 9, 9, 9)
+    for k in range(n_outcomes):
+        cbin = bin_schedule[k % len(bin_schedule)]
+        prob = round(cbin * 0.10 + 0.03 + ((k % 5) * 0.01), 4)
+        # Calibrated empirical precision: ~97% in bin 9, ~90% in bin 8, lower in bins 5..7.
+        if cbin == 9:
+            is_correct = 0 if (k % 33 == 0) else 1
+        elif cbin == 8:
+            is_correct = 0 if (k % 10 == 0) else 1
+        else:
+            is_correct = 1 if (k % 10) < (cbin + 1) else 0
+        benchmark_outcomes.append(
+            {
+                "call_id": f"bench-call-{k // 5:06d}",
+                "visit_id": f"bench-visit-{k // 5:07d}",
+                "question_id": f"bench_q_{k % 22:02d}",
+                "predicted_prob": min(0.99, prob),
+                "confidence_bin": cbin,
+                "model_name": "gemini-decision-1",
+                "is_correct": is_correct,
+                "ground_truth_label": "synthetic_benchmark",
+                "is_first_in_call": 1 if (k % 5 == 0) else 0,
+                "cost_usd": 0.0017,
+                "baseline_all_llm_cost_usd": 0.0230,
+            }
+        )
+
+    return visit_events, benchmark_twins, benchmark_outcomes
+
+
 # ---------------------------------------------------------------------------
 # ClickHouse DDL Statements (7 PK MergeTree Ref Tables + Operational + 3 MVs)
 # ZERO CREATE DICTIONARY statements!
@@ -1931,27 +2182,32 @@ DDL_STATEMENTS: tuple[str, ...] = (
     ENGINE = MergeTree
     ORDER BY (vnb_mastr_id)
     """,
-    # --- Operational Flywheel, Decision Calibration & Eval Tables ---
+    # --- Operational Flywheel, Street Twin, Decision Calibration & Eval Tables ---
     """
     CREATE TABLE IF NOT EXISTS visit_events
     (
-        event_id        String,
-        visit_id        String,
-        event_ts        DateTime64(3, 'UTC') DEFAULT now64(3),
-        event_type      LowCardinality(String),
-        provenance_type LowCardinality(String),
-        plz             String,
-        era_bucket      LowCardinality(String),
-        rule_code       LowCardinality(String),
-        confirmed       UInt8 DEFAULT 0,
-        slot_key        LowCardinality(String) DEFAULT '',
-        source_type     LowCardinality(String) DEFAULT 'user',
-        evidence_ref    String DEFAULT '',
-        status          LowCardinality(String) DEFAULT 'confirmed',
-        severity        LowCardinality(String) DEFAULT 'medium',
-        confidence      Float32 DEFAULT 1.0,
-        summary         String DEFAULT '',
-        payload_json    String DEFAULT '{}'
+        event_id               String,
+        visit_id               String,
+        event_ts               DateTime64(3, 'UTC') DEFAULT now64(3),
+        event_type             LowCardinality(String),
+        provenance_type        LowCardinality(String),
+        plz                    String,
+        era_bucket             LowCardinality(String),
+        rule_code              LowCardinality(String),
+        confirmed              UInt8 DEFAULT 0,
+        signed_confirmed_delta Int8 DEFAULT 0,
+        signed_verified_delta  Int8 DEFAULT 0,
+        lat_approx             Float64 DEFAULT 0.0,
+        lon_approx             Float64 DEFAULT 0.0,
+        roof_tile_type         LowCardinality(String) DEFAULT '',
+        slot_key               LowCardinality(String) DEFAULT '',
+        source_type            LowCardinality(String) DEFAULT 'user',
+        evidence_ref           String DEFAULT '' CODEC(ZSTD(3)) TTL toDateTime(event_ts) + INTERVAL 30 DAY,
+        status                 LowCardinality(String) DEFAULT 'confirmed',
+        severity               LowCardinality(String) DEFAULT 'medium',
+        confidence             Float32 DEFAULT 1.0,
+        summary                String DEFAULT '' CODEC(ZSTD(3)) TTL toDateTime(event_ts) + INTERVAL 30 DAY,
+        payload_json           String DEFAULT '{}' CODEC(ZSTD(3)) TTL toDateTime(event_ts) + INTERVAL 30 DAY
     )
     ENGINE = MergeTree
     ORDER BY (plz, era_bucket, rule_code, event_ts, visit_id)
@@ -1962,13 +2218,13 @@ DDL_STATEMENTS: tuple[str, ...] = (
         plz                  String,
         era_bucket           LowCardinality(String),
         rule_code            LowCardinality(String),
-        live_confirmed_count UInt64,
-        live_verified_count  UInt64
+        live_confirmed_count Int64,
+        live_verified_count  Int64
     )
     ENGINE = SummingMergeTree
     ORDER BY (plz, era_bucket, rule_code)
     """,
-    # Materialized View #1: Live Empirical-Bayes Regional Flywheel
+    # Materialized View #1: Live Empirical-Bayes Regional Flywheel (handles signed vote-flips & bucket moves)
     """
     CREATE MATERIALIZED VIEW IF NOT EXISTS mv_regional_risk_posterior
     TO regional_risk_posterior
@@ -1976,10 +2232,32 @@ DDL_STATEMENTS: tuple[str, ...] = (
         plz,
         era_bucket,
         rule_code,
-        toUInt64(confirmed) AS live_confirmed_count,
-        toUInt64(1) AS live_verified_count
+        toInt64(if(signed_verified_delta != 0 OR signed_confirmed_delta != 0, signed_confirmed_delta, if(event_type = 'flag_confirmation', toInt8(confirmed), 0))) AS live_confirmed_count,
+        toInt64(if(signed_verified_delta != 0 OR signed_confirmed_delta != 0, signed_verified_delta, if(event_type = 'flag_confirmation', 1, 0))) AS live_verified_count
     FROM visit_events
-    WHERE event_type = 'flag_confirmation' AND provenance_type = 'live_verified_visit'
+    WHERE event_type IN ('flag_confirmation', 'flag_confirmation_override')
+      AND provenance_type = 'live_verified_visit'
+    """,
+    # Anonymized Street Twin table (3-decimal ~100 m privacy grid, zero PII)
+    """
+    CREATE TABLE IF NOT EXISTS verified_house_twins
+    (
+        visit_id             String,
+        plz                  String,
+        era_bucket           LowCardinality(String),
+        building_type        LowCardinality(String),
+        lat_approx           Float64,
+        lon_approx           Float64,
+        roof_tile_type       LowCardinality(String),
+        meter_swap_confirmed UInt8,
+        asbestos_confirmed   UInt8,
+        tnc_confirmed        UInt8,
+        provenance_type      LowCardinality(String),
+        event_ts             DateTime64(3, 'UTC') DEFAULT now64(3)
+    )
+    ENGINE = MergeTree
+    ORDER BY (era_bucket, plz, visit_id)
+    TTL toDateTime(event_ts) + INTERVAL 90 DAY
     """,
     """
     CREATE TABLE IF NOT EXISTS decision_events
@@ -1992,7 +2270,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
         question_id               String,
         question_type             LowCardinality(String),
         predicted_label           String,
-        predicted_prob            Float32,
+        predicted_prob            Float64,
         confidence_bin            UInt8,
         is_first_in_call          UInt8 DEFAULT 1,
         call_latency_ms           UInt32 DEFAULT 0,
@@ -2003,6 +2281,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
     )
     ENGINE = MergeTree
     ORDER BY (model_name, question_type, event_ts, call_id, question_id)
+    TTL toDateTime(event_ts) + INTERVAL 90 DAY
     """,
     """
     CREATE TABLE IF NOT EXISTS decision_outcomes
@@ -2011,7 +2290,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
         visit_id                  String,
         question_id               String,
         outcome_ts                DateTime64(3, 'UTC') DEFAULT now64(3),
-        predicted_prob            Float32,
+        predicted_prob            Float64,
         confidence_bin            UInt8,
         model_name                LowCardinality(String),
         is_correct                UInt8,
@@ -2022,6 +2301,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
     )
     ENGINE = MergeTree
     ORDER BY (model_name, confidence_bin, outcome_ts, call_id, question_id)
+    TTL toDateTime(outcome_ts) + INTERVAL 90 DAY
     """,
     """
     CREATE TABLE IF NOT EXISTS decision_calibration_bins
@@ -2044,7 +2324,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
     TO decision_calibration_bins
     AS SELECT
         model_name,
-        least(toUInt8(9), toUInt8(floor(greatest(0.0, least(0.9999, predicted_prob)) * 10))) AS confidence_bin,
+        toUInt8(least(9, greatest(0, floor(toFloat64(predicted_prob) * 10)))) AS confidence_bin,
         toUInt64(1) AS sample_count,
         toUInt64(is_correct) AS correct_count,
         toFloat64(predicted_prob) AS prob_sum,
@@ -2072,6 +2352,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
     )
     ENGINE = MergeTree
     ORDER BY (suite_id, model_name, run_ts, visit_id)
+    TTL toDateTime(run_ts) + INTERVAL 90 DAY
     """,
     """
     CREATE TABLE IF NOT EXISTS eval_leaderboard_state
@@ -2133,6 +2414,7 @@ def emit_fallback_json(
     mastr_rows: list[dict[str, Any]],
     eval_runs: list[dict[str, Any]],
     decision_outcomes: list[dict[str, Any]],
+    street_twins: list[dict[str, Any]] | None = None,
     output_path: Path = FALLBACK_JSON_PATH,
 ) -> Path:
     """Write compact offline fallback JSON (<150 KB) for InMemorySeedFallback."""
@@ -2142,6 +2424,7 @@ def emit_fallback_json(
     compact_plz = [r for r in plz_rows if r["plz"] in priority_set]
     compact_zensus = [r for r in zensus_rows if r["plz"] in priority_set]
     compact_mastr = [r for r in mastr_rows if r["plz"] in priority_set]
+    compact_twins = list(street_twins) if street_twins is not None else build_seed_street_twins(compact_plz)
 
     payload = {
         "schema_version": "1.0",
@@ -2165,6 +2448,7 @@ def emit_fallback_json(
         "ref_plz_mastr_context": compact_mastr,
         "seed_eval_runs": eval_runs,
         "seed_decision_outcomes": decision_outcomes,
+        "seed_street_twins": compact_twins,
     }
     serialized = json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
     output_path.write_text(serialized + "\n", encoding="utf-8")
@@ -2176,12 +2460,45 @@ def emit_fallback_json(
     return output_path
 
 
-def _insert_dicts(client: Any, table: str, rows: list[dict[str, Any]]) -> None:
+def _insert_dicts(
+    client: Any,
+    table: str,
+    rows: list[dict[str, Any]],
+    *,
+    batch_size: int = 10000,
+) -> None:
     if not rows:
         return
     columns = list(rows[0].keys())
-    data = [[row[col] for col in columns] for row in rows]
-    client.insert(table=table, data=data, column_names=columns)
+    for start in range(0, len(rows), batch_size):
+        chunk = rows[start : start + batch_size]
+        data = [[row[col] for col in columns] for row in chunk]
+        client.insert(table=table, data=data, column_names=columns)
+
+
+_LOOPBACK_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
+
+# Static literal SQL constants for TRUNCATE (zero f-string SQL anywhere).
+_TRUNCATE_REF_SQL: dict[str, str] = {
+    "ref_statutory_rules_de": "TRUNCATE TABLE IF EXISTS ref_statutory_rules_de",
+    "ref_hp_acoustic_archetypes": "TRUNCATE TABLE IF EXISTS ref_hp_acoustic_archetypes",
+    "ref_era_building_priors": "TRUNCATE TABLE IF EXISTS ref_era_building_priors",
+    "ref_vnb_tab_profiles": "TRUNCATE TABLE IF EXISTS ref_vnb_tab_profiles",
+    "ref_plz_de": "TRUNCATE TABLE IF EXISTS ref_plz_de",
+    "ref_zensus2022_1km": "TRUNCATE TABLE IF EXISTS ref_zensus2022_1km",
+    "ref_plz_mastr_context": "TRUNCATE TABLE IF EXISTS ref_plz_mastr_context",
+}
+
+_TRUNCATE_OP_SQL: tuple[str, ...] = (
+    "TRUNCATE TABLE IF EXISTS visit_events",
+    "TRUNCATE TABLE IF EXISTS regional_risk_posterior",
+    "TRUNCATE TABLE IF EXISTS verified_house_twins",
+    "TRUNCATE TABLE IF EXISTS decision_events",
+    "TRUNCATE TABLE IF EXISTS decision_outcomes",
+    "TRUNCATE TABLE IF EXISTS decision_calibration_bins",
+    "TRUNCATE TABLE IF EXISTS eval_runs",
+    "TRUNCATE TABLE IF EXISTS eval_leaderboard_state",
+)
 
 
 def _connect_clickhouse(target: str) -> tuple[Any, str]:
@@ -2189,17 +2506,28 @@ def _connect_clickhouse(target: str) -> tuple[Any, str]:
 
     database = os.environ.get("CLICKHOUSE_DATABASE", "default")
     if target in ("cloud", "auto") and os.environ.get("CLICKHOUSE_HOST"):
-        try:
-            client = clickhouse_connect.get_client(
-                host=os.environ["CLICKHOUSE_HOST"],
-                port=int(os.environ.get("CLICKHOUSE_HTTP_PORT", "8443")),
-                username=os.environ.get("CLICKHOUSE_USER", "default"),
-                password=os.environ.get("CLICKHOUSE_PASSWORD", ""),
-                secure=os.environ.get("CLICKHOUSE_SECURE", "true").lower() == "true",
-                database=database,
-                connect_timeout=15,
-                send_receive_timeout=60,
+        host = os.environ["CLICKHOUSE_HOST"].strip()
+        secure = os.environ.get("CLICKHOUSE_SECURE", "true").strip().lower() == "true"
+        if not secure and host.lower() not in _LOOPBACK_HOSTS:
+            msg = (
+                f"Refusing insecure ClickHouse connection (CLICKHOUSE_SECURE=false) "
+                f"to non-loopback host {host!r}"
             )
+            raise ValueError(msg)
+        client_kwargs: dict[str, Any] = {
+            "host": host,
+            "port": int(os.environ.get("CLICKHOUSE_HTTP_PORT", "8443")),
+            "username": os.environ.get("CLICKHOUSE_USER", "default"),
+            "password": os.environ.get("CLICKHOUSE_PASSWORD", ""),
+            "secure": secure,
+            "database": database,
+            "connect_timeout": 15,
+            "send_receive_timeout": 60,
+        }
+        if secure:
+            client_kwargs["verify"] = True
+        try:
+            client = clickhouse_connect.get_client(**client_kwargs)
             client.command("SELECT 1")
             return client, "cloud"
         except Exception as exc:
@@ -2208,8 +2536,14 @@ def _connect_clickhouse(target: str) -> tuple[Any, str]:
             print(f"[seed_d3] Cloud connection failed ({type(exc).__name__}); trying local Docker...")
 
     if target in ("local", "auto"):
+        local_host = os.environ.get("CLICKHOUSE_LOCAL_HOST", "localhost").strip()
+        if local_host.lower() not in _LOOPBACK_HOSTS:
+            msg = (
+                f"Refusing insecure local ClickHouse connection to non-loopback host {local_host!r}"
+            )
+            raise ValueError(msg)
         client = clickhouse_connect.get_client(
-            host=os.environ.get("CLICKHOUSE_LOCAL_HOST", "localhost"),
+            host=local_host,
             port=int(os.environ.get("CLICKHOUSE_LOCAL_PORT", "8123")),
             username=os.environ.get("CLICKHOUSE_LOCAL_USER", "default"),
             password=os.environ.get("CLICKHOUSE_LOCAL_PASSWORD", ""),
@@ -2229,6 +2563,7 @@ def seed_clickhouse(
     *,
     target: str = "auto",
     reset_operational: bool = False,
+    benchmark_events: int = 5000,
     rules: list[dict[str, Any]],
     hp_archetypes: list[dict[str, Any]],
     era_priors: list[dict[str, Any]],
@@ -2238,6 +2573,7 @@ def seed_clickhouse(
     mastr_rows: list[dict[str, Any]],
     eval_runs: list[dict[str, Any]],
     decision_outcomes: list[dict[str, Any]],
+    street_twins: list[dict[str, Any]] | None = None,
 ) -> str:
     """Create DDL tables/MVs and idempotently load all 7 reference tables."""
     client, mode = _connect_clickhouse(target)
@@ -2257,25 +2593,16 @@ def seed_clickhouse(
     ]
 
     for table_name, rows in ref_tables_and_rows:
-        # Table names come strictly from the static tuple above (never user input).
-        client.command(f"TRUNCATE TABLE IF EXISTS {table_name}")
+        client.command(_TRUNCATE_REF_SQL[table_name])
         _insert_dicts(client, table_name, rows)
         print(f"[seed_d3] Seeded {table_name}: {len(rows)} rows")
 
     if reset_operational:
-        for op_table in (
-            "visit_events",
-            "regional_risk_posterior",
-            "decision_events",
-            "decision_outcomes",
-            "decision_calibration_bins",
-            "eval_runs",
-            "eval_leaderboard_state",
-        ):
-            client.command(f"TRUNCATE TABLE IF EXISTS {op_table}")
+        for truncate_sql in _TRUNCATE_OP_SQL:
+            client.command(truncate_sql)
         print("[seed_d3] Reset operational tables (--reset-operational).")
 
-    # Seed baseline eval_runs / decision_outcomes ONLY when empty (idempotent).
+    # Seed baseline eval_runs / decision_outcomes / verified_house_twins ONLY when empty (idempotent).
     existing_evals = int(client.query("SELECT count() FROM eval_runs").result_rows[0][0])
     if existing_evals == 0:
         _insert_dicts(client, "eval_runs", eval_runs)
@@ -2285,6 +2612,31 @@ def seed_clickhouse(
     if existing_outcomes == 0:
         _insert_dicts(client, "decision_outcomes", decision_outcomes)
         print(f"[seed_d3] Seeded initial decision_outcomes baseline: {len(decision_outcomes)} rows")
+
+    demo_twins = list(street_twins) if street_twins is not None else build_seed_street_twins(plz_rows)
+    existing_twins = int(client.query("SELECT count() FROM verified_house_twins").result_rows[0][0])
+    if existing_twins == 0 and demo_twins:
+        _insert_dicts(client, "verified_house_twins", demo_twins)
+        print(f"[seed_d3] Seeded initial verified_house_twins demo priors: {len(demo_twins)} rows")
+
+    if benchmark_events > 0:
+        existing_bench = int(
+            client.query(
+                "SELECT count() FROM visit_events WHERE provenance_type = 'synthetic_benchmark'"
+            ).result_rows[0][0]
+        )
+        if existing_bench == 0:
+            bench_events, bench_twins, bench_outcomes = build_benchmark_dataset(
+                benchmark_events, plz_rows, zensus_rows, rules
+            )
+            _insert_dicts(client, "visit_events", bench_events, batch_size=5000)
+            _insert_dicts(client, "verified_house_twins", bench_twins, batch_size=5000)
+            _insert_dicts(client, "decision_outcomes", bench_outcomes, batch_size=5000)
+            print(
+                f"[seed_d3] Seeded synthetic_benchmark volume: "
+                f"visit_events={len(bench_events)}, verified_house_twins={len(bench_twins)}, "
+                f"decision_outcomes={len(bench_outcomes)}"
+            )
 
     print(f"[seed_d3] ClickHouse ({mode}) D3 seeding complete.")
     return mode
@@ -2323,7 +2675,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Truncate operational flywheel/eval tables before seeding.",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--benchmark-events",
+        type=int,
+        default=5000,
+        help="Number of synthetic_benchmark visit_events to seed into ClickHouse (0..250000, default: 5000).",
+    )
+    args = parser.parse_args(argv)
+    if args.benchmark_events < 0 or args.benchmark_events > 250000:
+        parser.error("--benchmark-events must be between 0 and 250000")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2336,6 +2697,7 @@ def main(argv: list[str] | None = None) -> int:
     vnb_profiles = build_vnb_tab_profiles()
     plz_rows, zensus_rows, mastr_rows = build_builtin_geo_records()
     eval_runs, decision_outcomes = build_baseline_eval_seed()
+    street_twins = build_seed_street_twins(plz_rows)
 
     if args.download_geonames:
         plz_rows = download_geonames_de(plz_rows)
@@ -2355,6 +2717,7 @@ def main(argv: list[str] | None = None) -> int:
         mastr_rows=mastr_rows,
         eval_runs=eval_runs,
         decision_outcomes=decision_outcomes,
+        street_twins=street_twins,
     )
 
     if args.emit_fallback_only:
@@ -2363,6 +2726,7 @@ def main(argv: list[str] | None = None) -> int:
     seed_clickhouse(
         target=args.target,
         reset_operational=args.reset_operational,
+        benchmark_events=args.benchmark_events,
         rules=rules,
         hp_archetypes=hp_archetypes,
         era_priors=era_priors,
@@ -2372,6 +2736,7 @@ def main(argv: list[str] | None = None) -> int:
         mastr_rows=mastr_rows,
         eval_runs=eval_runs,
         decision_outcomes=decision_outcomes,
+        street_twins=street_twins,
     )
     return 0
 

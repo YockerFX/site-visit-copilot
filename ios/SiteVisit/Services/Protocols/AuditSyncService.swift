@@ -12,4 +12,36 @@ protocol AuditSyncService: Sendable {
     func fetchVerification(visitId: String) async throws -> VerificationResult
 
     func completeVisit(visitId: String, forcePass: ForcePassRecord?) async throws
+
+    func patchChecklistItem(
+        visitId: String,
+        slot: ChecklistSlot,
+        choice: String?,
+        textValue: String?,
+        markNotApplicable: Bool
+    ) async throws
+
+    func resolveFlag(
+        visitId: String,
+        flagId: String,
+        status: String,
+        note: String?
+    ) async throws
+}
+
+extension AuditSyncService {
+    func patchChecklistItem(
+        visitId: String,
+        slot: ChecklistSlot,
+        choice: String?,
+        textValue: String?,
+        markNotApplicable: Bool
+    ) async throws {}
+
+    func resolveFlag(
+        visitId: String,
+        flagId: String,
+        status: String,
+        note: String?
+    ) async throws {}
 }

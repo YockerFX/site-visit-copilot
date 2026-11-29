@@ -33,6 +33,8 @@ from app.pipeline.checklist_compiler import (
 from app.pipeline.d3_engine import (
     DEFAULT_UNMITIGATED_LWA_NIGHT_DB,
     DEFAULT_WA_NIGHT_LIMIT_DB,
+    DEFAULT_WR_NIGHT_LIMIT_DB,
+    TA_LAERM_WARNING_MARGIN_DB,
     compute_ta_laerm_margin,
 )
 
@@ -116,13 +118,24 @@ _NUMBER_RE = re.compile(r"(\d+(?:[.,]\d+)?)")
 _SLUG_RE = re.compile(r"[^a-zA-Z0-9]+")
 
 _ASBESTOS_NEGATION_RE = re.compile(
-    r"\b(?:no|kein|keine|without|ohne|free\s+of)\s+(?:asbest\w*|eternit|corrugated|fibre[- ]?cement|fiber[- ]?cement)\b"
+    r"\b(?:no|kein|keine|without|ohne|free\s+of)\s+(?:asbest\w*|eternit|fibre[- ]?cement|fiber[- ]?cement)\b"
     r"|\basbestfrei\b|\basbestos[- ]?free\b",
     re.IGNORECASE,
 )
 _ASBESTOS_POSITIVE_RE = re.compile(
-    r"\b(?:asbestos|asbest|eternit|corrugated|wellblech|welleternit|faserzement|"
-    r"fiber[- ]?cement|fibre[- ]?cement|kunstschiefer|artificial\s+slate|trgs\s*519|trgs519)\b",
+    r"\b(?:asbestos|asbest|wellasbest|eternit|welleternit|faserzement|"
+    r"fiber[- ]?cement|fibre[- ]?cement|corrugated\s+(?:fibre|fiber|cement|asbest\w*|eternit)|"
+    r"kunstschiefer|artificial\s+slate|trgs\s*519|trgs519)\b",
+    re.IGNORECASE,
+)
+_VDE_NEGATION_PREFIX_RE = re.compile(
+    r"\b(?:no|not|without|kein|keine|keinen|keiner|ohne|never|free\s+of|"
+    r"already\s+replaced|replaced\s+(?:old|the)?|instead\s+of|rather\s+than)\s+(?:[\w-]+\s+){0,2}$",
+    re.IGNORECASE,
+)
+_VDE_NEGATION_SUFFIX_RE = re.compile(
+    r"^\s+(?:(?:was|were|has\s+been|have\s+been|already|wurde\w*|bereits)\s+"
+    r"(?:replaced|removed|upgraded|ersetzt|entfernt)|not\s+present|absent|nicht\s+vorhanden)\b",
     re.IGNORECASE,
 )
 _WOOD_BAKELITE_RE = re.compile(
@@ -155,17 +168,53 @@ _TNC_RE = re.compile(
     r"pen\s+split\s+missing|vde4100[-_ ]tnc)\b",
     re.IGNORECASE,
 )
-_R290_HAZARD_RE = re.compile(
-    r"\b(?:r290|propan\w*|schutzbereich|light[- ]?well|lichtschacht|kellerschacht|"
-    r"cellar\s+(?:shaft|window|opening)|kellerfenster|gully|floor\s+drain|bodenablauf|"
-    r"abfluss|ignition\s+source|zündquelle|din\s*378|din378)\b",
+_R290_MENTION_RE = re.compile(
+    r"\b(?:r290|propan\w*|din\s*378|din378|schutzbereich|safety\s+zone)\b",
+    re.IGNORECASE,
+)
+_R290_OPENING_CUE_RE = re.compile(
+    r"\b(?:schutzbereich\s*(?:violation|verletzung|problem|conflict|gefahr)?|"
+    r"safety\s+zone\s+violation|r290\s+(?:safety\s+zone\s+)?violation|"
+    r"din\s*378\s*r290\s*schutzbereich|"
+    r"light[- ]?well|lichtschacht|kellerschacht|"
+    r"cellar\s+(?:shaft|window|opening|door)|kellerfenster|kellertür|kelleröffnung|"
+    r"basement\s+(?:window|opening|shaft|door|install\w*)|"
+    r"gully|floor\s+drain|bodenablauf|abfluss|"
+    r"ignition\s+source|zündquelle|"
+    r"(?:window|opening|door|fenster|öffnung)\s+(?:within|under|less\s+than)\s*(?:1\s*m|one\s+meter|100\s*cm)|"
+    r"(?:indoor|inside|basement|keller)\s+(?:r290|propan\w*|install\w*)|"
+    r"(?:r290|propan\w*)\s+(?:indoor|inside|in\s+(?:the\s+)?basement|im\s+keller))\b",
     re.IGNORECASE,
 )
 _R290_NEGATION_RE = re.compile(
-    r"\b(?:no|kein|keine|clear\s+of|free\s+of)\s+"
-    r"(?:light[- ]?well|lichtschacht|kellerschacht|drain|gully|cellar\s+shaft|opening|violation)\b",
+    r"\b(?:no|not|kein|keine|keinen|without|ohne|clear\s+of|free\s+of)\s+"
+    r"(?:[\w-]+\s+){0,2}"
+    r"(?:light[- ]?well|lichtschacht|kellerschacht|drain|floor\s+drain|bodenablauf|abfluss|"
+    r"gully|cellar\s+(?:shaft|window|opening)|kellerfenster|basement\s+(?:window|opening)|"
+    r"opening|window|ignition\s+source|zündquelle|violation|schutzbereich\w*)\b",
     re.IGNORECASE,
 )
+_R290_CLAUSE_NEG_LEAD_RE = re.compile(
+    r"^\s*(?:no|not|kein|keine|keinen|without|ohne|clear\s+of|free\s+of)\b",
+    re.IGNORECASE,
+)
+_ENWG14A_MODUL2_PART_IDS: frozenset[str] = frozenset(
+    {
+        "303e6ca1-269a-4c8b-a0d2-3cf55b167453",
+        "2b0ef577-7e97-4563-b8be-2189e36221ac",
+    }
+)
+_ENWG14A_MODUL2_RE = re.compile(r"\b(?:modul(?:e)?\s*2|mod\s*2|m2)\b", re.IGNORECASE)
+_HP_ARCHETYPE_LWA_NIGHT_DB: dict[str, float] = {
+    "viessmann_vitocal_250a": 48.0,
+    "vaillant_arotherm_plus": 46.0,
+    "bosch_compress_6800i_aw": 45.0,
+    "stiebel_eltron_wpl_a": 47.0,
+    "buderus_logatherm_wlw186i": 45.0,
+    "daikin_altherma_3_h_ht": 49.0,
+    "wolf_cha_07": 44.0,
+    "nibe_s2125": 45.0,
+}
 _KW_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*kw\b", re.IGNORECASE)
 
 
@@ -344,6 +393,66 @@ def _norm_match_text(text: str) -> str:
 
 def _matches_any(pattern: re.Pattern[str], text: str) -> bool:
     return bool(pattern.search(_norm_match_text(text)))
+
+
+def _matches_unnegated(pattern: re.Pattern[str], text: str) -> bool:
+    """Return True if `pattern` matches an unnegated occurrence in any clause of `text`."""
+    norm = _norm_match_text(text)
+    for clause in re.split(r"[.;,]+", norm):
+        if not clause.strip():
+            continue
+        for match in pattern.finditer(clause):
+            prefix = clause[: match.start()]
+            suffix = clause[match.end() :]
+            if _VDE_NEGATION_PREFIX_RE.search(prefix):
+                continue
+            if _VDE_NEGATION_SUFFIX_RE.search(suffix):
+                continue
+            return True
+    return False
+
+
+def _has_unnegated_r290_hazard(
+    text: str,
+    *,
+    require_r290_context: bool = True,
+) -> bool:
+    """Return True only when R290/propane/DIN 378 has an unnegated protective-zone hazard cue."""
+    norm = _norm_match_text(text)
+    if require_r290_context and not _R290_MENTION_RE.search(norm):
+        return False
+    for clause in re.split(r"[.;,]+|\b(?:but|aber|jedoch)\b", norm, flags=re.IGNORECASE):
+        c_stripped = clause.strip()
+        if not c_stripped:
+            continue
+        if not _R290_OPENING_CUE_RE.search(c_stripped):
+            continue
+        if _R290_CLAUSE_NEG_LEAD_RE.search(c_stripped) or _R290_NEGATION_RE.search(c_stripped):
+            continue
+        return True
+    return False
+
+
+def _latest_observations_by_slot(
+    vision_observations: Sequence[VisionObservationPayload],
+) -> tuple[
+    dict[str, VisionObservationPayload],
+    dict[str, VisionObservationPayload],
+    set[str],
+]:
+    """Group observations by slot (latest wins per slot) plus unassigned observations by photo_id."""
+    latest_by_slot: dict[str, VisionObservationPayload] = {}
+    latest_unassigned: dict[str, VisionObservationPayload] = {}
+    for obs in vision_observations:
+        if obs.detected_slot_part_ids:
+            for part_id in obs.detected_slot_part_ids:
+                latest_by_slot[part_id] = obs
+        else:
+            latest_unassigned[obs.photo_id] = obs
+    active_photo_ids = {obs.photo_id for obs in latest_by_slot.values()} | set(
+        latest_unassigned.keys()
+    )
+    return latest_by_slot, latest_unassigned, active_photo_ids
 
 
 def _make_flag_id(visit_id: str, rule_code: str, item_id: str | None = None) -> str:
@@ -671,7 +780,10 @@ class DeterministicRulesEngine:
                             na_parts.add(part.part_id)
 
             if ProjectScope.PV not in scope:
+                keep_hak = bool(scope.intersection({ProjectScope.HEAT_PUMP, ProjectScope.WALLBOX}))
                 for item_id, meta in compiled.items_by_id.items():
+                    if keep_hak and meta.canonical_key == "pv_grid.service_connection_box_photo":
+                        continue
                     if meta.canonical_key.startswith(
                         ("pv.", "pv_grid.", "sig.pv_building", "sig.pv_roof")
                     ) and not _item_has_evidence(meta):
@@ -822,36 +934,86 @@ class DeterministicRulesEngine:
         door_closed = False
         door_badges: list[ProvenanceBadge] = []
 
-        for obs in vision_observations:
+        latest_by_slot, latest_unassigned, active_photo_ids = _latest_observations_by_slot(
+            vision_observations
+        )
+        superseded_photo_ids = {
+            obs.photo_id
+            for obs in vision_observations
+            if obs.photo_id not in active_photo_ids
+        }
+        cabinet_clean_retake = any(
+            (latest := latest_by_slot.get(pid)) is not None
+            and not latest.door_closed_detected
+            and not latest.retake_recommended
+            for pid in cabinet_photo_parts
+        )
+
+        # Evaluate door_closed only on active (non-superseded) observations per slot.
+        active_obs_list: list[VisionObservationPayload] = []
+        seen_active_obs_ids: set[str] = set()
+        for obs in [*latest_by_slot.values(), *latest_unassigned.values()]:
+            if obs.photo_id not in seen_active_obs_ids:
+                seen_active_obs_ids.add(obs.photo_id)
+                active_obs_list.append(obs)
+
+        for obs in active_obs_list:
             if obs.door_closed_detected:
                 door_closed = True
                 door_badges.append(_vision_badge(obs, "Meter cabinet door closed"))
             for hz in obs.hazards_detected:
-                badge = [_vision_badge(obs, f"Photo hazard: {hz}")]
-                electrical_texts.append((hz, badge))
                 if _matches_any(_DOOR_CLOSED_RE, hz):
                     door_closed = True
-                    door_badges.extend(badge)
+                    door_badges.append(_vision_badge(obs, f"Photo hazard: {hz}"))
             for f_key, f_val in obs.extracted_facts.items():
+                key_l = f_key.lower()
+                if key_l in {"meter_cabinet.photo_open_verified", "electrical.meter_cabinet_open"} and is_no_value(f_val):
+                    door_closed = True
+                    door_badges.append(_vision_badge(obs, f"Photo fact: {f_key}"))
+                if key_l in {"electrical.meter_cabinet_door_closed", "meter_cabinet.door_closed"} and is_yes_value(f_val):
+                    door_closed = True
+                    door_badges.append(_vision_badge(obs, f"Photo fact: {f_key}"))
+
+        for obs in vision_observations:
+            for hz in obs.hazards_detected:
+                if _matches_any(_DOOR_CLOSED_RE, hz):
+                    continue
+                badge = [_vision_badge(obs, f"Photo hazard: {hz}")]
+                electrical_texts.append((hz, badge))
+            for f_key, f_val in obs.extracted_facts.items():
+                key_l = f_key.lower()
                 badge = [_vision_badge(obs, f"Photo fact: {f_key}")]
-                electrical_texts.append((f"{f_key}={f_val}", badge))
-                if f_key.lower() in {"meter_cabinet.photo_open_verified", "electrical.meter_cabinet_open"} and is_no_value(f_val):
-                    door_closed = True
-                    door_badges.extend(badge)
-                if f_key.lower() in {"electrical.meter_cabinet_door_closed", "meter_cabinet.door_closed"} and is_yes_value(f_val):
-                    door_closed = True
-                    door_badges.extend(badge)
+                if key_l in {"meter_cabinet.sls_present", "electrical.sls_present"} and is_no_value(f_val):
+                    electrical_texts.append(("missing sls", badge))
+                    continue
+                if f_val is False or (isinstance(f_val, str) and is_no_value(f_val)):
+                    # Never serialize falsy booleans/negatives like has_screw_fuses=False into hazard text.
+                    continue
+                if isinstance(f_val, bool):
+                    electrical_texts.append((f_key, badge))
+                else:
+                    electrical_texts.append((f"{f_key}={f_val}", badge))
 
         for key, rec in records.items():
             key_l = key.lower()
             val = _record_value(rec)
             badges = record_provenance_badges(rec)
             if key_l in {"electrical.meter_cabinet_door_closed", "meter_cabinet.door_closed"} and is_yes_value(val):
-                door_closed = True
-                door_badges.extend(badges)
+                rec_photo_ids = {b.photo_id for b in badges if b.photo_id}
+                if not (
+                    cabinet_clean_retake
+                    and (not rec_photo_ids or rec_photo_ids.issubset(superseded_photo_ids))
+                ):
+                    door_closed = True
+                    door_badges.extend(badges)
             if key_l == "meter_cabinet.photo_open_verified" and is_no_value(val):
-                door_closed = True
-                door_badges.extend(badges)
+                rec_photo_ids = {b.photo_id for b in badges if b.photo_id}
+                if not (
+                    cabinet_clean_retake
+                    and (not rec_photo_ids or rec_photo_ids.issubset(superseded_photo_ids))
+                ):
+                    door_closed = True
+                    door_badges.extend(badges)
             if key_l == "meter_cabinet.sls_present" and is_no_value(val):
                 electrical_texts.append(("missing sls", badges))
             if key_l == "meter_cabinet.apz_status" and isinstance(val, str) and val.lower() in {
@@ -899,7 +1061,7 @@ class DeterministicRulesEngine:
             hits: list[str] = []
             provs: list[ProvenanceBadge] = []
             for txt, badges in electrical_texts:
-                if _matches_any(pattern, txt):
+                if _matches_unnegated(pattern, txt):
                     hits.append(txt[:80])
                     provs.extend(badges)
             return list(dict.fromkeys(hits)), provs[:8]
@@ -1028,6 +1190,7 @@ class DeterministicRulesEngine:
     ) -> None:
         has_controllable_scope = False
         controllable_devices: list[str] = []
+        has_battery_in_scope = False
         if intake is not None:
             scope = set(intake.project_scope)
             if ProjectScope.HEAT_PUMP in scope:
@@ -1037,14 +1200,26 @@ class DeterministicRulesEngine:
                 has_controllable_scope = True
                 controllable_devices.append("wallbox")
             if ProjectScope.BATTERY in scope:
-                has_controllable_scope = True
-                controllable_devices.append("battery storage")
+                has_battery_in_scope = True
 
         max_power_kw = 0.0
+        battery_grid_charging = False
         for key, rec in records.items():
             key_l = key.lower()
-            if any(tok in key_l for tok in ("elec_max_kw", "wallbox_kw", "battery_kw", "hp_elec_kw", "load_kw")):
-                val = _record_value(rec)
+            val = _record_value(rec)
+            if key_l in {"battery.grid_charging", "battery.grid_charging_enabled"} and is_yes_value(val):
+                battery_grid_charging = True
+            if any(
+                tok in key_l
+                for tok in (
+                    "elec_max_kw",
+                    "wallbox_kw",
+                    "battery_grid_charge_kw",
+                    "battery_charge_kw",
+                    "hp_elec_kw",
+                    "load_kw",
+                )
+            ):
                 if isinstance(val, (int, float)):
                     max_power_kw = max(max_power_kw, float(val))
                 elif isinstance(val, str):
@@ -1053,12 +1228,27 @@ class DeterministicRulesEngine:
                         max_power_kw = max(max_power_kw, float(m.group(1).replace(",", ".")))
             elif key_l in {"pv.other_customer_wishes", "hp.boiler_room_notes", "building.more_info"}:
                 for txt in _record_texts(rec):
-                    if any(w in txt.lower() for w in ("wallbox", "11 kw", "11kw", "22 kw", "22kw", "wärmepumpe", "heat pump", "speicher", "battery")):
+                    txt_l = txt.lower()
+                    is_non_battery_load = any(
+                        w in txt_l
+                        for w in ("wallbox", "11 kw", "11kw", "22 kw", "22kw", "wärmepumpe", "heat pump")
+                    )
+                    is_grid_charge_battery = any(
+                        w in txt_l for w in ("speicher", "battery")
+                    ) and any(w in txt_l for w in ("grid", "netz", "charge", "lade"))
+                    if is_non_battery_load or is_grid_charge_battery:
                         for m in _KW_RE.finditer(txt):
                             kw = float(m.group(1).replace(",", "."))
                             if kw > 4.2:
                                 max_power_kw = max(max_power_kw, kw)
                                 has_controllable_scope = True
+                                if is_grid_charge_battery:
+                                    battery_grid_charging = True
+
+        if has_battery_in_scope and (battery_grid_charging or max_power_kw > 4.2):
+            has_controllable_scope = True
+            if "battery storage" not in controllable_devices:
+                controllable_devices.append("battery storage")
 
         if not has_controllable_scope and max_power_kw <= 4.2:
             return
@@ -1073,8 +1263,21 @@ class DeterministicRulesEngine:
         if d3_batch is not None and d3_batch.vnb_name:
             vnb_note = f" (VNB: {d3_batch.vnb_name})"
 
-        is_modul2 = isinstance(enwg_val, str) and (
-            "2" in enwg_val.lower() or "modul 2" in enwg_val.lower() or "module 2" in enwg_val.lower()
+        dynamic_modul2_part_ids: set[str] = set(_ENWG14A_MODUL2_PART_IDS)
+        for item_id in compiled.item_ids_for_canonical_key("grid.enwg_14a_module"):
+            meta = compiled.items_by_id.get(item_id)
+            if meta is not None:
+                for part in meta.parts:
+                    if _ENWG14A_MODUL2_RE.search(part.label):
+                        dynamic_modul2_part_ids.add(part.part_id)
+
+        enwg_str = enwg_val.strip() if isinstance(enwg_val, str) else ""
+        is_modul2 = bool(
+            enwg_str
+            and (
+                enwg_str in dynamic_modul2_part_ids
+                or _ENWG14A_MODUL2_RE.search(enwg_str)
+            )
         )
         free_slots_rec = records.get("meter_cabinet.free_slots")
         free_slots_val = _record_value(free_slots_rec)
@@ -1135,11 +1338,15 @@ class DeterministicRulesEngine:
         intake: D1Intake | None,
         add_flag: Any,
     ) -> None:
-        dist_candidates: list[float] = []
+        if intake is not None and ProjectScope.HEAT_PUMP not in intake.project_scope:
+            return
+
+        exact_candidates: list[float] = []
+        bucket_candidates: list[float] = []
         provenance: list[ProvenanceBadge] = []
 
         if intake is not None and intake.hp_neighbour_distance_m is not None:
-            dist_candidates.append(float(intake.hp_neighbour_distance_m))
+            exact_candidates.append(float(intake.hp_neighbour_distance_m))
             provenance.append(
                 ProvenanceBadge(
                     source_type="d1_intake",
@@ -1149,6 +1356,31 @@ class DeterministicRulesEngine:
                 )
             )
 
+        _bucket_labels = {
+            "< 5 m",
+            "<5m",
+            "lt_5m",
+            "under 5 m",
+            "under 5m",
+            "5-10 m",
+            "5-10m",
+            "5_to_10m",
+            "5 to 10 m",
+            "10-20 m",
+            "10-20m",
+            "10_to_20m",
+            "10 to 20 m",
+            "20-50 m",
+            "20-50m",
+            "20_to_50m",
+            "20 to 50 m",
+            "> 50 m",
+            ">50m",
+            "gt_50m",
+            "detached (> 50 m)",
+            "detached",
+        }
+
         for key in (
             "hp.neighbour_distance_m",
             "hp.distance_to_neighbour",
@@ -1157,17 +1389,25 @@ class DeterministicRulesEngine:
             rec = records.get(key)
             if rec is None:
                 continue
-            parsed = parse_distance_m(_record_value(rec))
-            if parsed is not None:
-                dist_candidates.append(parsed)
-                provenance.extend(record_provenance_badges(rec))
+            raw_val = _record_value(rec)
+            parsed = parse_distance_m(raw_val)
+            if parsed is None:
+                continue
+            is_bucket = key == "hp.neighbour_distance_bucket" or (
+                isinstance(raw_val, str) and raw_val.strip().lower() in _bucket_labels
+            )
+            if is_bucket:
+                bucket_candidates.append(parsed)
+            else:
+                exact_candidates.append(parsed)
+            provenance.extend(record_provenance_badges(rec))
 
-        if not dist_candidates:
-            return
-
-        # Use the tightest (minimum) reported neighbour distance for conservative TA Laerm screening.
-        distance_m = min(dist_candidates)
-        if distance_m >= 10.0:
+        # Prefer exact numeric neighbour distance over bucket midpoint estimates.
+        if exact_candidates:
+            distance_m = min(exact_candidates)
+        elif bucket_candidates:
+            distance_m = min(bucket_candidates)
+        else:
             return
 
         placement = intake.hp_placement if intake is not None else "single_wall"
@@ -1180,14 +1420,55 @@ class DeterministicRulesEngine:
         elif "wall" in refl_val or "facade" in refl_val:
             placement = "single_wall"
 
+        lwa_night_db = DEFAULT_UNMITIGATED_LWA_NIGHT_DB
+        if intake is not None and intake.hp_archetype_id:
+            lwa_night_db = _HP_ARCHETYPE_LWA_NIGHT_DB.get(
+                intake.hp_archetype_id.strip().lower(),
+                lwa_night_db,
+            )
+        for lwa_key in ("hp.lwa_night_db", "hp.archetype_lwa_night_db"):
+            lwa_rec = records.get(lwa_key)
+            lwa_val = _record_value(lwa_rec)
+            if isinstance(lwa_val, (int, float)) and not isinstance(lwa_val, bool) and 25.0 <= float(lwa_val) <= 85.0:
+                lwa_night_db = float(lwa_val)
+                break
+
+        area_limit_night_db = DEFAULT_WA_NIGHT_LIMIT_DB
+        zone_label = "WA"
+        for z_key in ("hp.night_limit_db", "hp.ta_laerm_limit_db"):
+            z_rec = records.get(z_key)
+            z_val = _record_value(z_rec)
+            if isinstance(z_val, (int, float)) and not isinstance(z_val, bool) and 30.0 <= float(z_val) <= 50.0:
+                area_limit_night_db = float(z_val)
+                zone_label = "WR" if area_limit_night_db <= DEFAULT_WR_NIGHT_LIMIT_DB else "WA"
+                break
+        if zone_label == "WA":
+            for z_key in ("hp.area_type", "hp.ta_laerm_zone", "building.zoning", "building.area_type"):
+                z_rec = records.get(z_key)
+                if z_rec is None:
+                    continue
+                for txt in _record_texts(z_rec):
+                    low_txt = txt.lower()
+                    if re.search(r"\b(?:wr|reines\s+wohngebiet|35\s*db)\b", low_txt):
+                        area_limit_night_db = DEFAULT_WR_NIGHT_LIMIT_DB
+                        zone_label = "WR"
+                        break
+                if zone_label == "WR":
+                    break
+
         ta = compute_ta_laerm_margin(
             distance_m=distance_m,
-            lwa_night_db=DEFAULT_UNMITIGATED_LWA_NIGHT_DB,
+            lwa_night_db=lwa_night_db,
             placement=placement,
-            area_limit_night_db=DEFAULT_WA_NIGHT_LIMIT_DB,
+            area_limit_night_db=area_limit_night_db,
         )
 
-        severity: Literal["warning", "critical"] = "critical" if distance_m < 5.0 else "warning"
+        margin_db = float(ta["margin_db"])
+        wr_margin_db = float(ta["wr_margin_db"])
+        if margin_db >= TA_LAERM_WARNING_MARGIN_DB and wr_margin_db >= 0.0:
+            return
+
+        severity: Literal["warning", "critical"] = "critical" if margin_db < 0.0 else "warning"
         reason = ReviewReason.HAZARD if severity == "critical" else ReviewReason.D3_SUPPOSITION
         rule_code = "TALAERM-WA-40DB"
         dist_item = _first_item_id(
@@ -1201,17 +1482,17 @@ class DeterministicRulesEngine:
                 visit_id=visit_id,
                 reason=reason,
                 severity=severity,
-                title=f"TA Laerm acoustic risk at {distance_m:.1f} m (margin {ta['margin_db']:+.1f} dB(A))",
+                title=f"TA Laerm acoustic risk at {distance_m:.1f} m (margin {margin_db:+.1f} dB(A))",
                 detail=(
-                    f"Outdoor heat pump distance {distance_m:.1f} m ({placement}, K0={ta['k0_db']:.0f} dB) "
-                    f"yields {ta['immission_db']:.1f} dB(A) night immission vs "
-                    f"{ta['area_limit_night_db']:.0f} dB(A) WA limit "
-                    f"(margin {ta['margin_db']:+.1f} dB(A)). "
+                    f"Outdoor heat pump distance {distance_m:.1f} m ({placement}, K0={ta['k0_db']:.0f} dB, "
+                    f"L_WA={lwa_night_db:.1f} dB(A)) yields {ta['immission_db']:.1f} dB(A) night immission vs "
+                    f"{ta['area_limit_night_db']:.0f} dB(A) {zone_label} limit "
+                    f"(margin {margin_db:+.1f} dB(A), WR 35 dB(A) margin {wr_margin_db:+.1f} dB(A)). "
                     + (
-                        "CRITICAL (<5 m): verify low-noise HP archetype <=45 dB(A), silent night mode, "
+                        "CRITICAL (limit exceeded): verify low-noise HP archetype <=45 dB(A), silent night mode, "
                         "or relocate outdoor unit."
                         if severity == "critical"
-                        else "WARNING (5-10 m): verify reflection walls and specify quiet night-mode schedule."
+                        else "WARNING (tight WA margin or WR 35 dB(A) exceeded): verify reflection walls and specify quiet night-mode schedule."
                     )
                 ),
                 item_id=dist_item,
@@ -1237,21 +1518,27 @@ class DeterministicRulesEngine:
 
         for obs in vision_observations:
             for hz in obs.hazards_detected:
-                if _matches_any(_R290_HAZARD_RE, hz) and not _matches_any(_R290_NEGATION_RE, hz):
+                if _has_unnegated_r290_hazard(hz, require_r290_context=False):
                     triggered = True
                     reasons.append(f"Vision hazard '{hz}' on photo {obs.photo_id}")
                     provenance.append(_vision_badge(obs, f"Photo hazard: {hz}"))
             for f_key, f_val in obs.extracted_facts.items():
                 key_l = f_key.lower()
-                if "r290" in key_l and is_yes_value(f_val):
+                if (
+                    "r290" in key_l
+                    and any(tok in key_l for tok in ("violation", "hazard", "risk", "schutzbereich", "zone"))
+                    and is_yes_value(f_val)
+                ):
                     triggered = True
                     reasons.append(f"Vision fact {f_key}=True on photo {obs.photo_id}")
                     provenance.append(_vision_badge(obs, f"Photo fact: {f_key}"))
                 elif (
                     isinstance(f_val, str)
-                    and _matches_any(_R290_HAZARD_RE, f_val)
-                    and not _matches_any(_R290_NEGATION_RE, f_val)
                     and any(tok in key_l for tok in ("hp", "outdoor", "r290", "hazard", "safety"))
+                    and _has_unnegated_r290_hazard(
+                        f_val,
+                        require_r290_context=("r290" not in key_l and "din378" not in key_l),
+                    )
                 ):
                     triggered = True
                     reasons.append(f"Vision fact '{f_key}={f_val}' on photo {obs.photo_id}")
@@ -1274,7 +1561,7 @@ class DeterministicRulesEngine:
                 continue
             if (
                 key_l.startswith("hazard.")
-                and _matches_any(_R290_HAZARD_RE, key_l)
+                and _has_unnegated_r290_hazard(key_l, require_r290_context=False)
                 and not is_no_value(val)
             ):
                 triggered = True
@@ -1283,8 +1570,9 @@ class DeterministicRulesEngine:
                 continue
             if hp_in_scope and (key_l in r290_keys or key_l.startswith("hazard.")):
                 for txt in _record_texts(rec):
-                    if _matches_any(_R290_HAZARD_RE, txt) and not _matches_any(
-                        _R290_NEGATION_RE, txt
+                    if _has_unnegated_r290_hazard(
+                        txt,
+                        require_r290_context=not key_l.startswith("hazard."),
                     ):
                         triggered = True
                         reasons.append(f"Evidence in {key}: '{txt[:80]}'")
@@ -1401,17 +1689,22 @@ class DeterministicRulesEngine:
                     )
                 )
 
-        # Photo quality retake flags from structured VisionObservationPayload.
+        # Photo quality retake flags from structured VisionObservationPayload (latest per slot).
         part_to_item: dict[str, str] = {}
         for item_id, meta in compiled.items_by_id.items():
             for part in meta.parts:
                 part_to_item[part.part_id] = item_id
 
-        for obs in vision_observations:
+        latest_by_slot, latest_unassigned, _ = _latest_observations_by_slot(vision_observations)
+        emitted_retake_photos: set[str] = set()
+
+        for slot_part_id, obs in latest_by_slot.items():
             if not obs.retake_recommended:
                 continue
-            target_part = obs.detected_slot_part_ids[0] if obs.detected_slot_part_ids else None
-            target_item = part_to_item.get(target_part) if target_part else None
+            if obs.photo_id in emitted_retake_photos:
+                continue
+            emitted_retake_photos.add(obs.photo_id)
+            target_item = part_to_item.get(slot_part_id)
             add_flag(
                 FlagView(
                     flag_id=_make_flag_id(visit_id, f"RETAKE-{obs.photo_id}", target_item),
@@ -1424,7 +1717,29 @@ class DeterministicRulesEngine:
                         f"(quality_scores={obs.quality_scores}). Capture a clearer, unobstructed shot."
                     ),
                     item_id=target_item,
-                    part_id=target_part,
+                    part_id=slot_part_id,
+                    rule_code="PHOTO-RETAKE",
+                    provenance=[_vision_badge(obs, "Photo QA retake recommended")],
+                )
+            )
+
+        for obs in latest_unassigned.values():
+            if not obs.retake_recommended or obs.photo_id in emitted_retake_photos:
+                continue
+            emitted_retake_photos.add(obs.photo_id)
+            add_flag(
+                FlagView(
+                    flag_id=_make_flag_id(visit_id, f"RETAKE-{obs.photo_id}", None),
+                    visit_id=visit_id,
+                    reason=ReviewReason.RETAKE_RECOMMENDED,
+                    severity="warning",
+                    title=f"Photo retake recommended ({obs.photo_id})",
+                    detail=(
+                        f"Vision QA flagged photo '{obs.photo_id}' for retake "
+                        f"(quality_scores={obs.quality_scores}). Capture a clearer, unobstructed shot."
+                    ),
+                    item_id=None,
+                    part_id=None,
                     rule_code="PHOTO-RETAKE",
                     provenance=[_vision_badge(obs, "Photo QA retake recommended")],
                 )

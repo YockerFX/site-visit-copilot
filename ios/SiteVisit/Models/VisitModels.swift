@@ -85,6 +85,7 @@ struct VisitSummary: Identifiable, Hashable, Codable, Sendable {
     let postalCode: String
     let city: String
     let homeownerName: String?
+    let scheduledDate: String?
     let scheduledWindow: String?
     let isCurrentVisit: Bool
     let jobTypes: [JobType]
@@ -93,10 +94,88 @@ struct VisitSummary: Identifiable, Hashable, Codable, Sendable {
     let checklistId: String
     var openFlagsCount: Int
     var pendingUploadCount: Int
+    var filledItems: Int
+    var totalItems: Int
+    var photoCount: Int
+    var audioCount: Int
+    var vnbName: String?
+
+    init(
+        id: String,
+        title: String,
+        streetAddress: String,
+        postalCode: String,
+        city: String,
+        homeownerName: String?,
+        scheduledDate: String? = nil,
+        scheduledWindow: String?,
+        isCurrentVisit: Bool,
+        jobTypes: [JobType],
+        jobDescription: String,
+        status: VisitStatus,
+        checklistId: String,
+        openFlagsCount: Int,
+        pendingUploadCount: Int,
+        filledItems: Int = 0,
+        totalItems: Int = 0,
+        photoCount: Int = 0,
+        audioCount: Int = 0,
+        vnbName: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.streetAddress = streetAddress
+        self.postalCode = postalCode
+        self.city = city
+        self.homeownerName = homeownerName
+        self.scheduledDate = scheduledDate
+        self.scheduledWindow = scheduledWindow
+        self.isCurrentVisit = isCurrentVisit
+        self.jobTypes = jobTypes
+        self.jobDescription = jobDescription
+        self.status = status
+        self.checklistId = checklistId
+        self.openFlagsCount = openFlagsCount
+        self.pendingUploadCount = pendingUploadCount
+        self.filledItems = filledItems
+        self.totalItems = totalItems
+        self.photoCount = photoCount
+        self.audioCount = audioCount
+        self.vnbName = vnbName
+    }
 
     var fullAddressLine: String {
-        "\(postalCode) \(city)"
+        [postalCode, city].filter { !$0.isEmpty }.joined(separator: " ")
     }
+
+    var compactScopeLine: String {
+        jobTypes.map(\.displayName).joined(separator: " · ")
+    }
+
+    var scheduledDayDate: Date {
+        if let raw = scheduledDate {
+            let parts = raw.split(separator: "-")
+            if parts.count == 3,
+               let y = Int(parts[0]),
+               let m = Int(parts[1]),
+               let d = Int(parts[2]),
+               let date = Calendar.current.date(from: DateComponents(year: y, month: m, day: d)) {
+                return Calendar.current.startOfDay(for: date)
+            }
+        }
+        return Calendar.current.startOfDay(for: Date())
+    }
+}
+
+struct VisitFlagItem: Identifiable, Hashable, Codable, Sendable {
+    let id: String
+    let title: String
+    let detail: String
+    let severity: FlagSeverity
+    let reason: String?
+    let itemId: String?
+    let partId: String?
+    var status: String
 }
 
 struct PriorRiskHint: Identifiable, Hashable, Codable, Sendable {
@@ -126,7 +205,36 @@ struct ObjectBrief: Hashable, Codable, Sendable {
     let collectedNotes: [String]
     let priorRiskHints: [PriorRiskHint]
     let pinnedPhotos: [PinnedEvidencePhoto]
+    let openFlags: [VisitFlagItem]
     let isFirstTechnicalVisit: Bool
+
+    init(
+        visitId: String,
+        objectSummary: String?,
+        jobDescription: String,
+        jobTypes: [JobType],
+        buildingType: BuildingType?,
+        constructionYear: Int?,
+        eraLabel: String?,
+        collectedNotes: [String],
+        priorRiskHints: [PriorRiskHint],
+        pinnedPhotos: [PinnedEvidencePhoto],
+        openFlags: [VisitFlagItem] = [],
+        isFirstTechnicalVisit: Bool
+    ) {
+        self.visitId = visitId
+        self.objectSummary = objectSummary
+        self.jobDescription = jobDescription
+        self.jobTypes = jobTypes
+        self.buildingType = buildingType
+        self.constructionYear = constructionYear
+        self.eraLabel = eraLabel
+        self.collectedNotes = collectedNotes
+        self.priorRiskHints = priorRiskHints
+        self.pinnedPhotos = pinnedPhotos
+        self.openFlags = openFlags
+        self.isFirstTechnicalVisit = isFirstTechnicalVisit
+    }
 
     var hasCollectedData: Bool {
         let hasSummary = !(objectSummary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
@@ -136,5 +244,6 @@ struct ObjectBrief: Hashable, Codable, Sendable {
             || !collectedNotes.isEmpty
             || !priorRiskHints.isEmpty
             || !pinnedPhotos.isEmpty
+            || !openFlags.isEmpty
     }
 }

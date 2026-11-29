@@ -120,7 +120,8 @@ struct GuidedCaptureView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
+        .padding(14)
+        .background(ReonicTheme.Colors.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(12)
     }
 
@@ -144,12 +145,20 @@ struct GuidedCaptureView: View {
     private func controlDeck(_ slot: ChecklistSlot) -> some View {
         VStack(spacing: 12) {
             if viewModel.isRecordingAudio {
-                WaveformCard(
-                    isRecording: true,
-                    elapsedSeconds: viewModel.audioDurationSeconds,
-                    meterLevel: viewModel.audioMeterLevel,
-                    title: "Listening — tap Stop when done"
-                )
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(ReonicTheme.Colors.danger)
+                        .frame(width: 10, height: 10)
+                    Text("Listening — tap Stop when done")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                    Spacer()
+                    Text(String(format: "%.0fs", viewModel.audioDurationSeconds))
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(ReonicTheme.Colors.danger)
+                }
+                .padding(14)
+        .background(ReonicTheme.Colors.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else if let notice = viewModel.audioTranscriptionNotice {
                 Text(notice)
                     .font(.caption.weight(.semibold))
@@ -333,7 +342,8 @@ private struct ZoneCheckSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .softCard(accent: ReonicTheme.Colors.warning)
+            .padding(14)
+        .background(ReonicTheme.Colors.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Spacer(minLength: 0)
 

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ConflictSideBySide } from '@/components/ConflictSideBySide'
+import { isHakItem } from '@/lib/checklistYAdapter'
 import { conflictChoiceFor, type ConflictSide } from '@/lib/conflictChoice'
 import type { ItemPatchRequest, ReviewReason } from '@/types/reonic-contracts'
 import type { ChecklistBlock, ChecklistItem, EvidenceItem, ItemStatus } from '@/types/visit'
@@ -511,8 +512,7 @@ export function ChecklistCard({
                                         </div>
                                       ))
                                     ) : null}
-                                    {item.status === 'missing' &&
-                                      item.id === 'photo_house_connection_box' && (
+                                    {item.status === 'missing' && isHakItem(item) && (
                                         <button
                                           type="button"
                                           onClick={onSimulateHakPhoto}

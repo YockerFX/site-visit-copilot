@@ -96,6 +96,11 @@ export interface D1Intake {
   hp_archetype_id?: string | null
   checklist_id?: string // default "reonic_h360_offer_en"
   visit_label?: string | null
+  homeowner_name?: string | null
+  scheduled_date?: string | null
+  scheduled_window?: string | null
+  job_description?: string | null
+  is_current_visit?: boolean
 }
 
 // --- Read: Provenance, D3 Insights & Flywheel ---
@@ -116,6 +121,7 @@ export interface ProvenanceBadge {
   time_seconds?: number | null
   speaker?: string | null
   photo_id?: string | null
+  bbox?: number[] | null // [ymin, xmin, ymax, xmax] in 0..1000 normalized coords
   confidence?: number | null // 0..1
   candidate_value?: string | null // value this source asserted (conflict cards)
   captured_at?: string | null // ISO-8601 UTC
@@ -268,6 +274,13 @@ export interface VisitSummaryView {
   checklist_id: string
   postal_code: string
   city?: string | null
+  title?: string | null
+  street_address?: string | null
+  homeowner_name?: string | null
+  scheduled_date?: string | null
+  scheduled_window?: string | null
+  job_description?: string | null
+  is_current_visit?: boolean
   era_bucket: EraBucket
   project_scope: ProjectScope[]
   building_type: BuildingType
@@ -279,6 +292,10 @@ export interface VisitSummaryView {
   needs_human_items: number
   missing_required_items: number
   open_flags_count: number
+  photo_count?: number
+  audio_count?: number
+  submission_status?: 'not_started' | 'in_progress' | 'submitted' | 'exception'
+  submitted_at?: string | null
   post_visit_action: PostVisitAction
   sync_state: SyncState
 }
@@ -391,17 +408,25 @@ export interface D3PreviewResponse {
   vnb_name?: string | null
   silent_by_default: boolean
   d3_insights: D3InsightCard[]
+  street_twin?: Record<string, unknown> | null
 }
 
 export interface SyncPackResponse {
   visit_id: string
-  visit_revision: number
+  visit_revision?: number
+  plz?: string
+  era_bucket?: EraBucket
+  vnb_name?: string | null
   generated_at: string
-  byte_size: number
-  d3_insights: D3InsightCard[]
-  required_item_ids: string[]
-  missing_item_ids: string[]
-  open_flags_count: number
+  estimated_bytes?: number
+  byte_size?: number
+  offline_checklist_version?: string
+  d3_insights?: D3InsightCard[]
+  required_item_ids?: string[]
+  missing_item_ids?: string[]
+  open_flags_count?: number
+  compiled_batch?: Record<string, unknown>
+  photo_slots?: Array<Record<string, unknown>>
 }
 
 export interface EvalCalibrationBin {
@@ -423,6 +448,68 @@ export interface EvalLeaderboardRow {
   known_failure?: string | null
 }
 
+export interface RawBackendEvalLeaderboardRow {
+  visit_id?: string
+  label?: string
+  suite_id?: string
+  model_name?: string
+  runs?: number
+  field_accuracy?: number
+  avg_field_accuracy?: number
+  flag_recall?: number
+  avg_flag_recall?: number
+  false_positives?: number
+  invented_answers?: number
+  hallucinated_fields?: number
+  avg_latency_ms?: number
+  total_cost_usd?: number
+  status?: 'pass' | 'warn'
+  known_failure?: string | null
+}
+
+export interface RawBackendEvalCalibrationBin {
+  bin?: number
+  bin_index?: number
+  range_label?: string
+  sample_count?: number
+  count?: number
+  accuracy?: number
+  empirical_accuracy?: number
+  avg_confidence?: number
+  abs_gap?: number
+}
+
+export interface RawBackendEvalCalibration {
+  ece_10bin?: number
+  ece_10_bin?: number
+  total_samples?: number
+  bins?: RawBackendEvalCalibrationBin[]
+  total_cost_usd?: number
+  total_baseline_cost_usd?: number
+  cost_saved_usd?: number
+  cost_saved_pct?: number
+}
+
+export interface RawBackendEvalResponse {
+  source?: EvalDashboardResponse['source']
+  engine_mode?: string
+  server_elapsed_ms?: number
+  evaluated_visits?: number
+  avg_field_accuracy?: number
+  avg_flag_recall?: number
+  invented_answers_total?: number
+  ece_10_bin?: number
+  cost_saved_pct?: number
+  cost_per_visit_eur?: number
+  all_llm_cost_per_visit_eur?: number
+  d3_p50_latency_ms?: number
+  calibration?: RawBackendEvalCalibration
+  calibration_bins?: RawBackendEvalCalibrationBin[]
+  leaderboard?: RawBackendEvalLeaderboardRow[]
+  calibrated_thresholds?: EvalDashboardResponse['calibrated_thresholds']
+  updated_at?: string
+}
+
 export interface EvalDashboardResponse {
   source: 'clickhouse_live' | 'backend_seed' | 'demo_fallback'
   run_label?: string
@@ -437,5 +524,13 @@ export interface EvalDashboardResponse {
   d3_p50_latency_ms: number | null
   calibration_bins: EvalCalibrationBin[]
   leaderboard: EvalLeaderboardRow[]
+  calibrated_thresholds?: {
+    tau_fill_standard: number
+    tau_fill_grid: number
+    source: string
+    total_samples: number
+    target_precision?: number
+  } | null
+  engine_mode?: string
   updated_at: string
 }

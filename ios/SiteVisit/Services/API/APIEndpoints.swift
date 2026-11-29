@@ -1,12 +1,32 @@
 import Foundation
 
 enum APIEndpoints {
+    static func health(baseURL: URL) -> URL {
+        baseURL.appendingPathComponent("api/health")
+    }
+
     static func visits(baseURL: URL) -> URL {
         baseURL.appendingPathComponent("api/visits")
     }
 
     static func checklistY(baseURL: URL, visitId: String) -> URL {
         baseURL.appendingPathComponent("api/visits/\(visitId)/checklist-y")
+    }
+
+    static func readiness(baseURL: URL, visitId: String) -> URL {
+        baseURL.appendingPathComponent("api/visits/\(visitId)/readiness")
+    }
+
+    static func processVisit(baseURL: URL, visitId: String) -> URL {
+        baseURL.appendingPathComponent("api/visits/\(visitId)/process")
+    }
+
+    static func voiceNote(baseURL: URL, visitId: String) -> URL {
+        baseURL.appendingPathComponent("api/visits/\(visitId)/voice-note")
+    }
+
+    static func photoBytes(baseURL: URL, visitId: String, photoId: String) -> URL {
+        baseURL.appendingPathComponent("api/visits/\(visitId)/photos/\(photoId)")
     }
 
     static func packet(baseURL: URL, visitId: String, jobTypes: [JobType]) -> URL {
@@ -40,7 +60,12 @@ enum APIEndpoints {
         baseURL.appendingPathComponent("api/visits/\(visitId)/submit")
     }
 
-    static func uploadPhoto(baseURL: URL, visitId: String) -> URL {
-        baseURL.appendingPathComponent("api/visits/\(visitId)/photos")
+    static func uploadPhoto(baseURL: URL, visitId: String, deferRecompute: Bool = false) -> URL {
+        let url = baseURL.appendingPathComponent("api/visits/\(visitId)/photos")
+        guard deferRecompute, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url
+        }
+        components.queryItems = [URLQueryItem(name: "defer_recompute", value: "true")]
+        return components.url ?? url
     }
 }

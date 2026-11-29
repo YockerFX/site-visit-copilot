@@ -433,8 +433,7 @@ def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_
 
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["ai_layer"] is True
-    assert health.json()["voice_engine"] == "gradium-sdk"
+    assert health.json() == {"status": "ok", "ok": True}
 
     created = client.post(
         "/api/visits",
@@ -548,8 +547,10 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert sync.status_code == 200
     body = sync.json()
     assert body["accepted"] is True
-    assert body["followups"] == []
-    # The draft fact cites a client photo id the server never stored, so it is not evidence (#46).
+    assert isinstance(body["followups"], list)
+    assert len(body["followups"]) > 0
+    assert "readiness" in body
+    # The draft fact cites a client photo id the server never stored, so it is dropped (#46).
     assert body["accepted_event_ids"] == ["ios-aud-aud-1"]
     assert body["rejected_event_ids"] == ["ios-vis-photo-1"]
 

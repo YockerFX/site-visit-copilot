@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 import re
@@ -441,6 +442,26 @@ class D3Engine:
             rule.get("decision_q_criteria_json"),
             instructions,
         )
+        # Keep VDE4100-OPENDOOR polarity aligned with adjudicator.py (yes/TRUE => DOOR_CLOSED).
+        if rule_code == "VDE4100-OPENDOOR" and q_type == "noul":
+            low_instr = instructions.lower()
+            if "closed" not in low_instr and "obscured" not in low_instr and "obstructed" not in low_instr:
+                instructions = (
+                    "Check whether the meter cabinet door is closed or the cabinet interior "
+                    "is obscured so the meter field, lower connection space (NAR), and breakers "
+                    "cannot be inspected."
+                )
+            if isinstance(criteria, dict):
+                low_true = str(criteria.get("true_description", "")).lower()
+                if "closed" not in low_true and "obscured" not in low_true and "obstructed" not in low_true:
+                    criteria = {
+                        "true_description": (
+                            "Meter cabinet door is closed or cabinet interior is obscured/illegible."
+                        ),
+                        "false_description": (
+                            "Meter cabinet door is fully open and interior components are clearly visible."
+                        ),
+                    }
         raw_keys = rule.get("target_canonical_keys") or []
         if isinstance(raw_keys, str):
             canonical_keys = [k.strip() for k in raw_keys.split(",") if k.strip()]
@@ -666,9 +687,37 @@ class D3Engine:
         tab_edition = str(vnb.get("tab_edition") or "TAB 2023")
         pv_count = int(mastr.get("pv_count") or 0)
         balcony_count = int(mastr.get("balcony_solar_count") or 0)
+        match_level = str(mastr.get("match_level") or "exact_5digit")
+        is_unmapped = (
+            match_level == "default"
+            or vnb.get("known") is False
+            or mastr.get("known") is False
+            or str(vnb_mastr_id or "") == "UNMAPPED"
+        )
         linked_items, _ = self._linked_targets(
             ["grid.enwg_14a_module", "grid.control_box_connection", "pv_grid.existing_pv_system"]
         )
+        if is_unmapped:
+            posterior = 0.5
+            sample_n = 0
+            ci_lower = 0.0
+            prior_source = "regional_default_unmapped"
+            action_prompt = (
+                f"Unmapped PLZ fallback ({vnb_name}): confirm the local distribution system "
+                f"operator (VNB) and verify control box interface ({preferred_box}), "
+                f"SLS {sls_amps} A, APZ ({apz_strictness}), and §14a EnWG Modul 1."
+            )
+        else:
+            posterior = 0.95
+            sample_n = max(10, pv_count)
+            ci_lower = wilson_ci_lower(posterior, sample_n)
+            prior_source = f"bnetza_mastr_{match_level}"
+            action_prompt = (
+                f"Grid operator {vnb_name} ({vnb_mastr_id or 'MaStR'}): verify control box "
+                f"interface ({preferred_box}), SLS {sls_amps} A, APZ ({apz_strictness}), "
+                f"and §14a EnWG Modul 1 (~EUR {modul1_eur:.0f}/yr). "
+                f"Local PLZ MaStR density: {pv_count} PV, {balcony_count} balcony solar."
+            )
         return D3InsightCard(
             d3_fact_id=f"d3:VNB:{vnb_mastr_id or 'UNKNOWN'}",
             tier=D3InsightTier.VNB_TAB_PROFILE,
@@ -676,20 +725,120 @@ class D3Engine:
             gitter_id_1km=gitter_id_1km,
             vnb_mastr_id=str(vnb_mastr_id) if vnb_mastr_id else None,
             vnb_name=str(vnb_name),
-            posterior=0.95,
-            ci_lower_95=wilson_ci_lower(0.95, max(10, pv_count)),
-            sample_n=max(10, pv_count),
-            prior_source=f"bnetza_mastr_{mastr.get('match_level', 'exact_5digit')}",
+            posterior=posterior,
+            ci_lower_95=ci_lower,
+            sample_n=sample_n,
+            prior_source=prior_source,
             compiled_decision_q_ids=vnb_q_ids,
             cost_delta_eur_min=0,
             cost_delta_eur_max=1200 if apz_strictness == "strict" else 600,
             delay_weeks_max=4 if apz_strictness == "strict" else 2,
             norm_ref=f"{vnb_name} {tab_edition} / §14a EnWG",
+            action_prompt=action_prompt,
+            linked_item_ids=linked_items,
+            flywheel_provenance=None,
+            status="active",
+        )
+
+    def _query_d3_context(
+        self,
+        *,
+        plz: str,
+        gitter_id_1km: str | None,
+        era_bucket: str | None,
+        lat: float | None,
+        lon: float | None,
+    ) -> dict[str, Any]:
+        """Call store.query_d3_context safely, passing lat/lon only when supported."""
+        base_kwargs: dict[str, Any] = {
+            "plz": plz,
+            "gitter_id_1km": gitter_id_1km,
+            "era_bucket": era_bucket,
+        }
+        pass_coords = lat is not None and lon is not None
+        if pass_coords:
+            try:
+                sig = inspect.signature(self.store.query_d3_context)
+                params = sig.parameters
+                has_varkw = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+                )
+                if has_varkw or ("lat" in params and "lon" in params):
+                    try:
+                        return self.store.query_d3_context(
+                            **base_kwargs, lat=lat, lon=lon
+                        )
+                    except TypeError:
+                        pass
+            except (TypeError, ValueError):
+                pass
+        return self.store.query_d3_context(**base_kwargs)
+
+    def _build_street_twin_card(
+        self,
+        street_twin: dict[str, Any] | None,
+        *,
+        era_bucket: EraBucket,
+        gitter_id_1km: str | None,
+        vnb_mastr_id: str | None,
+        vnb_name: str | None,
+    ) -> D3InsightCard | None:
+        """Build an anonymized 500 m geoDistance street-twin insight card when N >= 3."""
+        if not isinstance(street_twin, dict):
+            return None
+        neighbor_count = int(street_twin.get("neighbor_count") or 0)
+        if neighbor_count < 3:
+            return None
+
+        radius_m = int(street_twin.get("radius_m") or 500)
+        st_era = str(street_twin.get("era_bucket") or era_bucket.value)
+        raw_rates = street_twin.get("confirmed_rates")
+        confirmed_rates = raw_rates if isinstance(raw_rates, dict) else {}
+        common_roof_tile = street_twin.get("common_roof_tile")
+
+        numeric_rates: list[tuple[str, float]] = []
+        for k, v in confirmed_rates.items():
+            try:
+                rate = max(0.0, min(1.0, float(v)))
+            except (TypeError, ValueError):
+                continue
+            numeric_rates.append((str(k), rate))
+        numeric_rates.sort(key=lambda kv: (-kv[1], kv[0]))
+
+        parts: list[str] = [
+            f"{label.replace('_', ' ')}: {rate:.0%}"
+            for label, rate in numeric_rates[:3]
+        ]
+        if common_roof_tile:
+            parts.append(f"common roof tile: {common_roof_tile}")
+        summary_text = "; ".join(parts) if parts else "confirmed neighborhood baseline available"
+
+        max_rate = numeric_rates[0][1] if numeric_rates else 0.5
+        posterior = round(max(0.0, min(1.0, max_rate)), 4)
+        sample_n = max(3, neighbor_count)
+        linked_items, _ = self._linked_targets(
+            ["electrical.meter_cabinet_replacement", "pv.roof_covering"]
+        )
+
+        return D3InsightCard(
+            d3_fact_id="d3:STREET-TWIN-500M",
+            tier=D3InsightTier.RISK_PRIOR,
+            title=f"Street twin ({neighbor_count} same-era homes within {radius_m} m)",
+            gitter_id_1km=gitter_id_1km,
+            vnb_mastr_id=vnb_mastr_id,
+            vnb_name=vnb_name,
+            posterior=posterior,
+            ci_lower_95=wilson_ci_lower(posterior, sample_n),
+            sample_n=sample_n,
+            prior_source="anonymized_street_twin_geodistance",
+            compiled_decision_q_ids=[],
+            cost_delta_eur_min=0,
+            cost_delta_eur_max=0,
+            delay_weeks_max=0,
+            norm_ref=f"Anonymized geoDistance <= {radius_m} m ({st_era})",
             action_prompt=(
-                f"Grid operator {vnb_name} ({vnb_mastr_id or 'MaStR'}): verify control box "
-                f"interface ({preferred_box}), SLS {sls_amps} A, APZ ({apz_strictness}), "
-                f"and §14a EnWG Modul 1 (~EUR {modul1_eur:.0f}/yr). "
-                f"Local PLZ MaStR density: {pv_count} PV, {balcony_count} balcony solar."
+                f"Anonymized {radius_m} m street-twin cohort ({neighbor_count} verified "
+                f"{st_era} homes): {summary_text}."
             ),
             linked_item_ids=linked_items,
             flywheel_provenance=None,
@@ -713,10 +862,12 @@ class D3Engine:
             if d1.lat is not None and d1.lon is not None
             else None
         )
-        ctx = self.store.query_d3_context(
+        ctx = self._query_d3_context(
             plz=d1.postal_code,
             gitter_id_1km=computed_gitter,
             era_bucket=requested_era.value if requested_era is not None else None,
+            lat=d1.lat,
+            lon=d1.lon,
         )
         era_bucket = _resolve_era_bucket(d1, ctx)
         plz_info = ctx.get("plz_info") or {}
@@ -732,13 +883,34 @@ class D3Engine:
         vnb_name = vnb.get("vnb_name") or mastr.get("vnb_name")
 
         # Silent-by-Default suppresses pre-visit clutter cards on modern builds ONLY;
-        # always-on safety photo checks (prior_activation_threshold == 0.0) ALWAYS compile.
+        # an explicit pre-2000 house overrides neighborhood Zensus share_2010_plus,
+        # and scope-matched always-on safety checks (threshold == 0.0) ALWAYS compile.
         share_2010_plus = float(zensus_cell.get("share_2010_plus") or 0.0)
-        silent_by_default = (
-            bool(ctx.get("silent_by_default", False))
-            or share_2010_plus >= 0.70
-            or era_bucket == EraBucket.ERA_2010_PLUS
+        explicit_pre_2000 = (
+            (d1.construction_year is not None and d1.construction_year < 2000)
+            or (
+                d1.construction_year is None
+                and d1.era_bucket
+                in {
+                    EraBucket.PRE_1919,
+                    EraBucket.ERA_1919_1948,
+                    EraBucket.ERA_1949_1957,
+                    EraBucket.ERA_1958_1968,
+                    EraBucket.ERA_1969_1978,
+                    EraBucket.ERA_1979_1983,
+                    EraBucket.ERA_1984_1994,
+                    EraBucket.ERA_1995_2001,
+                }
+            )
         )
+        if explicit_pre_2000:
+            silent_by_default = False
+        else:
+            silent_by_default = (
+                bool(ctx.get("silent_by_default", False))
+                or share_2010_plus >= 0.70
+                or era_bucket == EraBucket.ERA_2010_PLUS
+            )
 
         rules: list[dict[str, Any]] = list(ctx.get("statutory_rules") or [])
         questions: list[CompiledDecisionQuestion] = []
@@ -753,14 +925,16 @@ class D3Engine:
             is_always_on = threshold <= 0.0
 
             if is_always_on:
+                if not _rule_matches_scope(
+                    str(rule.get("rule_domain", "general")), d1.project_scope
+                ):
+                    continue
                 q = self._compile_question(rule, always_on_safety=True)
                 if q.q_id not in seen_q_ids:
                     seen_q_ids.add(q.q_id)
                     questions.append(q)
                 rule_to_q_ids.setdefault(rule_code, []).append(q.q_id)
-                if not silent_by_default and posterior >= 0.15 and _rule_matches_scope(
-                    str(rule.get("rule_domain", "general")), d1.project_scope
-                ):
+                if not silent_by_default and posterior >= 0.15:
                     elevated_rules.append(rule)
                 continue
 
@@ -801,6 +975,9 @@ class D3Engine:
         if extra_acoustic_q is not None and extra_acoustic_q.q_id not in seen_q_ids:
             seen_q_ids.add(extra_acoustic_q.q_id)
             questions.append(extra_acoustic_q)
+
+        raw_street_twin = ctx.get("street_twin")
+        street_twin = dict(raw_street_twin) if isinstance(raw_street_twin, dict) else None
 
         if not silent_by_default:
             # Pick top VDE4100 supposition card and top TRGS519 / structural risk card.
@@ -898,6 +1075,16 @@ class D3Engine:
             if vnb_card is not None:
                 insights.append(vnb_card)
 
+            street_twin_card = self._build_street_twin_card(
+                street_twin,
+                era_bucket=era_bucket,
+                gitter_id_1km=str(gitter_id_1km) if gitter_id_1km else None,
+                vnb_mastr_id=str(vnb_mastr_id) if vnb_mastr_id else None,
+                vnb_name=str(vnb_name) if vnb_name else None,
+            )
+            if street_twin_card is not None:
+                insights.append(street_twin_card)
+
             # Cap to max 4 ranked cards so UI remains focused and uncluttered.
             insights = insights[:4]
         elif acoustic_card is not None:
@@ -914,6 +1101,7 @@ class D3Engine:
             silent_by_default=silent_by_default,
             questions=questions,
             insights=insights,
+            street_twin=street_twin,
             server_elapsed_ms=elapsed_ms,
             engine_mode=str(ctx.get("engine_mode") or self.store.engine_mode),
         )

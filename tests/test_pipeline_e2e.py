@@ -962,3 +962,138 @@ def test_9_wave3_visit_store_idempotency_batch_and_backoffice_compat(
     assert batch_views[1].summary.postal_code == "80331"
     assert batch_views[1].d3_insights == []  # 2019 modern PV silent-by-default
 
+
+def test_10_batch_photo_upload_and_live_bundle_routes(
+    e2e_env: tuple[SyncASGIClient, VisitPipeline],
+) -> None:
+    """POST /photos/batch and POST /live-bundle ingest photos, observations, and transcripts over HTTP."""
+    import base64
+
+    client, _ = e2e_env
+    created = _create_augsburg_visit(client)
+    visit_id = created.visit_id
+    jpeg_bytes = _make_valid_jpeg_bytes()
+
+    # 1. Parallel batch photo upload endpoint
+    r_batch = client.post(
+        f"/api/visits/{visit_id}/photos/batch",
+        files=[
+            ("files", ("roof.jpg", jpeg_bytes, "image/jpeg")),
+            ("files", ("hak.jpg", jpeg_bytes, "image/jpeg")),
+        ],
+        data={
+            "hint_part_ids": [
+                "842e9534-7f80-452a-b4af-4f8159b44e9a",
+                "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0",
+            ]
+        },
+    )
+    assert r_batch.status_code == 202, r_batch.text
+    uploaded = r_batch.json()
+    assert len(uploaded) == 2
+
+    # 2. Vision Duo live-bundle endpoint with embedded base64 photo
+    b64_img = base64.b64encode(jpeg_bytes).decode("ascii")
+    r_bundle = client.post(
+        f"/api/visits/{visit_id}/live-bundle",
+        json={
+            "session": {"id": 99, "scope": "pv+hp"},
+            "photos": [
+                {
+                    "photo_id": "live_meter_01",
+                    "slot_id": "meter_cabinet",
+                    "filename": "live_meter.jpg",
+                    "sharpness": 160.0,
+                    "is_blurry": False,
+                    "image_base64": b64_img,
+                }
+            ],
+            "observations": [
+                {
+                    "item_id": "meter_cabinet_replacement_needed",
+                    "value": "Yes",
+                    "confidence": "high",
+                    "photo_id": "live_meter_01",
+                }
+            ],
+            "transcript": [
+                {
+                    "role": "user",
+                    "speaker": "Homeowner",
+                    "speaker_role": "homeowner",
+                    "text": "As soon as possible please.",
+                    "time_seconds": 9.0,
+                }
+            ],
+        },
+    )
+    assert r_bundle.status_code == 200, r_bundle.text
+    sync_resp = SyncBatchResponse.model_validate(r_bundle.json())
+    assert len(sync_resp.accepted_event_ids) == 4
+
+    # Server assigns a UUID photo_id and attaches it to the meter cabinet slot.
+    y_after = ChecklistYView.model_validate(
+        client.get(f"/api/visits/{visit_id}/checklist-y").json()
+    )
+    meter_slot = next(
+        part
+        for blk in y_after.blocks
+        for seg in blk.segments
+        for item in seg.items
+        for part in item.parts
+        if part.part_id == "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5"
+    )
+    assert meter_slot.attachment_ids
+    server_photo_id = meter_slot.attachment_ids[0]
+    assert server_photo_id.startswith("photo-")
+    assert server_photo_id != "live_meter_01"
+
+    # Photo saved from bundle is immediately retrievable via GET /photos/{photo_id}
+    r_photo = client.get(f"/api/visits/{visit_id}/photos/{server_photo_id}")
+    assert r_photo.status_code == 200
+    assert r_photo.headers["content-type"].startswith("image/jpeg")
+
+
+def test_12_batch_and_live_bundle_security_limits(
+    e2e_env: tuple[SyncASGIClient, VisitPipeline],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Batch photo and live-bundle routes enforce MAX_UPLOAD_MB, MAX_PHOTOS_PER_VISIT, and strip storage_uri."""
+    client, _ = e2e_env
+    visit = _create_augsburg_visit(client)
+    visit_id = visit.visit_id
+    jpeg = _make_valid_jpeg_bytes()
+
+    # Batch upload omits storage_uri from JSON response
+    r_ok = client.post(
+        f"/api/visits/{visit_id}/photos/batch",
+        files=[("files", ("p1.jpg", jpeg, "image/jpeg"))],
+    )
+    assert r_ok.status_code == 202, r_ok.text
+    batch_items = r_ok.json()
+    assert len(batch_items) == 1
+    assert "storage_uri" not in batch_items[0]
+
+    # MAX_UPLOAD_MB enforced on batch photo uploads (413)
+    monkeypatch.setenv("MAX_UPLOAD_MB", "0.0001")
+    r_big = client.post(
+        f"/api/visits/{visit_id}/photos/batch",
+        files=[("files", ("big.jpg", jpeg + b"\x00" * 512, "image/jpeg"))],
+    )
+    assert r_big.status_code == 413
+
+    # MAX_PHOTOS_PER_VISIT enforced on batch and live-bundle routes (429)
+    monkeypatch.delenv("MAX_UPLOAD_MB", raising=False)
+    monkeypatch.setenv("MAX_PHOTOS_PER_VISIT", "1")
+    r_cap = client.post(
+        f"/api/visits/{visit_id}/photos/batch",
+        files=[("files", ("p2.jpg", jpeg, "image/jpeg"))],
+    )
+    assert r_cap.status_code == 429
+
+    r_bundle_cap = client.post(
+        f"/api/visits/{visit_id}/live-bundle",
+        json={"photos": [{"photo_id": "extra", "filename": "x.jpg", "image_base64": "AAAA"}]},
+    )
+    assert r_bundle_cap.status_code == 429
+

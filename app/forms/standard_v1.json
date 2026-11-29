@@ -184,7 +184,8 @@
           "fact_keys": [
             "meter_cabinet.fuse_type",
             "meter_cabinet.board_material",
-            "meter_cabinet.cover_closed"
+            "meter_cabinet.cover_closed",
+            "meter_cabinet.meter_type"
           ],
           "expects_number": false,
           "choices": []

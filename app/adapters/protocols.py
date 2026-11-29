@@ -49,8 +49,37 @@ class ClickHouseStoreProtocol(Protocol):
         plz: str,
         gitter_id_1km: str | None = None,
         era_bucket: str | None = None,
+        *,
+        lat: float | None = None,
+        lon: float | None = None,
     ) -> dict[str, Any]:
-        """Fetch PLZ, Zensus 1km cell, VNB TAB, statutory rules, acoustics, and live posteriors."""
+        """Fetch PLZ, Zensus 1km cell, VNB TAB, statutory rules, acoustics, street twin, and live posteriors."""
+        ...
+
+    def get_calibrated_thresholds(
+        self,
+        min_samples: int = 20,
+        target_precision: float = 0.95,
+    ) -> dict[str, Any]:
+        """Return empirical-conformal calibrated tau_fill thresholds from ClickHouse outcomes."""
+        ...
+
+    def record_eval_run(
+        self,
+        *,
+        suite_id: str,
+        visit_id: str,
+        model_name: str,
+        prompt_version: str = "d3-compiled-v1",
+        field_accuracy: float = 0.0,
+        flag_recall: float = 0.0,
+        false_positives: int = 0,
+        hallucinated_fields: int = 0,
+        latency_ms: int = 0,
+        cost_usd: float = 0.0,
+        details_json: str = "{}",
+    ) -> dict[str, Any]:
+        """Persist one evaluation run summary row into ClickHouse eval_runs."""
         ...
 
     def record_flag_confirmation(
@@ -89,6 +118,10 @@ class ClickHouseStoreProtocol(Protocol):
 
     def get_eval_summary(self, suite_id: str | None = None) -> dict[str, Any]:
         """Return live calibration (10-bin ECE), cost-saved, and leaderboard metrics."""
+        ...
+
+    def delete_visit_data(self, visit_id: str) -> dict[str, Any]:
+        """GDPR right-to-erasure: delete per-visit rows while preserving anonymous regional posteriors."""
         ...
 
 

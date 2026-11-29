@@ -297,7 +297,7 @@ def warmup_select_one(host: str, port: int, user: str, secret: str) -> float:
                     return elapsed_ms
                 msg = f"Unexpected SELECT 1 response body (len={len(resp.text)})"
                 raise RuntimeError(msg)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - retry transient HTTP/TLS/network warmup errors
             last_exc = exc
             print(f"[ch_bootstrap] Warmup attempt {attempt} failed: {type(exc).__name__}")
             if attempt <= WARMUP_RETRIES:
@@ -435,12 +435,8 @@ def bootstrap(allow_ip: str | None = None) -> int:
         "CLICKHOUSE_PASSWORD": sql_secret,
         "CLICKHOUSE_SECURE": "true",
     }
-    # Preserve Control Plane keys if they only existed in ../local.env.
-    existing_env = parse_env_file(ENV_PATH)
-    if "CLICKHOUSE_API_KEY_ID" not in existing_env and key_id:
-        env_updates["CLICKHOUSE_API_KEY_ID"] = key_id
-    if "CLICKHOUSE_API_KEY_SECRET" not in existing_env and key_secret:
-        env_updates["CLICKHOUSE_API_KEY_SECRET"] = key_secret
+    # Intentionally do NOT copy Control Plane admin keys (CLICKHOUSE_API_KEY_ID /
+    # CLICKHOUSE_API_KEY_SECRET) into runtime .env; runtime only needs SQL credentials.
 
     upsert_env_keys(ENV_PATH, env_updates)
     print(f"[ch_bootstrap] Updated {ENV_PATH.name} with CLICKHOUSE_HOST={host} (port=8443, secure=true).")

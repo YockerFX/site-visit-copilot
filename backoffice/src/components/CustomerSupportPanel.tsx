@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { DEMO_IDS } from '@/data/demoIds'
 import { cn } from '@/lib/utils'
+import { isHakSlot } from '@/lib/checklistYAdapter'
 import type { VisitRecord } from '@/types/visit'
 
 interface CustomerSupportPanelProps {
@@ -186,16 +187,17 @@ export function CustomerSupportPanel({
               </ul>
             )}
 
-            {!hasHakPhoto && visit.id === DEMO_IDS.visitLindenweg && (
-              <button
-                type="button"
-                onClick={onSimulateHakPhoto}
-                className="w-full shopify-pill-btn justify-center py-2 text-[12.5px]"
-              >
-                <Camera className="h-3.5 w-3.5 text-[#1A1A1A]" />
-                <span>Demo: Kunde lädt HAK-Foto über Link hoch</span>
-              </button>
-            )}
+            {!hasHakPhoto &&
+              (visit.id === DEMO_IDS.visitLindenweg || visit.photoSlots.some(isHakSlot)) && (
+                <button
+                  type="button"
+                  onClick={onSimulateHakPhoto}
+                  className="w-full shopify-pill-btn justify-center py-2 text-[12.5px]"
+                >
+                  <Camera className="h-3.5 w-3.5 text-[#1A1A1A]" />
+                  <span>Demo: Kunde lädt HAK-Foto über Link hoch</span>
+                </button>
+              )}
           </div>
 
           {/* Right: 1-Click Outreach Composer */}

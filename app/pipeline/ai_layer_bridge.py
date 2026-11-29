@@ -20,8 +20,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from app.clients.gemini import generate_json
-from app.config import MODEL_VISION
+from app import config
 from app.contracts.d2_ingest import VisionObservationPayload
 from app.models import Fact
 from app.pipeline.d2_ingest import distance_meters_to_bucket
@@ -57,7 +56,7 @@ AI_SLOT_TO_REONIC_PART_IDS: dict[str, tuple[str, ...]] = {
     "heater_nameplate": ("02baa8c8-cfca-40e3-a872-f7e2c1b1221e",),
     "hot_water_tank_photo": ("a154952f-5a94-4b6b-b528-904b8e5683f7",),
     "hp_spot_photo": ("1d850399-40ad-4972-ac1e-cdada9ff973c",),
-    "house_front": (),  # general exterior reference, no dedicated Reonic upload slot
+    "house_front": ("806a352f-7026-44bc-9101-d8dc8f9bd449",),  # exterior front view -> scaffolding/building slot
 }
 
 # Reverse lookup so Reonic ImagePart UUIDs sent as `hint_part_id` on POST /photos
@@ -71,12 +70,16 @@ REONIC_PART_ID_TO_AI_SLOT: dict[str, str] = {
     SOLAR_THERMAL_PART_ID: "roof_overview_2",
     "a154952f-5a94-4b6b-b528-904b8e5683f7": "heater_photo",
     "02baa8c8-cfca-40e3-a872-f7e2c1b1221e": "heater_nameplate",
+    "30ec4aa4-f3d4-4958-adc6-c342358069c9": "heater_photo",
+    "7f133743-6191-4ac3-8edb-3cdb1310937b": "hp_spot_photo",
     "1d850399-40ad-4972-ac1e-cdada9ff973c": "hp_spot_photo",
     "401c890e-5d90-461d-98ee-d9b7073abbb9": "hp_spot_photo",
     "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f": "meter_closeup",
     "c2cc9f8f-e808-45d9-aae5-762d7e284408": "meter_closeup",  # Block 3 duplicate Meter 1.8.0
     "c7fb337b-54fe-4fa1-80a9-39bf2db2740b": "meter_closeup",  # Meter 2.8.0
     "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0": "hak_photo",
+    "e5d8e8bc-9bca-4106-be3b-8424e5bce0f4": "house_front",
+    "90b82921-6619-43ba-a147-0b9f91d87485": "house_front",
 }
 
 
@@ -498,13 +501,16 @@ def analyze_photo(
     photo_id: str,
     slot_id: str | None = None,
     *,
-    call: Callable[..., dict] = generate_json,
-    model: str = MODEL_VISION,
+    call: Callable[..., dict] | None = None,
+    model: str | None = None,
 ) -> tuple[list[FactCandidate], VisionObservationPayload]:
     """Run cloud photo validation + local Laplacian sharpness check and return both
     canonical FactCandidates and a VisionObservationPayload with Reonic ImagePart routing."""
     resolved_slot = resolve_ai_slot_id(slot_id)
-    result = validate_photo(photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call, model=model)
+    resolved_model = model or config.MODEL_VISION
+    result = validate_photo(
+        photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call, model=resolved_model
+    )
     issues = list(dict.fromkeys(result.photo.quality.issues))
     flags = [_PHOTO_QUALITY_FLAGS[i] for i in issues if i in _PHOTO_QUALITY_FLAGS]
     flags = list(dict.fromkeys(flags))
@@ -572,9 +578,14 @@ def analyze_photo(
     retake = bool((not result.photo.quality.ok) or door_closed or quality_scores["sharpness"] < 0.35)
     confidence = round(max((c.confidence for c in out), default=0.85), 4)
 
+    reported_model = (
+        config.MODEL_OCR
+        if any(f.model == config.MODEL_OCR for f in result.facts)
+        else resolved_model
+    )
     observation = VisionObservationPayload(
         photo_id=photo_id,
-        model_used=model,
+        model_used=reported_model,
         detected_slot_part_ids=detected_part_ids,
         extracted_facts=extracted_facts,
         quality_scores=quality_scores,
@@ -592,7 +603,7 @@ def facts_from_photo(
     photo_id: str,
     slot_id: str | None = None,
     *,
-    call: Callable[..., dict] = generate_json,
+    call: Callable[..., dict] | None = None,
 ) -> list[FactCandidate]:
     """Run the verified cloud photo validation and return canonical fact candidates."""
     candidates, _observation = analyze_photo(photo_bytes, photo_id, slot_id, call=call)
@@ -617,7 +628,7 @@ def _segment_time(seg: dict) -> float | None:
 def facts_from_transcript(
     transcript: dict,
     *,
-    call: Callable[..., dict] = generate_json,
+    call: Callable[..., dict] | None = None,
     source_id: str | None = None,
     source_type: str = "transcript",
     visit_date: date | None = None,

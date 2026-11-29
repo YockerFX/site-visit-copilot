@@ -17,7 +17,13 @@ import {
   subscribeVisitSSE,
   uploadVisitPhoto,
 } from '@/lib/api'
-import { mapChecklistYToVisitRecord } from '@/lib/checklistYAdapter'
+import {
+  HOT_WATER_REONIC_ITEM_ID,
+  HOT_WATER_STORAGE_TANK_PART_ID,
+  isHakPhotoRecord,
+  isHotWaterItem,
+  mapChecklistYToVisitRecord,
+} from '@/lib/checklistYAdapter'
 import {
   DEMO_REONIC_ITEM_UUIDS,
   applyBayesianFlywheelUpdate,
@@ -55,6 +61,7 @@ import type {
   ProjectScope,
   ReonicStrictExport,
   SSEEventPayload,
+  VisitSummaryView,
 } from '@/types/reonic-contracts'
 import type {
   ChecklistItem,
@@ -294,23 +301,38 @@ function App() {
     }
   }, [activeId, activeIsLive])
 
-  // Bootstrap live visits from the backend when VITE_API_URL is configured
+  // Bootstrap ALL live visits from backend when VITE_API_URL is configured
   useEffect(() => {
     if (!isBackendConfigured()) return
     let cancelled = false
     listVisits()
       .then(async (summaries) => {
         if (cancelled || summaries.length === 0) return
-        // Prefer the demo visit; otherwise the first one the backend lists.
-        const demo = summaries.find((sv) => /lindenweg/i.test(JSON.stringify(sv))) ?? summaries[0]
-        const firstLive = await fetchChecklistY(demo.visit_id)
-        if (cancelled) return
-        const mapped = mapChecklistYToVisitRecord(firstLive)
-        setVisits((prev) => {
-          const filtered = prev.filter((v) => v.id !== mapped.id)
-          return [mapped, ...filtered]
+        // Prefer Lindenweg / current visit first so the demo starts on Lindenweg 7.
+        const ordered = [...summaries].sort((a, b) => {
+          const score = (sv: VisitSummaryView) => {
+            if (sv.visit_id === 'demo-lindenweg') return 0
+            if (sv.is_current_visit) return 1
+            if (/lindenweg/i.test(`${sv.visit_id} ${sv.title ?? ''} ${sv.street_address ?? ''}`)) {
+              return 2
+            }
+            return 3
+          }
+          return score(a) - score(b)
         })
-        setActiveVisitId(mapped.id)
+        const results = await Promise.allSettled(
+          ordered.map((sv) => fetchChecklistY(sv.visit_id)),
+        )
+        if (cancelled) return
+        const mappedLive: VisitRecord[] = []
+        for (const res of results) {
+          if (res.status === 'fulfilled') {
+            mappedLive.push(mapChecklistYToVisitRecord(res.value))
+          }
+        }
+        if (mappedLive.length === 0) return
+        setVisits(mappedLive)
+        setActiveVisitId(mappedLive[0].id)
         setApiBannerError(null)
       })
       .catch((err) => {
@@ -431,7 +453,7 @@ function App() {
     [updateCurrentVisit],
   )
 
-  const hasHakPhoto = visit.photos.some((p) => p.slotId === 'slot_hak')
+  const hasHakPhoto = visit.photos.some(isHakPhotoRecord)
 
   async function handleCreateVisitFromD1(intake: D1Intake, preview: D3PreviewResponse) {
     if (isBackendConfigured()) {
@@ -463,13 +485,27 @@ function App() {
     )
   }
 
+  function refreshLiveVisitIfConfigured(targetId: string) {
+    const target = visits.find((v) => v.id === targetId)
+    if (!isBackendConfigured() || !target?.isLiveBackend) return
+    fetchChecklistY(targetId)
+      .then((fresh) => {
+        updateVisitById(targetId, () => mapChecklistYToVisitRecord(fresh))
+      })
+      .catch((err: unknown) => {
+        console.warn('live visit refresh failed', err instanceof Error ? err.message : err)
+      })
+  }
+
   function handleNavigateVisit(direction: 'prev' | 'next') {
     const nextIdx =
       direction === 'next'
         ? (visitIndex + 1) % visits.length
         : (visitIndex - 1 + visits.length) % visits.length
-    setActiveVisitId(visits[nextIdx].id)
+    const nextId = visits[nextIdx].id
+    setActiveVisitId(nextId)
     setEditMode(false)
+    refreshLiveVisitIfConfigured(nextId)
   }
 
   function handleChangeOwner(ownerId: string) {
@@ -873,11 +909,24 @@ function App() {
   }
 
   function handleResolveHotWaterWithPhoto() {
+    const hotWaterItem = visit.items.find(isHotWaterItem)
+    const itemId = hotWaterItem?.id ?? 'hot_water_supply'
+    const storagePart = hotWaterItem?.parts?.find(
+      (p) =>
+        p.part_id === HOT_WATER_STORAGE_TANK_PART_ID ||
+        /storage tank|warmwasserspeicher|speicher/i.test(p.label),
+    )
+    const partId =
+      storagePart?.part_id ??
+      (hotWaterItem?.id === HOT_WATER_REONIC_ITEM_ID
+        ? HOT_WATER_STORAGE_TANK_PART_ID
+        : '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01')
+    const partLabel = storagePart?.label ?? 'Warmwasserspeicher'
     handleResolveConflict(
-      'hot_water_supply',
-      ['Warmwasserspeicher'],
-      'Foto übernehmen: Warmwasserspeicher',
-      '8e4b5a6f-bf8b-4ba5-d54c-6a5cb4b75b01',
+      itemId,
+      [partLabel],
+      `Foto übernehmen: ${partLabel}`,
+      partId,
     )
   }
 
@@ -896,12 +945,41 @@ function App() {
           actor: 'planner',
           resolution_note: resolutionNote ?? null,
         })
-        if (res.d3_insights) {
-          res.d3_insights.forEach((c) => flashD3Card(c.d3_fact_id))
-        }
+        const updatedFlag = res.flag
         const fresh = await fetchChecklistY(visit.id)
-        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
-        notify(`Hinweis ${status} — Wahrscheinlichkeit aktualisiert`)
+        const mappedFresh = mapChecklistYToVisitRecord(fresh)
+        updateVisitById(visit.id, () => mappedFresh)
+
+        // Trigger D3 flywheel highlight flash cleanly for both direct FlagView and wrapped responses.
+        const flashedIds = new Set<string>()
+        if (res.d3_insights) {
+          res.d3_insights.forEach((c) => flashedIds.add(c.d3_fact_id))
+        }
+        const fw = updatedFlag?.flywheel_provenance
+        if (fw) {
+          if (updatedFlag.d3_fact_id) {
+            flashedIds.add(updatedFlag.d3_fact_id)
+          }
+          const matchedCard = (mappedFresh.d3Insights ?? []).find(
+            (card) =>
+              (updatedFlag.d3_fact_id && card.d3_fact_id === updatedFlag.d3_fact_id) ||
+              (updatedFlag.rule_code && card.d3_fact_id === `d3:${updatedFlag.rule_code}`) ||
+              (updatedFlag.item_id && card.linked_item_ids.includes(updatedFlag.item_id)),
+          )
+          if (matchedCard) {
+            flashedIds.add(matchedCard.d3_fact_id)
+          }
+        }
+        flashedIds.forEach((id) => flashD3Card(id))
+
+        setApiBannerError(null)
+        if (fw) {
+          notify(
+            `ClickHouse Flywheel: ${(fw.posterior_before * 100).toFixed(1)} % → ${(fw.posterior_after * 100).toFixed(1)} %`,
+          )
+        } else {
+          notify(`Hinweis ${status} — Wahrscheinlichkeit aktualisiert`)
+        }
         return
       } catch (err) {
         setApiBannerError(
@@ -1335,14 +1413,19 @@ function App() {
           ? await fetchSyncPack(visit.id)
           : buildLocalSyncPack(visit)
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, pack)
-      const kb = (pack.byte_size / 1024).toFixed(1)
+      const bytes =
+        pack.estimated_bytes ??
+        pack.byte_size ??
+        new TextEncoder().encode(JSON.stringify(pack)).length
+      const kb = (bytes / 1024).toFixed(1)
       notify(`Offline Sync-Pack geladen (${kb} KB < 150 KB)`)
     } catch (err) {
       console.warn('sync pack fallback to local build', err instanceof Error ? err.message : err)
       const fallback = buildLocalSyncPack(visit)
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, fallback)
+      const fallbackBytes = fallback.estimated_bytes ?? fallback.byte_size ?? 0
       notify(
-        `Backend nicht erreichbar – lokales Sync-Pack geladen (${(fallback.byte_size / 1024).toFixed(1)} KB)`,
+        `Backend nicht erreichbar – lokales Sync-Pack geladen (${(fallbackBytes / 1024).toFixed(1)} KB)`,
       )
     }
   }
@@ -1640,6 +1723,7 @@ function App() {
         onSelectVisit={(id) => {
           setActiveVisitId(id)
           setEditMode(false)
+          refreshLiveVisitIfConfigured(id)
         }}
         onOpenNewVisitModal={() => setNewVisitOpen(true)}
         onClose={() => setVisitListOpen(false)}

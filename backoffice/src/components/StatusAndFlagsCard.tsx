@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { isHakMissingFlag, isHotWaterConflictFlag } from '@/lib/checklistYAdapter'
 import { AuthedImg } from '@/components/AuthedImg'
 import { DEMO_IDS } from '@/data/demoIds'
 import { TEAM_OWNERS } from '@/data/demoVisits'
@@ -269,7 +270,11 @@ export function StatusAndFlagsCard({
               const photoEv = flag.evidence.find((e) => e.type === 'photo')
               const transcriptEv = flag.evidence.find((e) => e.type === 'transcript')
               const isFlywheelLinked = Boolean(
-                flag.d3FactId || flag.id === DEMO_IDS.flagMeterCabinet || flag.id === DEMO_IDS.flagAsbestos,
+                flag.d3FactId ||
+                  flag.flywheelProvenance ||
+                  flag.id === DEMO_IDS.flagMeterCabinet ||
+                  flag.id === DEMO_IDS.flagAsbestos ||
+                  (flag.ruleCode && /^(VDE4100|TRGS519|TALAERM|ENWG14A)/i.test(flag.ruleCode)),
               )
 
               return (
@@ -327,7 +332,7 @@ export function StatusAndFlagsCard({
 
                   {/* Contract-compliant disposition actions */}
                   <div className="flex shrink-0 items-center gap-1.5 pl-15 sm:pl-0">
-                    {flag.id === DEMO_IDS.flagHotWater ? (
+                    {isHotWaterConflictFlag(flag) || flag.id === DEMO_IDS.flagHotWater ? (
                       <button
                         type="button"
                         onClick={onResolveHotWaterWithPhoto}
@@ -336,7 +341,7 @@ export function StatusAndFlagsCard({
                         <Check className="h-3.5 w-3.5" />
                         <span>Foto übernehmen</span>
                       </button>
-                    ) : flag.id === DEMO_IDS.flagHakMissing && !hasHakPhoto ? (
+                    ) : (isHakMissingFlag(flag) || flag.id === DEMO_IDS.flagHakMissing) && !hasHakPhoto ? (
                       <button
                         type="button"
                         onClick={onSimulateHakPhoto}

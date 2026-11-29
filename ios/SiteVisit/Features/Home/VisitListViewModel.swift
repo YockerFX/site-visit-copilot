@@ -27,6 +27,10 @@ final class VisitListViewModel {
         do {
             let fetched = try await repositoryProvider().fetchVisits()
             visits = Self.sortVisits(fetched)
+        } catch is CancellationError {
+            // Ignore task cancellation when user switches tabs mid-load.
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            // Ignore URLSession task cancellation on tab transition.
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -37,6 +41,10 @@ final class VisitListViewModel {
         do {
             let fetched = try await repositoryProvider().fetchVisits()
             visits = Self.sortVisits(fetched)
+        } catch is CancellationError {
+            // Ignore task cancellation.
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            // Ignore URLSession cancellation.
         } catch {
             errorMessage = error.localizedDescription
         }
