@@ -22,7 +22,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
+from app.adapters.protocols import ClickHouseStoreProtocol
 from app.contracts.d2_ingest import (
     D2EventEnvelope,
     SyncBatchRequest,
@@ -190,14 +192,76 @@ def format_report(results: dict[str, dict[str, Any]], modes: list[str], visits: 
     return "\n".join(out_lines)
 
 
-def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict:
+def _record_ab_eval_run(
+    ch_store: ClickHouseStoreProtocol,
+    *,
+    suite_id: str,
+    visit: str,
+    visit_id: str,
+    mode: str,
+    result: dict[str, Any],
+) -> bool:
+    """Persist one A/B visit run to ClickHouse eval_runs via record_eval_run."""
+    recorder = getattr(ch_store, "record_eval_run", None)
+    if not callable(recorder):
+        return False
+    scored = int(result.get("scored") or 0)
+    correct = int(result.get("correct") or 0)
+    field_accuracy = round(correct / scored, 4) if scored > 0 else 1.0
+    flag_rows = result.get("flag_rows") or []
+    flag_recall = (
+        round(sum(1 for f in flag_rows if f.get("found")) / len(flag_rows), 4)
+        if flag_rows
+        else 1.0
+    )
+    recorder(
+        suite_id=suite_id,
+        visit_id=visit_id,
+        model_name=config.MODEL_DECISION,
+        prompt_version=f"fact_source:{mode}",
+        field_accuracy=field_accuracy,
+        flag_recall=flag_recall,
+        false_positives=0,
+        hallucinated_fields=int(result.get("hallucinated") or 0),
+        latency_ms=round(float(result.get("elapsed_s") or 0.0) * 1000.0),
+        cost_usd=0.0,
+        details_json=json.dumps(
+            {
+                "visit": visit,
+                "fact_source": mode,
+                "scored": scored,
+                "correct": correct,
+                "unscorable": int(result.get("unscorable") or 0),
+                "flags_raised": list(result.get("flags_raised") or []),
+            },
+            ensure_ascii=False,
+        ),
+    )
+    return True
+
+
+def run_visit(
+    visit: str,
+    mode: str,
+    visits_dir: Path = ROOT / "visits",
+    *,
+    ch_store: ClickHouseStoreProtocol | None = None,
+    clickhouse_mode: str = "fallback_json",
+    write_clickhouse: bool = False,
+    suite_id: str = "ab-fact-source-v1",
+) -> dict:
     vdir = visits_dir / visit
     expected = json.loads((vdir / "expected.json").read_text(encoding="utf-8"))
     transcript = json.loads((vdir / "transcript.json").read_text(encoding="utf-8"))
     os.environ["FACT_SOURCE"] = mode
+    active_store = (
+        ch_store
+        if ch_store is not None
+        else ClickHouseStore(force_mode=clickhouse_mode)  # type: ignore[arg-type]
+    )
     with tempfile.TemporaryDirectory() as tmp:
         pipeline = VisitPipeline(
-            ch_store=ClickHouseStore(force_mode="fallback_json"), storage_dir=Path(tmp) / "visits"
+            ch_store=active_store, storage_dir=Path(tmp) / "visits"
         )
         started = time.perf_counter()
         view = pipeline.create_visit(
@@ -208,10 +272,16 @@ def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict
             )
         )
         vid = view.visit_id
-        for name, slot in expected["photos"].items():
-            data = (vdir / "photos" / name).read_bytes()
-            # no defer: the pipeline skips photo analysis on deferred uploads (orchestrator._ai_photo_analysis)
-            pipeline.store_photo(vid, data, name, hint_part_id=slot)
+        photo_items = [
+            ((vdir / "photos" / name).read_bytes(), name, slot, f"{vid}:photo:{name}")
+            for name, slot in expected["photos"].items()
+        ]
+        if hasattr(pipeline, "store_photos_batch"):
+            pipeline.store_photos_batch(vid, photo_items)
+        else:
+            for data, name, slot, _idem in photo_items:
+                # no defer: the pipeline skips photo analysis on deferred uploads (orchestrator._ai_photo_analysis)
+                pipeline.store_photo(vid, data, name, hint_part_id=slot)
         transcript.setdefault("source", "external_stt")
         env = D2EventEnvelope(
             event_id=f"ab-{vid}-t1",
@@ -225,7 +295,17 @@ def run_visit(visit: str, mode: str, visits_dir: Path = ROOT / "visits") -> dict
         out = pipeline.get_checklist_y(vid).model_dump(mode="json")
         records = pipeline._get_state(vid).fact_store.all_records()
         elapsed = time.perf_counter() - started
-    return score(expected, out, elapsed, records=records)
+    scored = score(expected, out, elapsed, records=records)
+    if write_clickhouse:
+        _record_ab_eval_run(
+            active_store,
+            suite_id=suite_id,
+            visit=visit,
+            visit_id=vid,
+            mode=mode,
+            result=scored,
+        )
+    return scored
 
 
 def score(expected: dict, view: dict, elapsed: float, records: dict[str, Any] | None = None) -> dict:
@@ -281,14 +361,54 @@ def score(expected: dict, view: dict, elapsed: float, records: dict[str, Any] | 
     }
 
 
-def main() -> int:
+def _build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--modes", default="native,ai_layer")
     ap.add_argument("--out", default="ab_result.json")
     ap.add_argument("--visits-dir", type=Path, default=ROOT / "visits")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--write-clickhouse",
+        action="store_true",
+        help="Record A/B eval runs into ClickHouse eval_runs via record_eval_run().",
+    )
+    ap.add_argument(
+        "--clickhouse-mode",
+        default="fallback_json",
+        choices=["cloud", "local", "fallback_json"],
+        help="ClickHouse store backend tier (default: fallback_json).",
+    )
+    ap.add_argument(
+        "--suite-id",
+        default="ab-fact-source-v1",
+        help="Suite identifier logged to ClickHouse eval_runs.",
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = _build_arg_parser()
+    args = ap.parse_args(argv)
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
-    results = {m: {v: run_visit(v, m, args.visits_dir) for v in VISITS} for m in modes}
+    ch_store = (
+        ClickHouseStore(force_mode=args.clickhouse_mode)
+        if args.write_clickhouse
+        else None
+    )
+    results = {
+        m: {
+            v: run_visit(
+                v,
+                m,
+                args.visits_dir,
+                ch_store=ch_store,
+                clickhouse_mode=args.clickhouse_mode,
+                write_clickhouse=args.write_clickhouse,
+                suite_id=args.suite_id,
+            )
+            for v in VISITS
+        }
+        for m in modes
+    }
     Path(args.out).write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     print(format_report(results, modes))
     return 0

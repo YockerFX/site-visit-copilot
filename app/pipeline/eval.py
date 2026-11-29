@@ -82,6 +82,11 @@ _RULE_CHECK_KEY_TOKENS: tuple[str, ...] = (
     "conflict",
 )
 
+# Estimated cost telemetry for ClickHouse mv_decision_calibration & eval_runs.
+ESTIMATED_DECISION1_INPUT_TOKENS: int = 3300
+ESTIMATED_DECISION1_CALL_COST_USD: float = 0.00033
+BASELINE_ALL_LLM_COST_PER_CALL_USD: float = 0.045
+
 _REONIC_TRANSCRIPT_DEFAULTS: dict[str, tuple[str, D1Intake]] = {
     "reonic_transcript_1": (
         "transcript-1.json",
@@ -123,10 +128,7 @@ _REONIC_TRANSCRIPT_DEFAULTS: dict[str, tuple[str, D1Intake]] = {
 
 
 def _is_mock_gemini() -> bool:
-    raw = os.environ.get("MOCK_GEMINI")
-    if raw is not None:
-        return raw.strip() == "1"
-    return config.MOCK_GEMINI
+    return config.is_mock_gemini()
 
 
 def _normalize_label(value: Any) -> str:
@@ -244,8 +246,8 @@ def _validate_strict_export(
     errors: list[str] = []
     try:
         ReonicStrictExport.model_validate(strict_export.model_dump(mode="python"))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"ReonicStrictExport validation failed: {exc}")
+    except Exception as exc:  # noqa: BLE001 - capture any strict export schema error into eval report
+        errors.append(f"ReonicStrictExport validation failed: {type(exc).__name__}")
 
     template_item_ids: set[str] = set()
     for block in checklist_y.blocks:
@@ -753,6 +755,7 @@ def evaluate_gold_calibration(
         bucket["prob_sum"] += p_val
 
         if write_clickhouse and ch_store is not None:
+            is_first = ch_events_logged == 0
             ch_store.log_decision_event(
                 call_id=call_id,
                 visit_id=view.visit_id,
@@ -762,12 +765,14 @@ def evaluate_gold_calibration(
                 question_type="noul" if fact.ground_truth_bool is not None else "choice",
                 predicted_label=str(scored["predicted_label"]),
                 predicted_prob=p_val,
-                is_first_in_call=(ch_events_logged == 0),
+                is_first_in_call=is_first,
                 call_latency_ms=1,
-                input_tokens=0,
+                input_tokens=ESTIMATED_DECISION1_INPUT_TOKENS if is_first else 0,
                 output_tokens=0,
-                cost_usd=0.0,
-                baseline_all_llm_cost_usd=0.0,
+                cost_usd=ESTIMATED_DECISION1_CALL_COST_USD if is_first else 0.0,
+                baseline_all_llm_cost_usd=(
+                    BASELINE_ALL_LLM_COST_PER_CALL_USD if is_first else 0.0
+                ),
                 is_correct=is_ok,
                 ground_truth_label=fact.ground_truth_label,
             )
@@ -1021,78 +1026,73 @@ def _write_eval_run_to_clickhouse(
     model_name: str,
     prompt_version: str = "d3-compiled-v1",
 ) -> bool:
-    """Persist one eval case row into ClickHouse ``eval_runs`` (live client or fallback)."""
+    """Persist one eval case row into ClickHouse ``eval_runs`` via ``record_eval_run``."""
+    details_json = json.dumps(
+        {
+            "case_id": case_result["case_id"],
+            "silent_by_default_pass": case_result["silent_by_default_pass"],
+            "strict_export_valid": case_result["strict_export_valid"],
+            "vnb_match": case_result["vnb_match"],
+        },
+        ensure_ascii=False,
+    )
+    visit_id = str(case_result["visit_id"])
+    field_accuracy = float(case_result["field_accuracy"])
+    flag_recall = float(case_result["flag_recall"])
+    false_positives = int(case_result["false_positives"])
+    hallucinated_fields = int(case_result["hallucinated_fields"])
+    latency_ms = round(float(case_result["latency_ms"]))
+    raw_cost = case_result.get("cost_usd")
+    cost_usd = (
+        round(float(raw_cost), 8)
+        if raw_cost is not None and float(raw_cost) > 0.0
+        else ESTIMATED_DECISION1_CALL_COST_USD
+    )
+
+    recorder = getattr(ch_store, "record_eval_run", None)
+    if callable(recorder):
+        try:
+            recorder(
+                suite_id=suite_id,
+                visit_id=visit_id,
+                model_name=model_name,
+                prompt_version=prompt_version,
+                field_accuracy=field_accuracy,
+                flag_recall=flag_recall,
+                false_positives=false_positives,
+                hallucinated_fields=hallucinated_fields,
+                latency_ms=latency_ms,
+                cost_usd=cost_usd,
+                details_json=details_json,
+            )
+            return True
+        except Exception as exc:  # noqa: BLE001 - ClickHouse telemetry errors must fall back cleanly without failing eval
+            log.warning(
+                "ClickHouse record_eval_run failed; checking fallback double: %s",
+                type(exc).__name__,
+            )
+
+    # Fallback only for custom test doubles lacking record_eval_run().
     row = {
         "run_id": f"eval-{uuid.uuid4().hex[:12]}",
         "suite_id": suite_id,
-        "visit_id": str(case_result["visit_id"]),
+        "visit_id": visit_id,
         "model_name": model_name,
         "prompt_version": prompt_version,
-        "field_accuracy": float(case_result["field_accuracy"]),
-        "flag_recall": float(case_result["flag_recall"]),
-        "false_positives": int(case_result["false_positives"]),
-        "hallucinated_fields": int(case_result["hallucinated_fields"]),
-        "latency_ms": round(float(case_result["latency_ms"])),
-        "cost_usd": 0.0,
-        "details_json": json.dumps(
-            {
-                "case_id": case_result["case_id"],
-                "silent_by_default_pass": case_result["silent_by_default_pass"],
-                "strict_export_valid": case_result["strict_export_valid"],
-                "vnb_match": case_result["vnb_match"],
-            },
-            ensure_ascii=False,
-        ),
+        "field_accuracy": field_accuracy,
+        "flag_recall": flag_recall,
+        "false_positives": false_positives,
+        "hallucinated_fields": hallucinated_fields,
+        "latency_ms": latency_ms,
+        "cost_usd": cost_usd,
+        "details_json": details_json,
     }
-
-    if isinstance(ch_store, ClickHouseStore):
-        client = getattr(ch_store, "_client", None)
-        if client is not None:
-            try:
-                client.insert(
-                    table="eval_runs",
-                    data=[
-                        [
-                            row["run_id"],
-                            row["suite_id"],
-                            row["visit_id"],
-                            row["model_name"],
-                            row["prompt_version"],
-                            row["field_accuracy"],
-                            row["flag_recall"],
-                            row["false_positives"],
-                            row["hallucinated_fields"],
-                            row["latency_ms"],
-                            row["cost_usd"],
-                            row["details_json"],
-                        ]
-                    ],
-                    column_names=[
-                        "run_id",
-                        "suite_id",
-                        "visit_id",
-                        "model_name",
-                        "prompt_version",
-                        "field_accuracy",
-                        "flag_recall",
-                        "false_positives",
-                        "hallucinated_fields",
-                        "latency_ms",
-                        "cost_usd",
-                        "details_json",
-                    ],
-                )
-                return True
-            except Exception as exc:  # noqa: BLE001
-                log.warning("ClickHouse eval_runs insert failed; writing to fallback: %s", type(exc).__name__)
-        fallback = getattr(ch_store, "_fallback", None)
-        if isinstance(fallback, InMemorySeedFallback):
-            fallback._eval_runs.append(row)
-            return True
-        return False
-
     if isinstance(ch_store, InMemorySeedFallback):
         ch_store._eval_runs.append(row)
+        return True
+    fallback = getattr(ch_store, "_fallback", None)
+    if isinstance(fallback, InMemorySeedFallback):
+        fallback._eval_runs.append(row)
         return True
     return False
 
@@ -1216,6 +1216,36 @@ def run_eval_suite(
     }
 
 
+def _check_strict_thresholds(
+    summary: dict[str, Any],
+    *,
+    min_accuracy: float = 0.90,
+) -> list[str]:
+    """Return a list of threshold violations across all evaluated fixture cases."""
+    failures: list[str] = []
+    for case in summary.get("cases") or []:
+        cid = str(case.get("case_id") or "unknown")
+        if float(case.get("field_accuracy", 0.0)) < min_accuracy:
+            failures.append(
+                f"{cid}: field_accuracy={case.get('field_accuracy')} < {min_accuracy}"
+            )
+        if float(case.get("flag_recall", 0.0)) < 1.0:
+            failures.append(f"{cid}: flag_recall={case.get('flag_recall')} < 1.0")
+        if int(case.get("hallucinated_fields", 0)) > 0:
+            failures.append(
+                f"{cid}: hallucinated_fields={case.get('hallucinated_fields')} > 0"
+            )
+        if int(case.get("false_critical_flags", 0)) > 0:
+            failures.append(
+                f"{cid}: false_critical_flags={case.get('false_critical_flags')} > 0"
+            )
+        if not bool(case.get("strict_export_valid", False)):
+            failures.append(f"{cid}: strict_export_valid=False")
+        if not bool(case.get("silent_by_default_pass", False)):
+            failures.append(f"{cid}: silent_by_default_pass=False")
+    return failures
+
+
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run Reonic Site Visit Copilot evaluation suite and 10-bin ECE calibration."
@@ -1267,6 +1297,22 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional path to write full JSON summary output.",
     )
+    parser.add_argument(
+        "--mock",
+        action="store_true",
+        help="Force deterministic offline MOCK_GEMINI=1 mode before executing the suite.",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Return exit code 1 if any fixture case fails accuracy, recall, hallucination, or export thresholds.",
+    )
+    parser.add_argument(
+        "--min-accuracy",
+        type=float,
+        default=0.90,
+        help="Minimum per-case field_accuracy required when --strict is enabled (default: 0.90).",
+    )
     return parser
 
 
@@ -1274,6 +1320,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point for ``python -m app.pipeline.eval``."""
     parser = _build_arg_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.mock:
+        os.environ["MOCK_GEMINI"] = "1"
 
     summary = run_eval_suite(
         fixtures_dir=args.fixtures_dir,
@@ -1285,6 +1334,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         suite_id=args.suite_id,
     )
 
+    strict_failures = _check_strict_thresholds(summary, min_accuracy=args.min_accuracy)
+    summary["strict_failures"] = strict_failures
+    summary["strict_passed"] = len(strict_failures) == 0
+
     if args.output_json is not None:
         args.output_json.parent.mkdir(parents=True, exist_ok=True)
         args.output_json.write_text(
@@ -1293,6 +1346,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))
+    if args.strict and strict_failures:
+        return 1
     return 0
 
 

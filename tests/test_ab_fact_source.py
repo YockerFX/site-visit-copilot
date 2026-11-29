@@ -140,3 +140,127 @@ def test_format_report_prints_indented_candidates_under_differs_and_wrong():
 
     trace_lines = format_trace_lines(row_diff_wrong)
     assert len(trace_lines) == 3
+
+
+def test_ab_fact_source_cli_parser_and_record_eval_run(tmp_path, monkeypatch):
+    from eval import ab_fact_source
+
+    parser = ab_fact_source._build_arg_parser()
+    parsed = parser.parse_args(
+        [
+            "--modes",
+            "ai_layer",
+            "--write-clickhouse",
+            "--clickhouse-mode",
+            "fallback_json",
+            "--suite-id",
+            "ab-ci-suite",
+            "--out",
+            str(tmp_path / "ab.json"),
+        ]
+    )
+    assert parsed.modes == "ai_layer"
+    assert parsed.write_clickhouse is True
+    assert parsed.clickhouse_mode == "fallback_json"
+    assert parsed.suite_id == "ab-ci-suite"
+
+    recorded = []
+
+    class _SpyStore:
+        engine_mode = "fallback_json"
+
+        def record_eval_run(self, **kwargs):
+            recorded.append(kwargs)
+            return {"recorded": True}
+
+    ok = ab_fact_source._record_ab_eval_run(
+        _SpyStore(),
+        suite_id="ab-ci-suite",
+        visit="demo-lindenweg",
+        visit_id="visit-123",
+        mode="ai_layer",
+        result={
+            "elapsed_s": 2.5,
+            "scored": 20,
+            "correct": 18,
+            "hallucinated": 0,
+            "unscorable": 2,
+            "flags_raised": ["TRGS519-CORRUGATED"],
+            "flag_rows": [
+                {"expected": "asbestos", "found": True},
+                {"expected": "missing_hak", "found": False},
+            ],
+        },
+    )
+    assert ok is True
+    assert len(recorded) == 1
+    assert recorded[0]["suite_id"] == "ab-ci-suite"
+    assert recorded[0]["prompt_version"] == "fact_source:ai_layer"
+    assert recorded[0]["field_accuracy"] == 0.9
+    assert recorded[0]["flag_recall"] == 0.5
+    assert recorded[0]["latency_ms"] == 2500
+
+    # Verify batch path is chosen when pipeline exposes store_photos_batch.
+    vdir = tmp_path / "visits" / "mini-visit"
+    (vdir / "photos").mkdir(parents=True)
+    (vdir / "photos" / "roof.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (vdir / "expected.json").write_text(
+        '{"items": {"building.year": {"status": "filled", "value": 1972}}, '
+        '"photos": {"roof.jpg": "roof_overview"}, "flags": []}',
+        encoding="utf-8",
+    )
+    (vdir / "transcript.json").write_text(
+        '{"segments": [{"speaker": "consultant", "text": "Hallo", "time_seconds": 1.0}]}',
+        encoding="utf-8",
+    )
+
+    batch_calls = []
+
+    class _FakeFactStore:
+        def all_records(self):
+            return {}
+
+    class _FakeState:
+        fact_store = _FakeFactStore()
+
+    class _FakeView:
+        visit_id = "v-batch-1"
+
+        def model_dump(self, mode="json"):
+            return {"canonical_facts": [], "flags": []}
+
+    class _BatchPipeline:
+        def __init__(self, ch_store, storage_dir):
+            self.ch_store = ch_store
+            self.storage_dir = storage_dir
+
+        def create_visit(self, intake):
+            return _FakeView()
+
+        def store_photos_batch(self, vid, photo_items):
+            batch_calls.append((vid, len(photo_items), photo_items[0][1], photo_items[0][2]))
+
+        def sync_events(self, vid, req):
+            return None
+
+        def get_checklist_y(self, vid):
+            return _FakeView()
+
+        def _get_state(self, vid):
+            return _FakeState()
+
+    monkeypatch.setattr(ab_fact_source, "VisitPipeline", _BatchPipeline)
+    spy_store = _SpyStore()
+    recorded.clear()
+    res = ab_fact_source.run_visit(
+        "mini-visit",
+        "ai_layer",
+        visits_dir=tmp_path / "visits",
+        ch_store=spy_store,
+        write_clickhouse=True,
+        suite_id="ab-batch-suite",
+    )
+    assert batch_calls == [("v-batch-1", 1, "roof.jpg", "roof_overview")]
+    assert res["hallucinated"] == 0
+    assert len(recorded) == 1
+    assert recorded[0]["suite_id"] == "ab-batch-suite"
