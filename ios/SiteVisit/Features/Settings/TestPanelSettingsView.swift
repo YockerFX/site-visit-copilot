@@ -212,7 +212,7 @@ struct TestPanelSettingsView: View {
                     #if targetEnvironment(simulator)
                     let placeholder = "http://localhost:8000"
                     #else
-                    let placeholder = "http://10.6.67.39:8000"
+                    let placeholder = "http://<mac-ip>:8000"
                     #endif
 
                     TextField(placeholder, text: config.voiceBackendBaseURLString)

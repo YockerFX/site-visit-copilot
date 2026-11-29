@@ -1,4 +1,4 @@
-// Ported from Matteomio16/AI-vision-duo core/processors.py via site-visit-copilot CaptureAssist.
+// Credit: algorithm adapted from core/processors.py in the Matteomio16/AI-vision-duo repository.
 // Pure Swift + optional CoreVideo Y-plane adapter.
 
 import Foundation

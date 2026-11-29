@@ -99,18 +99,6 @@ struct ChecklistYSummaryDTO: Codable, Sendable {
     let total_items: Int?
 }
 
-struct ItemPatchDTO: Codable, Sendable {
-    let expected_item_revision: Int?
-    let actor: String
-    let action: String
-    let part_id: String?
-    let text_value: String?
-    let selected_part_id: String?
-    let checked: Bool?
-    let attachment_ids: [String]?
-    let note: String?
-}
-
 struct FlagPatchDTO: Codable, Sendable {
     let status: String
     let actor: String
