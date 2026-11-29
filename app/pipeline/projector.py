@@ -1321,8 +1321,10 @@ class ChecklistProjector:
                     for item in segment.items:
                         if item.item_type != "Image" or not item.visible:
                             continue
+                        # Reonic marks the HAK photo optional, but grid registration needs it.
+                        must_have = item.canonical_key == "pv_grid.service_connection_box_photo"
                         for part in item.parts:
-                            if not (part.required and part.status == FieldStatus.MISSING):
+                            if not ((part.required or must_have) and part.status == FieldStatus.MISSING):
                                 continue
                             _append_flag(
                                 FlagView(

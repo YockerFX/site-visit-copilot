@@ -45,8 +45,6 @@ Seen in `--fast` (2026-11-29):
 
 - `KFW458-UMFELD` raises a critical flag on `missing-photos` (1996 house) that no expected flag
   covers: counted as a false positive.
-- No MISSING-PHOTO flag for the house connection box (HAK): the Reonic checklist has no HAK photo
-  item (demo-lindenweg, missing-photos).
 - `listed-neighbour`: the listed building is read from the voice, but neither the
   `HERITAGE-DENKMALSCHUTZ` flag nor the TA Laerm noise flag fires, because the German distance
   ("drei Meter, hoechstens vier") is not extracted offline.

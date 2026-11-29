@@ -110,7 +110,6 @@
     "hak_photo"
   ],
   "known_failures": [
-    "photo.hak_photo: the Reonic checklist has no house-connection-box photo item, so the pipeline raises no MISSING-PHOTO flag for it (same gap as demo-lindenweg)",
     "customer.timeline / customer.consumption_kwh: German phrasing ('in zwei bis drei Monaten', '4.200 Kilowattstunden') is only extracted by the LLM path, not by the offline parser"
   ]
 }
