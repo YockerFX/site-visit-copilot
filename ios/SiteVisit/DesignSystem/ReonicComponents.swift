@@ -36,7 +36,7 @@ struct ReonicPrimaryButton: View {
             )
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .disabled(isDisabled || isLoading)
     }
 }
@@ -72,7 +72,7 @@ struct ReonicSecondaryButton: View {
             .background(Capsule().fill(ReonicTheme.Colors.secondarySurface))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .disabled(isDisabled)
     }
 }
@@ -102,7 +102,7 @@ struct ReonicTertiaryButton: View {
             .frame(maxWidth: .infinity, minHeight: minHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.reonicPressable)
         .accessibilityLabel(accessibilityLabelText ?? title)
     }
 }
@@ -146,10 +146,10 @@ struct JobTypeTagRow: View {
             ForEach(jobTypes) { type in
                 HStack(spacing: 5) {
                     Image(systemName: type.systemImage)
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .accessibilityHidden(true)
                     Text(type.displayName)
-                        .font(.footnote.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                 }
                 .foregroundStyle(ReonicTheme.Colors.textBody)
                 .padding(.horizontal, 10)
@@ -170,11 +170,11 @@ struct StatusBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: systemImage)
-                .font(.footnote.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(foreground)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.footnote.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ReonicTheme.Colors.textBody)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)

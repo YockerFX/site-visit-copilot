@@ -17,7 +17,9 @@ enum ReonicTheme {
         static let textPrimary = Color(hex: 0x1B1D20)
         static let textBody = Color(hex: 0x3F3F46)
         /// Brand zinc-500 (#71717A) darkened so it stays >= 4.5:1 on #F4F4F5 as well as on white.
-        static let textSecondary = Color(hex: 0x63636B)
+        static let textSecondary = Color(hex: 0x52525B)
+        /// Chevrons and other meaningful glyphs that must hold 3:1 on white (zinc-500, 4.8:1).
+        static let chevron = Color(hex: 0x71717A)
 
         // Status. Text-safe on white and on #F4F4F5 (>= 4.5:1). Never used alone to convey meaning.
         static let success = Color(hex: 0x047857)
@@ -37,7 +39,24 @@ enum ReonicTheme {
         static let accentIndigoTint = secondarySurface
     }
 
+    /// Spacing scale. Use these instead of ad-hoc numbers.
+    enum Spacing {
+        static let xxs: CGFloat = 4
+        static let xs: CGFloat = 8
+        static let sm: CGFloat = 12
+        static let md: CGFloat = 16
+        static let lg: CGFloat = 20
+        static let xl: CGFloat = 24
+        static let xxl: CGFloat = 32
+    }
+
     enum Metrics {
+        /// Apple HIG minimum hit area; secondary controls never go below this.
+        static let minTouchTarget: CGFloat = 44
+        /// Horizontal inset of every screen's content.
+        static let screenMargin: CGFloat = 20
+        /// Clearance so the last item stays above the floating tab bar.
+        static let tabBarClearance: CGFloat = 40
         static let minButtonHeight: CGFloat = 60
         static let primaryCTAHeight: CGFloat = 64
         static let fieldButtonHeight: CGFloat = 76

@@ -41,9 +41,9 @@ struct ReonicVisitCard: View {
     let visit: VisitSummary
 
     var body: some View {
-        ReonicCard(padding: 18) {
+        ReonicCard(padding: ReonicTheme.Spacing.lg) {
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: ReonicTheme.Spacing.xs) {
                     Text(visit.streetAddress)
                         .font(ReonicTheme.Typography.title)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
@@ -73,7 +73,7 @@ struct ReonicVisitCard: View {
 
                 Image(systemName: "chevron.right")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ReonicTheme.Colors.ring)
+                    .foregroundStyle(ReonicTheme.Colors.chevron)
                     .accessibilityHidden(true)
             }
         }

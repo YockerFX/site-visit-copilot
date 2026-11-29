@@ -15,6 +15,7 @@
 		514CC8AAC786110217C5D004 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A68469D6E08BA39A60C414 /* MainTabView.swift */; };
 		A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501298996E7B4838099F0955 /* SiteVisitApp.swift */; };
 		561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5288B4319D233E1CFA215B45 /* ReonicComponents.swift */; };
+		12B2473365E849E9EE2B4B6C /* ReonicInteraction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 800852455FD10AE5625B7C2E /* ReonicInteraction.swift */; };
 		BBCED6653F67F98C80D821CB /* ReonicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */; };
 		9313F28237EFC40002786799 /* ReonicVisitCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF03DAB2AEEB2D0F1B3E0C53 /* ReonicVisitCard.swift */; };
 		2992F3CCC37CF7C4F20355D3 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64C4C86797292F2A5726DE4 /* SignInView.swift */; };
@@ -92,6 +93,7 @@
 		95AA89E9D9D441DAD6B09C31 /* VisitListAndDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F20B9C73BBD2D62B62B673E /* VisitListAndDetailTests.swift */; };
 		A2F14F67399B01C31927AF93 /* DomainModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4087333931679C01D1E54B1B /* DomainModelsTests.swift */; };
 		3D24DC2FDF4CCDD020508B0B /* OnDeviceAITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088F069D91467CBEBEB595E6 /* OnDeviceAITests.swift */; };
+		862A652DB13CF42BCDDF9630 /* DisplayCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68BEF84B4E7CA637BF30E98 /* DisplayCopyTests.swift */; };
 		584AFE1B9158D6F0756F4FBC /* UXFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B9571E37C8FA09E5D480B3 /* UXFlowTests.swift */; };
 		8B100E6A6F73E262CB10814D /* GradiumTranscriptionAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2392D2C08F97ECAD277C6B85 /* GradiumTranscriptionAdapterTests.swift */; };
 		A5A31A9ADE0A8C530E58EDB1 /* PCM16WavEncoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48097FB2B05D6A79C7F658C6 /* PCM16WavEncoderTests.swift */; };
@@ -125,6 +127,7 @@
 		501298996E7B4838099F0955 /* SiteVisitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteVisitApp.swift; sourceTree = "<group>"; };
 		24DCE895EB831B221051B4C8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5288B4319D233E1CFA215B45 /* ReonicComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicComponents.swift; sourceTree = "<group>"; };
+		800852455FD10AE5625B7C2E /* ReonicInteraction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicInteraction.swift; sourceTree = "<group>"; };
 		65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicTheme.swift; sourceTree = "<group>"; };
 		FF03DAB2AEEB2D0F1B3E0C53 /* ReonicVisitCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReonicVisitCard.swift; sourceTree = "<group>"; };
 		D64C4C86797292F2A5726DE4 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
@@ -206,6 +209,7 @@
 		1F20B9C73BBD2D62B62B673E /* VisitListAndDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisitListAndDetailTests.swift; sourceTree = "<group>"; };
 		4087333931679C01D1E54B1B /* DomainModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainModelsTests.swift; sourceTree = "<group>"; };
 		088F069D91467CBEBEB595E6 /* OnDeviceAITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceAITests.swift; sourceTree = "<group>"; };
+		F68BEF84B4E7CA637BF30E98 /* DisplayCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayCopyTests.swift; sourceTree = "<group>"; };
 		30B9571E37C8FA09E5D480B3 /* UXFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UXFlowTests.swift; sourceTree = "<group>"; };
 		2392D2C08F97ECAD277C6B85 /* GradiumTranscriptionAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradiumTranscriptionAdapterTests.swift; sourceTree = "<group>"; };
 		48097FB2B05D6A79C7F658C6 /* PCM16WavEncoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCM16WavEncoderTests.swift; sourceTree = "<group>"; };
@@ -280,6 +284,7 @@
 			isa = PBXGroup;
 			children = (
 				5288B4319D233E1CFA215B45 /* ReonicComponents.swift */,
+				800852455FD10AE5625B7C2E /* ReonicInteraction.swift */,
 				65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */,
 				FF03DAB2AEEB2D0F1B3E0C53 /* ReonicVisitCard.swift */,
 			);
@@ -637,6 +642,7 @@
 		533F79C767F248EDBFD12207 /* UX */ = {
 			isa = PBXGroup;
 			children = (
+				F68BEF84B4E7CA637BF30E98 /* DisplayCopyTests.swift */,
 				30B9571E37C8FA09E5D480B3 /* UXFlowTests.swift */,
 			);
 			path = UX;
@@ -767,6 +773,7 @@
 				514CC8AAC786110217C5D004 /* MainTabView.swift in Sources */,
 				A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */,
 				561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */,
+				12B2473365E849E9EE2B4B6C /* ReonicInteraction.swift in Sources */,
 				BBCED6653F67F98C80D821CB /* ReonicTheme.swift in Sources */,
 				9313F28237EFC40002786799 /* ReonicVisitCard.swift in Sources */,
 				2992F3CCC37CF7C4F20355D3 /* SignInView.swift in Sources */,
@@ -851,6 +858,7 @@
 				95AA89E9D9D441DAD6B09C31 /* VisitListAndDetailTests.swift in Sources */,
 				A2F14F67399B01C31927AF93 /* DomainModelsTests.swift in Sources */,
 				3D24DC2FDF4CCDD020508B0B /* OnDeviceAITests.swift in Sources */,
+				862A652DB13CF42BCDDF9630 /* DisplayCopyTests.swift in Sources */,
 				584AFE1B9158D6F0756F4FBC /* UXFlowTests.swift in Sources */,
 				8B100E6A6F73E262CB10814D /* GradiumTranscriptionAdapterTests.swift in Sources */,
 				A5A31A9ADE0A8C530E58EDB1 /* PCM16WavEncoderTests.swift in Sources */,
