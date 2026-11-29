@@ -346,7 +346,7 @@ struct TestPanelSettingsView: View {
 
                 HStack(spacing: 10) {
                     ReonicPrimaryButton(
-                        title: "Check Voice Server (/health)",
+                        title: "Check Server",
                         systemImage: "heart.text.square.fill",
                         minHeight: ReonicTheme.Metrics.minButtonHeight,
                         isLoading: isCheckingVoiceHealth
