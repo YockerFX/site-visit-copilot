@@ -44,7 +44,7 @@ struct TestPanelSettingsView: View {
                     Text("Backend URL")
                         .font(.caption)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    TextField("http://localhost:8000", text: Binding(
+                    TextField("https://svc-backend-4ejqoufb3a-ey.a.run.app", text: Binding(
                         get: { container.config.backendBaseURLString },
                         set: { container.config.backendBaseURLString = $0 }
                     ))
