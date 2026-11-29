@@ -743,6 +743,5 @@ struct VoiceCopilotView: View {
 }
 
 #Preview {
-    let cfg = AppConfig()
-    return VoiceCopilotView(workspace: VisitWorkspaceViewModel(config: cfg), selectedTab: .constant(.copilot))
+    VoiceCopilotView(workspace: VisitWorkspaceViewModel(config: AppConfig()), selectedTab: .constant(.home))
 }

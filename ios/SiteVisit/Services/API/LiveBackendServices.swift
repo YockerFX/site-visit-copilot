@@ -1,12 +1,60 @@
 import Foundation
 
 final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncService, @unchecked Sendable {
-    private let client: APIClient
+    let client: APIClient
     private let store: LocalStorageStore
 
     init(client: APIClient, store: LocalStorageStore = LocalStorageStore()) {
         self.client = client
         self.store = store
+    }
+
+    // MARK: - Health & Media
+
+    func pingHealth() async throws -> Bool {
+        let baseURL = await client.currentBaseURL()
+        struct HealthDTO: Decodable { let ok: Bool }
+        let res = try await client.get(APIEndpoints.health(baseURL: baseURL), as: HealthDTO.self)
+        return res.ok
+    }
+
+    func fetchPhotoData(visitId: String, photoId: String) async throws -> Data {
+        let baseURL = await client.currentBaseURL()
+        let url = APIEndpoints.photoBytes(baseURL: baseURL, visitId: visitId, photoId: photoId)
+        return try await client.fetchAuthenticatedData(url)
+    }
+
+    func uploadQueuedJob(_ job: PendingUploadJob, language: String = "de") async throws -> Bool {
+        let baseURL = await client.currentBaseURL()
+        let fileURL = URL(fileURLWithPath: job.localFilePath)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return true
+        }
+        let data = try Data(contentsOf: fileURL)
+        switch job.kind {
+        case .photo:
+            let url = APIEndpoints.uploadPhoto(baseURL: baseURL, visitId: job.visitId, deferRecompute: true)
+            _ = try await client.uploadJPEG(
+                url,
+                jpegData: data,
+                filename: job.filename,
+                hintPartId: job.slotId,
+                idempotencyKey: "ios-photo-\(job.id)"
+            )
+            return true
+        case .audio:
+            guard !data.isEmpty else { return true }
+            let url = APIEndpoints.voiceNote(baseURL: baseURL, visitId: job.visitId)
+            _ = try await client.uploadVoiceNote(
+                url,
+                wavData: data,
+                filename: job.filename,
+                language: language,
+                speaker: "consultant",
+                idempotencyKey: "ios-audio-\(job.id)"
+            )
+            return true
+        }
     }
 
     // MARK: - VisitRepository
@@ -22,7 +70,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         let baseURL = await client.currentBaseURL()
         let url = APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId)
         let dto = try await client.get(url, as: ChecklistYDTO.self)
-        return VisitAdapter.mapObjectBrief(dto)
+        return VisitAdapter.mapObjectBrief(dto, baseURL: baseURL)
     }
 
     func updateVisitStatus(visitId: String, status: VisitStatus) async {
@@ -32,22 +80,10 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
     // MARK: - ChecklistService
 
     func fetchAndLockChecklist(for visit: VisitSummary) async throws -> AuditChecklist {
-        if let persisted = await store.loadChecklist(visitId: visit.id) {
-            return persisted
-        }
-
         let baseURL = await client.currentBaseURL()
-        let checklist: AuditChecklist
-        do {
-            let packetURL = APIEndpoints.packet(baseURL: baseURL, visitId: visit.id, jobTypes: visit.jobTypes)
-            let packet = try await client.get(packetURL, as: VisitPacketDTO.self)
-            checklist = ChecklistAdapter.mapPacket(packet)
-        } catch {
-            let checklistURL = APIEndpoints.checklistY(baseURL: baseURL, visitId: visit.id)
-            let dto = try await client.get(checklistURL, as: ChecklistYDTO.self)
-            checklist = ChecklistAdapter.mapChecklistY(dto)
-        }
-
+        let checklistURL = APIEndpoints.checklistY(baseURL: baseURL, visitId: visit.id)
+        let dto = try await client.get(checklistURL, as: ChecklistYDTO.self)
+        let checklist = ChecklistAdapter.mapChecklistY(dto)
         try await store.saveChecklist(checklist)
         return checklist
     }
@@ -70,64 +106,148 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         draftFacts: [OnDeviceDraftFact]
     ) async throws -> VerificationResult {
         let baseURL = await client.currentBaseURL()
-        // Photo bytes go up first (the sync batch only carries metadata), so the backend can run
-        // vision on them; the photo id doubles as idempotency key, so a retry does not duplicate.
-        let uploadURL = APIEndpoints.uploadPhoto(baseURL: baseURL, visitId: visitId)
+
+        // 1. Upload captured photo bytes with defer_recompute=true so backend processes them in one parallel Gemini Vision batch.
+        let uploadURL = APIEndpoints.uploadPhoto(baseURL: baseURL, visitId: visitId, deferRecompute: true)
+        var serverPhotoIdsByClientId: [String: String] = [:]
         for photo in photos {
-            let data = try Data(contentsOf: photo.resolvedFileURL)
-            try await client.uploadJPEG(
+            let fileURL = photo.resolvedFileURL
+            guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
+            let data = try Data(contentsOf: fileURL)
+            let uploaded = try await client.uploadJPEG(
                 uploadURL,
                 jpegData: data,
                 filename: "\(photo.id).jpg",
                 hintPartId: photo.slotId,
                 idempotencyKey: "ios-photo-\(photo.id)"
             )
+            serverPhotoIdsByClientId[photo.id] = uploaded.photo_id
+        }
+
+        // 2. Upload continuous walkthrough audio recordings directly to /voice-note (Gradium STT + VisitPipeline ingest).
+        let voiceNoteURL = APIEndpoints.voiceNote(baseURL: baseURL, visitId: visitId)
+        for note in audioNotes {
+            let fileURL = note.resolvedFileURL
+            guard FileManager.default.fileExists(atPath: fileURL.path),
+                  let wavData = try? Data(contentsOf: fileURL),
+                  wavData.count > 44 else {
+                continue
+            }
+            _ = try await client.uploadVoiceNote(
+                voiceNoteURL,
+                wavData: wavData,
+                filename: fileURL.lastPathComponent,
+                language: "de",
+                speaker: "consultant",
+                idempotencyKey: "ios-audio-\(note.id)"
+            )
+        }
+
+        // 3. Remap optional on-device draft facts onto server-issued photo IDs and sync manual answers.
+        let remappedFacts = draftFacts.map { fact in
+            OnDeviceDraftFact(
+                id: fact.id,
+                key: fact.key,
+                value: fact.value,
+                confidence: fact.confidence,
+                sourcePhotoId: fact.sourcePhotoId.flatMap { serverPhotoIdsByClientId[$0] },
+                readableText: fact.readableText,
+                capturedAt: fact.capturedAt,
+                isValidated: false
+            )
         }
         let batch = SyncBatchEncoder.buildBatch(
             checklist: checklist,
             photos: photos,
-            audioNotes: audioNotes,
-            draftFacts: draftFacts
+            audioNotes: audioNotes.filter { !($0.transcriptPreview?.isEmpty ?? true) },
+            draftFacts: remappedFacts
         )
         let syncURL = APIEndpoints.syncBatch(baseURL: baseURL, visitId: visitId)
-        let syncResponse = try await client.post(
+        _ = try await client.post(
             syncURL,
             body: batch,
             idempotencyKey: batch.client_batch_id,
             as: SyncResponseDTO.self
         )
 
-        var flags: [FlagDTO] = []
-        if let checklistY = try? await client.get(
-            APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId),
-            as: ChecklistYDTO.self
-        ) {
-            flags = checklistY.flags ?? []
-        }
-
-        return VerificationAdapter.mapVerificationResult(
-            visitId: visitId,
-            followUps: syncResponse.followups ?? [],
-            flags: flags
+        // 4. Trigger single batch Gemini Vision + Rules + Adjudicator recompute and get authoritative ReadinessReport.
+        let processURL = APIEndpoints.processVisit(baseURL: baseURL, visitId: visitId)
+        let processed = try await client.postEmptyBody(
+            processURL,
+            idempotencyKey: "process-\(visitId)-\(UUID().uuidString)",
+            as: ProcessVisitResponseDTO.self
         )
+
+        let updatedChecklist = ChecklistAdapter.mapChecklistY(processed.checklist_y)
+        try? await store.saveChecklist(updatedChecklist)
+        return VerificationAdapter.mapReadinessReport(processed.readiness)
     }
 
     func fetchVerification(visitId: String) async throws -> VerificationResult {
         let baseURL = await client.currentBaseURL()
-        let followUps = (try? await client.get(
-            APIEndpoints.followUps(baseURL: baseURL, visitId: visitId),
-            as: [FollowUpDTO].self
-        )) ?? []
-
-        let checklistY = try await client.get(
-            APIEndpoints.checklistY(baseURL: baseURL, visitId: visitId),
-            as: ChecklistYDTO.self
+        let readiness = try await client.get(
+            APIEndpoints.readiness(baseURL: baseURL, visitId: visitId),
+            as: ReadinessReportDTO.self
         )
+        return VerificationAdapter.mapReadinessReport(readiness)
+    }
 
-        return VerificationAdapter.mapVerificationResult(
-            visitId: visitId,
-            followUps: followUps,
-            flags: checklistY.flags ?? []
+    func patchChecklistItem(
+        visitId: String,
+        slot: ChecklistSlot,
+        choice: String?,
+        textValue: String?,
+        markNotApplicable: Bool
+    ) async throws {
+        let targetItemId = slot.itemId ?? slot.id
+        let baseURL = await client.currentBaseURL()
+        let url = APIEndpoints.itemPatch(baseURL: baseURL, visitId: visitId, itemId: targetItemId)
+
+        if markNotApplicable {
+            let patch = ItemPatchDTO(
+                expected_item_revision: max(1, slot.itemRevision),
+                actor: "consultant",
+                action: "mark_not_applicable",
+                part_id: slot.partId,
+                text_value: nil,
+                selected_part_id: nil,
+                checked: nil,
+                attachment_ids: nil,
+                signer_name: nil,
+                note: slot.skipReason
+            )
+            try await client.patchEmptyResponse(url, body: patch, idempotencyKey: "patch-\(targetItemId)-\(UUID().uuidString)")
+            return
+        }
+
+        // Use shorthand payload so optimistic revision mismatches never block quick field edits.
+        struct ShorthandPatch: Encodable {
+            let value: String?
+            let resolved_by: String
+        }
+        let chosenValue = choice ?? textValue
+        try await client.patchEmptyResponse(
+            url,
+            body: ShorthandPatch(value: chosenValue, resolved_by: "consultant"),
+            idempotencyKey: "patch-\(targetItemId)-\(UUID().uuidString)"
+        )
+    }
+
+    func resolveFlag(
+        visitId: String,
+        flagId: String,
+        status: String,
+        note: String?
+    ) async throws {
+        let cleanId = flagId.hasPrefix("flag:") ? String(flagId.dropFirst(5))
+            : flagId.hasPrefix("flag-") ? String(flagId.dropFirst(5))
+            : flagId
+        let baseURL = await client.currentBaseURL()
+        let url = APIEndpoints.flagPatch(baseURL: baseURL, visitId: visitId, flagId: cleanId)
+        try await client.patchEmptyResponse(
+            url,
+            body: FlagPatchDTO(status: status, actor: "consultant", resolution_note: note),
+            idempotencyKey: "flag-\(cleanId)-\(UUID().uuidString)"
         )
     }
 
@@ -140,26 +260,10 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             overridden_issue_ids: forcePass?.overriddenIssueIds ?? []
         )
         let submitURL = APIEndpoints.submitVisit(baseURL: baseURL, visitId: visitId)
-
-        do {
-            _ = try await client.postEmptyResponse(
-                submitURL,
-                body: payload,
-                idempotencyKey: "submit-\(visitId)-\(UUID().uuidString)"
-            )
-        } catch APIClientError.httpStatus(404, _) {
-            // Spec 06 Section 4 fallback when /submit is not yet mounted on teammate server.
-            guard let forcePass else { return }
-            let note = "Field exception (\(forcePass.reason.label)): \(forcePass.note)"
-            for issueId in forcePass.overriddenIssueIds where issueId.hasPrefix("flag-") {
-                let flagId = String(issueId.dropFirst("flag-".count))
-                let patchURL = APIEndpoints.flagPatch(baseURL: baseURL, visitId: visitId, flagId: flagId)
-                try? await client.patchEmptyResponse(
-                    patchURL,
-                    body: FlagPatchDTO(status: "resolved", actor: "consultant", resolution_note: note),
-                    idempotencyKey: "flag-\(flagId)-\(UUID().uuidString)"
-                )
-            }
-        }
+        _ = try await client.postEmptyResponse(
+            submitURL,
+            body: payload,
+            idempotencyKey: "submit-\(visitId)-\(UUID().uuidString)"
+        )
     }
 }

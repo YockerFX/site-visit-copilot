@@ -19,20 +19,23 @@ final class ObjectDetailViewModel {
     }
 
     var primaryButtonTitle: String {
-        hasExistingProgress ? "Resume House Audit" : "Start House Audit"
+        hasExistingProgress ? "Continue Walkthrough" : "Start Walkthrough"
     }
 
     private let repository: VisitRepository
     private let checklistService: ChecklistService
+    private let syncService: AuditSyncService?
 
     init(
         visit: VisitSummary,
         repository: VisitRepository,
-        checklistService: ChecklistService
+        checklistService: ChecklistService,
+        syncService: AuditSyncService? = nil
     ) {
         self.visit = visit
         self.repository = repository
         self.checklistService = checklistService
+        self.syncService = syncService
     }
 
     func load() async {
@@ -41,8 +44,29 @@ final class ObjectDetailViewModel {
         _ = await (briefTask, checklistTask)
     }
 
+    func refresh() async {
+        async let briefTask: Void = loadBrief()
+        async let checklistTask: Void = forceFetchChecklist()
+        _ = await (briefTask, checklistTask)
+    }
+
     func retryChecklistLoad() async {
-        await loadOrFetchChecklist()
+        await forceFetchChecklist()
+    }
+
+    func resolveFlag(_ flag: VisitFlagItem, status: String = "confirmed", note: String? = nil) async {
+        guard let syncService else { return }
+        do {
+            try await syncService.resolveFlag(
+                visitId: visit.id,
+                flagId: flag.id,
+                status: status,
+                note: note
+            )
+            await loadBrief()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func loadBrief() async {
@@ -52,7 +76,6 @@ final class ObjectDetailViewModel {
         do {
             brief = try await repository.fetchObjectBrief(visitId: visit.id)
         } catch {
-            // Keep brief optional; job type and description from VisitSummary remain visible.
             brief = ObjectBrief(
                 visitId: visit.id,
                 objectSummary: nil,
@@ -64,6 +87,7 @@ final class ObjectDetailViewModel {
                 collectedNotes: [],
                 priorRiskHints: [],
                 pinnedPhotos: [],
+                openFlags: [],
                 isFirstTechnicalVisit: true
             )
         }
@@ -85,6 +109,20 @@ final class ObjectDetailViewModel {
             checklist = fetched
         } catch {
             checklist = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func forceFetchChecklist() async {
+        isLoadingChecklist = true
+        errorMessage = nil
+        defer { isLoadingChecklist = false }
+
+        do {
+            let fetched = try await checklistService.fetchAndLockChecklist(for: visit)
+            try await checklistService.saveChecklist(fetched)
+            checklist = fetched
+        } catch {
             errorMessage = error.localizedDescription
         }
     }

@@ -252,6 +252,145 @@ final class AdapterAndOfflineQueueTests: XCTestCase {
         XCTAssertFalse(review.riskAndConflictIssues.isEmpty)
     }
 
+    func testChecklistYBackendContractDecodesBlocksPartsAndEvidence() throws {
+        let backendJSON = """
+        {
+          "contract_version": "1.0.0",
+          "visit_id": "demo-lindenweg",
+          "checklist_id": "reonic_h360_offer_en",
+          "visit_revision": 4,
+          "intake": {
+            "postal_code": "86150",
+            "construction_year": 1968,
+            "era_bucket": "1958_1968",
+            "project_scope": ["pv", "battery", "heat_pump"],
+            "building_type": "sfh",
+            "street_address": "Lindenweg 7",
+            "city": "Augsburg",
+            "homeowner_name": "Familie Weber"
+          },
+          "blocks": [
+            {
+              "block_index": 0,
+              "name": "Roof & Exterior",
+              "visible": true,
+              "segments": [
+                {
+                  "segment_index": 0,
+                  "name": "Roof",
+                  "visible": true,
+                  "items": [
+                    {
+                      "item_id": "item-roof-tile",
+                      "item_type": "Radio",
+                      "title": "Roof tile type",
+                      "required": true,
+                      "visible": true,
+                      "status": "filled",
+                      "item_revision": 2,
+                      "selected_part_id": "part-frankfurt",
+                      "confidence": 0.93,
+                      "parts": [
+                        {"part_id": "part-flat", "label": "Flat tile", "required": false, "status": "missing"},
+                        {"part_id": "part-frankfurt", "label": "Frankfurt pan tile", "required": false, "status": "filled"}
+                      ],
+                      "provenance": [
+                        {"source_type": "photo", "source_id": "photo-1", "label": "Roof close-up", "photo_id": "photo-1", "confidence": 0.93}
+                      ]
+                    },
+                    {
+                      "item_id": "item-hak-img",
+                      "item_type": "Image",
+                      "title": "Service connection box",
+                      "required": true,
+                      "visible": true,
+                      "status": "missing",
+                      "parts": [
+                        {"part_id": "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0", "label": "Service connection box", "required": true, "status": "missing", "attachment_ids": []}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "flags": [
+            {
+              "flag_id": "flag-asbestos",
+              "reason": "hazard",
+              "severity": "critical",
+              "title": "Suspect asbestos garage roof",
+              "detail": "Verify corrugated roof before mounting.",
+              "status": "open"
+            }
+          ],
+          "d3_insights": []
+        }
+        """.data(using: .utf8)!
+
+        let dto = try JSONDecoder().decode(ChecklistYDTO.self, from: backendJSON)
+        let checklist = ChecklistAdapter.mapChecklistY(dto)
+        XCTAssertEqual(checklist.zones.count, 1)
+        XCTAssertEqual(checklist.zones[0].title, "Roof & Exterior")
+        XCTAssertEqual(checklist.allSlots.count, 2)
+
+        let tileSlot = checklist.allSlots[0]
+        XCTAssertEqual(tileSlot.kind, .choice)
+        XCTAssertEqual(tileSlot.selectedChoice, "Frankfurt pan tile")
+        XCTAssertEqual(tileSlot.status, .verified)
+        XCTAssertEqual(tileSlot.evidencePhotoId, "photo-1")
+
+        let hakSlot = checklist.allSlots[1]
+        XCTAssertEqual(hakSlot.kind, .photo)
+        XCTAssertEqual(hakSlot.id, "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0")
+        XCTAssertEqual(hakSlot.targetCategory, .houseConnectionBox)
+
+        let brief = VisitAdapter.mapObjectBrief(dto)
+        XCTAssertEqual(brief.openFlags.count, 1)
+        XCTAssertEqual(brief.openFlags[0].severity, .critical)
+    }
+
+    func testReadinessReportAdapterMapsBlockingAndWarnings() throws {
+        let json = """
+        {
+          "visit_id": "demo-lindenweg",
+          "visit_revision": 5,
+          "is_ready_to_leave": false,
+          "recommended_action": "capture_missing_photos",
+          "summary_message": "1 required photo still missing.",
+          "completion_pct": 62.5,
+          "total_items": 40,
+          "filled_items": 25,
+          "missing_required_items": 2,
+          "missing_required_photos": 1,
+          "open_conflicts": 1,
+          "open_critical_flags": 1,
+          "pending_photo_analysis": 0,
+          "blocking_issues": [
+            {
+              "issue_id": "flag:asbestos",
+              "severity": "critical",
+              "category": "hazard",
+              "title": "Suspect asbestos roof",
+              "detail": "Check garage roof.",
+              "item_id": null,
+              "part_id": null,
+              "flag_id": "asbestos",
+              "blocking": true
+            }
+          ],
+          "warnings": [],
+          "submission_status": "in_progress"
+        }
+        """.data(using: .utf8)!
+
+        let report = try JSONDecoder().decode(ReadinessReportDTO.self, from: json)
+        let result = VerificationAdapter.mapReadinessReport(report)
+        XCTAssertEqual(result.outcome, .actionRequired)
+        XCTAssertTrue(result.hasBlockingIssues)
+        XCTAssertEqual(result.riskAndConflictIssues.count, 1)
+    }
+
     private func makeTestJPEGWithEXIF() throws -> Data {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let context = CGContext(

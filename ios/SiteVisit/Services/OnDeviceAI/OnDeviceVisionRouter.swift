@@ -1,7 +1,19 @@
 import Foundation
 
+final class DisabledOnDeviceVisionEngine: OnDeviceVisionService, @unchecked Sendable {
+    let engineName = "Off (Backend Vision)"
+    let isReady = false
+
+    func prepare() async throws {}
+
+    func analyze(jpegData: Data, activeChecklist: AuditChecklist) async throws -> VisionRecognitionResult {
+        .empty(engineName: engineName, latencyMilliseconds: 0)
+    }
+}
+
 final class OnDeviceVisionRouter: OnDeviceVisionService, @unchecked Sendable {
     private let preferenceProvider: @Sendable () -> OnDeviceAIEnginePreference
+    private let disabledEngine: OnDeviceVisionService = DisabledOnDeviceVisionEngine()
     private let gemmaEngine: OnDeviceVisionService
     private let appleVisionEngine: OnDeviceVisionService
     private let mockEngine: OnDeviceVisionService
@@ -20,6 +32,8 @@ final class OnDeviceVisionRouter: OnDeviceVisionService, @unchecked Sendable {
 
     private func resolvedEngine() -> OnDeviceVisionService {
         switch preferenceProvider() {
+        case .off:
+            return disabledEngine
         case .mock:
             return mockEngine
         case .appleVisionOCR:

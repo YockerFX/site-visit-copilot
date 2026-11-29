@@ -10,21 +10,24 @@ struct PendingPhotoPreview: Equatable, Sendable {
 @MainActor
 @Observable
 final class AuditSessionViewModel {
+    static let maxAudioChunkSeconds: TimeInterval = 175.0 // ~8.4 MiB WAV, safely below 15 MiB backend cap
+
     let visitId: String
     var mode: CaptureMode
-    var autoSnapEnabled = true
+    var autoSnapEnabled: Bool
     private(set) var checklist: AuditChecklist
     private(set) var capturedPhotos: [CapturedPhoto] = []
     private(set) var audioNotes: [AudioNote] = []
     private(set) var draftFacts: [OnDeviceDraftFact] = []
     private(set) var activeAlertMessage: String?
-    private(set) var aiBannerText: String = "Scanning — point at meter cabinet, heat pump, or roof"
+    private(set) var aiBannerText: String = "Take photos while talking — backend Gemini verifies all details"
     private(set) var aiState: CaptureCoachUIState = .scanning
-    private(set) var debugStatusLine: String = "Starting camera..."
+    private(set) var debugStatusLine: String = ""
     private(set) var isRecordingAudio = false
     private(set) var isTranscribingAudio = false
     private(set) var audioTranscriptionNotice: String?
     private(set) var audioDurationSeconds: TimeInterval = 0
+    private(set) var totalWalkthroughAudioSeconds: TimeInterval = 0
     private(set) var audioMeterLevel: Float = 0
     private(set) var activeRecordingZoneId: String?
     private(set) var isTorchEnabled = false
@@ -34,10 +37,15 @@ final class AuditSessionViewModel {
     var activeSlotForCamera: ChecklistSlot?
     var pendingPreviewPhoto: PendingPhotoPreview?
     var inspectingPhoto: CapturedPhoto?
+    var inspectingSlot: ChecklistSlot?
     var skipTargetSlot: ChecklistSlot?
 
+    var isLocalVisionActive: Bool {
+        localVisionEnabledProvider()
+    }
+
     var canSubmit: Bool {
-        !capturedPhotos.isEmpty || !audioNotes.isEmpty || checklist.completedAnyCount > 0
+        !capturedPhotos.isEmpty || !audioNotes.isEmpty || isRecordingAudio || checklist.completedAnyCount > 0
     }
 
     var cameraService: CameraService { _cameraService }
@@ -47,12 +55,15 @@ final class AuditSessionViewModel {
     private let _cameraService: CameraService
     private let audioRecorder: AudioRecorderService
     private let coordinator: AutoCaptureCoordinator
+    private let auditSyncServiceProvider: () -> AuditSyncService?
+    private let localVisionEnabledProvider: () -> Bool
     private let voiceTranscriptionServiceProvider: () -> VoiceTranscriptionService
     private let voiceLanguageProvider: () -> VoiceLanguage
     private let isOfflineProvider: () -> Bool
 
     private var coachTickTask: Task<Void, Never>?
     private var audioPollingTask: Task<Void, Never>?
+    private var isRotatingChunk = false
 
     init(
         visitId: String,
@@ -63,6 +74,8 @@ final class AuditSessionViewModel {
         cameraService: CameraService,
         audioRecorder: AudioRecorderService,
         visionService: OnDeviceVisionService,
+        auditSyncServiceProvider: @escaping () -> AuditSyncService? = { nil },
+        localVisionEnabledProvider: @escaping () -> Bool = { false },
         voiceTranscriptionServiceProvider: @escaping () -> VoiceTranscriptionService = { MockVoiceTranscriptionService() },
         voiceLanguageProvider: @escaping () -> VoiceLanguage = { .de },
         isOfflineProvider: @escaping () -> Bool = { false },
@@ -75,14 +88,18 @@ final class AuditSessionViewModel {
         self.offlineQueue = offlineQueue
         self._cameraService = cameraService
         self.audioRecorder = audioRecorder
+        self.auditSyncServiceProvider = auditSyncServiceProvider
+        self.localVisionEnabledProvider = localVisionEnabledProvider
         self.voiceTranscriptionServiceProvider = voiceTranscriptionServiceProvider
         self.voiceLanguageProvider = voiceLanguageProvider
         self.isOfflineProvider = isOfflineProvider
+        self.autoSnapEnabled = localVisionEnabledProvider()
         self.coordinator = AutoCaptureCoordinator(
             checklist: checklist,
             visionService: visionService,
             seedFacts: seedFacts
         )
+        self.coordinator.setAutoSnapEnabled(self.autoSnapEnabled)
 
         wireHardwareCallbacks()
     }
@@ -96,22 +113,42 @@ final class AuditSessionViewModel {
             capturedPhotos = snapshot.capturedPhotos
             audioNotes = snapshot.audioNotes
             draftFacts = snapshot.draftFacts
+            totalWalkthroughAudioSeconds = audioNotes.reduce(0) { $0 + $1.durationSeconds }
         }
     }
 
+    func applyRefreshedChecklist(_ updated: AuditChecklist) {
+        checklist = updated
+        coordinator.updateChecklist(updated)
+    }
+
     func startCameraPipeline() async {
+        let localEnabled = localVisionEnabledProvider()
+        autoSnapEnabled = localEnabled
+        coordinator.setAutoSnapEnabled(localEnabled)
+        if let liveCam = _cameraService as? LiveCameraService {
+            liveCam.setFrameAnalysisEnabled(localEnabled)
+        }
+
         await _cameraService.start()
         cameraAuthorizationDenied = _cameraService.authorizationDenied
         isTorchEnabled = _cameraService.isTorchEnabled
-        coordinator.start(at: ProcessInfo.processInfo.systemUptime)
 
-        coachTickTask?.cancel()
-        coachTickTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard let self else { break }
-                self.coordinator.tick(at: ProcessInfo.processInfo.systemUptime)
+        if localEnabled {
+            coordinator.start(at: ProcessInfo.processInfo.systemUptime)
+            coachTickTask?.cancel()
+            coachTickTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let self else { break }
+                    self.coordinator.tick(at: ProcessInfo.processInfo.systemUptime)
+                }
             }
+        } else {
+            coachTickTask?.cancel()
+            coachTickTask = nil
+            aiState = .scanning
+            aiBannerText = "Walkthrough ready — snap photos while speaking"
         }
     }
 
@@ -119,12 +156,39 @@ final class AuditSessionViewModel {
         coachTickTask?.cancel()
         coachTickTask = nil
         coordinator.stop(at: ProcessInfo.processInfo.systemUptime)
+        if let liveCam = _cameraService as? LiveCameraService {
+            liveCam.setFrameAnalysisEnabled(false)
+        }
         _cameraService.stop()
         isTorchEnabled = false
     }
 
     func switchMode(to newMode: CaptureMode) {
+        guard mode != newMode else { return }
         mode = newMode
+        if newMode == .manual {
+            // Stop camera & local AI immediately in Checklist mode so battery/CPU stay quiet.
+            stopCameraPipeline()
+        } else {
+            Task { [weak self] in
+                await self?.startCameraPipeline()
+            }
+        }
+    }
+
+    /// Starts continuous walkthrough audio automatically if not already recording.
+    func startContinuousWalkthroughAudioIfNeeded() async {
+        guard !isRecordingAudio else { return }
+        await toggleAudioRecording(zoneId: nil, slotId: nil)
+    }
+
+    /// Finalizes active walkthrough recording and stops camera before backend submission or exit.
+    func finalizeBeforeSubmit() async {
+        if isRecordingAudio {
+            await stopAndPersistActiveAudio(transcribeImmediately: false)
+        }
+        stopCameraPipeline()
+        await persistAll()
     }
 
     func toggleTorch() {
@@ -134,13 +198,20 @@ final class AuditSessionViewModel {
     }
 
     func toggleAutoSnap() {
+        guard localVisionEnabledProvider() else {
+            autoSnapEnabled = false
+            return
+        }
         autoSnapEnabled.toggle()
         coordinator.setAutoSnapEnabled(autoSnapEnabled)
+        if let liveCam = _cameraService as? LiveCameraService {
+            liveCam.setFrameAnalysisEnabled(autoSnapEnabled)
+        }
         if !autoSnapEnabled {
-            aiBannerText = "AI Auto-Snap paused — tap shutter to capture"
+            aiBannerText = "Auto-snap paused — tap shutter to capture"
             aiState = .scanning
         } else {
-            aiBannerText = "Scanning — point at meter cabinet, heat pump, or roof"
+            aiBannerText = "On-device framing assist active"
             aiState = .scanning
         }
     }
@@ -235,7 +306,8 @@ final class AuditSessionViewModel {
             }
 
             aiState = .autoCaptured
-            aiBannerText = "Saved: \((slotCategory ?? .other).displayName)"
+            aiBannerText = "Photo saved"
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
             await persistAll()
         } catch {
             activeErrorMessage = error.localizedDescription
@@ -263,6 +335,7 @@ final class AuditSessionViewModel {
             for slotIndex in checklist.zones[zoneIndex].slots.indices {
                 checklist.zones[zoneIndex].slots[slotIndex].capturedPhotoIds.removeAll { $0 == photoId }
                 if checklist.zones[zoneIndex].slots[slotIndex].capturedPhotoIds.isEmpty
+                    && checklist.zones[zoneIndex].slots[slotIndex].remoteAttachmentIds.isEmpty
                     && checklist.zones[zoneIndex].slots[slotIndex].status == .captured
                     && checklist.zones[zoneIndex].slots[slotIndex].kind == .photo {
                     checklist.zones[zoneIndex].slots[slotIndex].status = .pending
@@ -280,7 +353,7 @@ final class AuditSessionViewModel {
         if let oldSlotId {
             updateSlot(id: oldSlotId) { slot in
                 slot.capturedPhotoIds.removeAll { $0 == photoId }
-                if slot.capturedPhotoIds.isEmpty && slot.status == .captured {
+                if slot.capturedPhotoIds.isEmpty && slot.remoteAttachmentIds.isEmpty && slot.status == .captured {
                     slot.status = .pending
                 }
             }
@@ -295,98 +368,154 @@ final class AuditSessionViewModel {
 
     func toggleAudioRecording(zoneId: String?, slotId: String?) async {
         if isRecordingAudio {
+            await stopAndPersistActiveAudio(
+                zoneId: zoneId ?? activeRecordingZoneId,
+                slotId: slotId,
+                transcribeImmediately: mode == .manual
+            )
+        } else {
+            await startAudioChunk(zoneId: zoneId)
+        }
+    }
+
+    private func startAudioChunk(zoneId: String?) async {
+        do {
+            audioTranscriptionNotice = nil
+            _ = try await audioRecorder.startRecording(visitId: visitId)
+            isRecordingAudio = true
+            activeRecordingZoneId = zoneId
+            audioDurationSeconds = 0
+            audioMeterLevel = 0.2
+
             audioPollingTask?.cancel()
-            audioPollingTask = nil
-            do {
-                let recorded = try await audioRecorder.stopRecording(
-                    visitId: visitId,
-                    zoneId: zoneId ?? activeRecordingZoneId,
-                    slotId: slotId
-                )
-                isRecordingAudio = false
-                audioDurationSeconds = 0
-                audioMeterLevel = 0
-                activeRecordingZoneId = nil
+            audioPollingTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard let self, self.isRecordingAudio else { break }
+                    self.audioDurationSeconds = self.audioRecorder.elapsedSeconds
+                    self.audioMeterLevel = self.audioRecorder.meterLevel
 
-                let queued = try await offlineQueue.enqueueAudio(
-                    visitId: visitId,
-                    zoneId: recorded.zoneId,
-                    slotId: recorded.slotId,
-                    sourceURL: URL(fileURLWithPath: recorded.localFilePath),
-                    durationSeconds: recorded.durationSeconds,
-                    transcriptPreview: recorded.transcriptPreview
-                )
-                audioNotes.append(queued)
-                await persistAll()
+                    // Auto-rotate WAV chunk before approaching backend 15 MiB cap (~3 min @ 24 kHz mono PCM16).
+                    if self.audioDurationSeconds >= Self.maxAudioChunkSeconds && !self.isRotatingChunk {
+                        self.isRotatingChunk = true
+                        let currentZone = self.activeRecordingZoneId
+                        await self.stopAndPersistActiveAudio(
+                            zoneId: currentZone,
+                            slotId: nil,
+                            transcribeImmediately: false
+                        )
+                        await self.startAudioChunk(zoneId: currentZone)
+                        self.isRotatingChunk = false
+                        break
+                    }
+                }
+            }
+        } catch {
+            activeErrorMessage = error.localizedDescription
+        }
+    }
 
+    private func stopAndPersistActiveAudio(
+        zoneId: String? = nil,
+        slotId: String? = nil,
+        transcribeImmediately: Bool
+    ) async {
+        audioPollingTask?.cancel()
+        audioPollingTask = nil
+        do {
+            let recorded = try await audioRecorder.stopRecording(
+                visitId: visitId,
+                zoneId: zoneId ?? activeRecordingZoneId,
+                slotId: slotId
+            )
+            isRecordingAudio = false
+            audioDurationSeconds = 0
+            audioMeterLevel = 0
+            activeRecordingZoneId = nil
+
+            let queued = try await offlineQueue.enqueueAudio(
+                visitId: visitId,
+                zoneId: recorded.zoneId,
+                slotId: recorded.slotId,
+                sourceURL: URL(fileURLWithPath: recorded.localFilePath),
+                durationSeconds: recorded.durationSeconds,
+                transcriptPreview: recorded.transcriptPreview
+            )
+            audioNotes.append(queued)
+            totalWalkthroughAudioSeconds = audioNotes.reduce(0) { $0 + $1.durationSeconds }
+            await persistAll()
+
+            if transcribeImmediately {
                 if isOfflineProvider() {
-                    audioTranscriptionNotice = "Offline mode — WAV note saved locally for sync."
+                    audioTranscriptionNotice = "Offline — recording saved locally for sync."
                 } else {
                     await transcribeSavedAudioNote(queued)
                 }
-            } catch {
-                isRecordingAudio = false
-                activeRecordingZoneId = nil
-                activeErrorMessage = error.localizedDescription
             }
-        } else {
-            do {
-                audioTranscriptionNotice = nil
-                _ = try await audioRecorder.startRecording(visitId: visitId)
-                isRecordingAudio = true
-                activeRecordingZoneId = zoneId
-                audioDurationSeconds = 0
-                audioMeterLevel = 0.2
-
-                audioPollingTask?.cancel()
-                audioPollingTask = Task { [weak self] in
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .milliseconds(100))
-                        guard let self, self.isRecordingAudio else { break }
-                        self.audioDurationSeconds = self.audioRecorder.elapsedSeconds
-                        self.audioMeterLevel = self.audioRecorder.meterLevel
-                    }
-                }
-            } catch {
-                activeErrorMessage = error.localizedDescription
-            }
+        } catch {
+            isRecordingAudio = false
+            activeRecordingZoneId = nil
+            activeErrorMessage = error.localizedDescription
         }
     }
 
     func updateChoice(slotId: String, choice: String) async {
+        var updatedSlot: ChecklistSlot?
         updateSlot(id: slotId) { slot in
             slot.selectedChoice = choice
             slot.skipReason = nil
-            slot.status = .captured
+            slot.status = .verified
+            slot.lockedByUser = true
+            updatedSlot = slot
         }
         await persistAll()
+        if let slot = updatedSlot, !isOfflineProvider() {
+            await syncSlotPatchToBackend(slot: slot, choice: choice, textValue: nil, markNotApplicable: false)
+        }
     }
 
     func updateNumber(slotId: String, value: Double?) async {
+        var updatedSlot: ChecklistSlot?
         updateSlot(id: slotId) { slot in
             slot.numericAnswer = value
             slot.skipReason = nil
             slot.status = value == nil ? .pending : .captured
+            slot.lockedByUser = value != nil
+            updatedSlot = slot
         }
         await persistAll()
+        if let slot = updatedSlot, let value, !isOfflineProvider() {
+            await syncSlotPatchToBackend(slot: slot, choice: nil, textValue: String(value), markNotApplicable: false)
+        }
     }
 
     func updateText(slotId: String, text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updatedSlot: ChecklistSlot?
         updateSlot(id: slotId) { slot in
             slot.textAnswer = text
             slot.skipReason = nil
-            slot.status = trimmed.isEmpty ? .pending : .captured
+            slot.status = trimmed.isEmpty ? .pending : .verified
+            slot.lockedByUser = !trimmed.isEmpty
+            updatedSlot = slot
         }
         await persistAll()
+        if let slot = updatedSlot, !trimmed.isEmpty, !isOfflineProvider() {
+            await syncSlotPatchToBackend(slot: slot, choice: nil, textValue: trimmed, markNotApplicable: false)
+        }
     }
 
     func skipSlot(slotId: String, reason: String) async {
+        var updatedSlot: ChecklistSlot?
         updateSlot(id: slotId) { slot in
             slot.status = .skipped
             slot.skipReason = reason
+            updatedSlot = slot
         }
         await persistAll()
+        if let slot = updatedSlot, !isOfflineProvider() {
+            await syncSlotPatchToBackend(slot: slot, choice: nil, textValue: nil, markNotApplicable: true)
+        }
     }
 
     func addQuickTextNote(_ text: String, zoneId: String?) async {
@@ -418,7 +547,32 @@ final class AuditSessionViewModel {
         activeAlertMessage = nil
     }
 
+    func clearError() {
+        activeErrorMessage = nil
+    }
+
     // MARK: - Private Helpers
+
+    private func syncSlotPatchToBackend(
+        slot: ChecklistSlot,
+        choice: String?,
+        textValue: String?,
+        markNotApplicable: Bool
+    ) async {
+        guard let syncService = auditSyncServiceProvider() else { return }
+        do {
+            try await syncService.patchChecklistItem(
+                visitId: visitId,
+                slot: slot,
+                choice: choice,
+                textValue: textValue,
+                markNotApplicable: markNotApplicable
+            )
+        } catch {
+            // Keep local edit saved; surfaced non-destructively so consultant is never blocked.
+            activeErrorMessage = "Saved on device (sync pending: \(error.localizedDescription))"
+        }
+    }
 
     private func transcribeSavedAudioNote(_ note: AudioNote) async {
         isTranscribingAudio = true
@@ -438,8 +592,7 @@ final class AuditSessionViewModel {
                 await persistAll()
             }
         } catch {
-            // Local-first safety: keep the WAV recording saved offline and show a non-blocking notice.
-            audioTranscriptionNotice = "Saved locally; transcription skipped (\(error.localizedDescription))"
+            audioTranscriptionNotice = "Saved locally; will transcribe on submit."
         }
     }
 
@@ -465,10 +618,10 @@ final class AuditSessionViewModel {
             guard let self else { return }
             if interrupted {
                 self.aiState = .cameraLost
-                self.aiBannerText = "Camera feed interrupted — tap to retry"
+                self.aiBannerText = "Camera paused — tap to retry"
             } else {
                 self.aiState = .scanning
-                self.aiBannerText = "Camera ready — scanning for site equipment"
+                self.aiBannerText = "Camera ready"
             }
         }
 
@@ -481,24 +634,25 @@ final class AuditSessionViewModel {
     }
 
     private func handleCoordinatorEvent(_ event: AutoCaptureEvent) async {
+        guard localVisionEnabledProvider() else { return }
         switch event {
         case .coachStateChanged(let state, let phrase):
             switch state {
             case .aiming, .idle:
                 aiState = .scanning
-                aiBannerText = phrase ?? "Scanning — point at meter cabinet, heat pump, or roof"
+                aiBannerText = phrase ?? "On-device framing assist active"
             case .holdStill:
                 aiState = .holdStill
-                aiBannerText = "Hold still — focusing on equipment"
+                aiBannerText = "Hold steady..."
             case .sharp:
                 aiState = .sharp
-                aiBannerText = "Clear frame — checking equipment..."
+                aiBannerText = "Clear frame detected"
             case .saved:
                 aiState = .sharp
-                aiBannerText = "Steady frame locked — verifying..."
+                aiBannerText = "Capturing..."
             case .cameraLost:
                 aiState = .cameraLost
-                aiBannerText = "Camera feed interrupted — tap to retry"
+                aiBannerText = "Camera interrupted"
             }
         case .debugStatus(let line):
             debugStatusLine = line
@@ -540,13 +694,17 @@ final class AuditSessionViewModel {
 
     private func persistAll() async {
         coordinator.updateChecklist(checklist)
-        try? await checklistService.saveChecklist(checklist)
-        let snapshot = AuditSessionSnapshot(
-            visitId: visitId,
-            capturedPhotos: capturedPhotos,
-            audioNotes: audioNotes,
-            draftFacts: draftFacts
-        )
-        try? await offlineQueue.saveSessionSnapshot(snapshot)
+        do {
+            try await checklistService.saveChecklist(checklist)
+            let snapshot = AuditSessionSnapshot(
+                visitId: visitId,
+                capturedPhotos: capturedPhotos,
+                audioNotes: audioNotes,
+                draftFacts: draftFacts
+            )
+            try await offlineQueue.saveSessionSnapshot(snapshot)
+        } catch {
+            activeErrorMessage = "Local save error: \(error.localizedDescription)"
+        }
     }
 }

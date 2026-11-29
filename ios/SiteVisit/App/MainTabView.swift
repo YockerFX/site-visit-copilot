@@ -12,7 +12,8 @@ struct MainTabView: View {
                 NavigationStack(path: $homePath) {
                     HomeView(
                         viewModel: container.visitListViewModel,
-                        syncSnapshot: container.syncSnapshot
+                        syncSnapshot: container.syncSnapshot,
+                        isLiveBackend: !container.config.useMockBackend
                     ) { visit in
                         container.rememberVisit(visit)
                         homePath.append(.objectDetail(visit))
@@ -20,16 +21,6 @@ struct MainTabView: View {
                     .navigationDestination(for: AppRoute.self) { route in
                         destinationView(for: route, path: $homePath)
                     }
-                }
-            }
-
-            Tab(AppTab.copilot.title, systemImage: AppTab.copilot.systemImage, value: AppTab.copilot) {
-                VoiceCopilotView(
-                    workspace: container.voiceCopilotViewModel,
-                    selectedTab: $selectedTab
-                )
-                .task {
-                    await container.voiceCopilotViewModel.bootstrapIfNeeded()
                 }
             }
 
@@ -50,7 +41,35 @@ struct MainTabView: View {
             }
         }
         .tint(ReonicTheme.Colors.primaryBlue)
+        #if DEBUG
+        .task {
+            await applyDebugLaunchRouteIfRequested()
+        }
+        #endif
     }
+
+    #if DEBUG
+    private func applyDebugLaunchRouteIfRequested() async {
+        let env = ProcessInfo.processInfo.environment
+        if let tabRaw = env["SITEVISIT_INITIAL_TAB"], let tab = AppTab(rawValue: tabRaw) {
+            selectedTab = tab
+        }
+        if let autoVisitId = env["SITEVISIT_AUTO_OPEN_VISIT"], !autoVisitId.isEmpty {
+            await container.visitListViewModel.loadVisits()
+            if let visit = container.visitListViewModel.visits.first(where: { $0.id == autoVisitId }) {
+                container.rememberVisit(visit)
+                if env["SITEVISIT_AUTO_LAUNCH_WALKTHROUGH"] == "1" {
+                    if let checklist = try? await container.checklistService.fetchAndLockChecklist(for: visit) {
+                        container.rememberChecklist(checklist)
+                    }
+                    homePath = [.activeAudit(visitId: visit.id, initialMode: .auto)]
+                } else {
+                    homePath = [.objectDetail(visit)]
+                }
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func destinationView(for route: AppRoute, path: Binding<[AppRoute]>) -> some View {
@@ -59,12 +78,15 @@ struct MainTabView: View {
             ObjectDetailDestination(
                 visit: visit,
                 container: container,
-                onStartAudit: { checklist in
+                onStartAudit: { checklist, mode, focusSlotId in
                     container.rememberChecklist(checklist)
-                    path.wrappedValue.append(.activeAudit(visitId: visit.id, initialMode: .auto))
+                    path.wrappedValue.append(
+                        .activeAudit(visitId: visit.id, initialMode: mode, focusSlotId: focusSlotId)
+                    )
                 },
-                onOpenVoiceCopilot: {
-                    selectedTab = .copilot
+                onOpenReview: { checklist in
+                    container.rememberChecklist(checklist)
+                    path.wrappedValue.append(.auditReview(visitId: visit.id))
                 }
             )
 
@@ -72,16 +94,23 @@ struct MainTabView: View {
             let session = container.auditSession(for: visitId, initialMode: initialMode)
             AuditCaptureContainerView(
                 viewModel: session,
+                apiClient: container.config.useMockBackend ? nil : container.apiClient,
                 focusSlotId: focusSlotId,
                 onSaveAndExit: {
-                    Task { await container.refreshSyncSnapshot() }
+                    Task {
+                        await session.finalizeBeforeSubmit()
+                        await container.refreshSyncSnapshot()
+                    }
                     if !path.wrappedValue.isEmpty {
                         path.wrappedValue.removeLast()
                     }
                 },
                 onSubmitAudit: {
-                    Task { await container.refreshSyncSnapshot() }
-                    path.wrappedValue.append(.auditReview(visitId: visitId))
+                    Task {
+                        await session.finalizeBeforeSubmit()
+                        await container.refreshSyncSnapshot()
+                        path.wrappedValue.append(.auditReview(visitId: visitId))
+                    }
                 }
             )
 
@@ -120,11 +149,11 @@ struct MainTabView: View {
             )
 
         case .auditSubmitted(let visitId, let wasForcePassed, let reasonLabel, let note):
-            let session = container.auditSession(for: visitId, initialMode: .auto)
+            let counts = container.sessionCounts(for: visitId)
             AuditSubmittedView(
                 visit: container.visit(for: visitId),
-                photoCount: session.capturedPhotos.count,
-                audioCount: session.audioNotes.count,
+                photoCount: counts.photos,
+                audioCount: counts.audio,
                 syncSnapshot: container.syncSnapshot,
                 wasForcePassed: wasForcePassed,
                 reasonLabel: reasonLabel,
@@ -140,8 +169,8 @@ struct MainTabView: View {
 private struct ObjectDetailDestination: View {
     let visit: VisitSummary
     let container: AppContainer
-    let onStartAudit: (AuditChecklist) -> Void
-    let onOpenVoiceCopilot: () -> Void
+    let onStartAudit: (AuditChecklist, CaptureMode, String?) -> Void
+    let onOpenReview: (AuditChecklist) -> Void
 
     @State private var viewModel: ObjectDetailViewModel?
 
@@ -150,12 +179,26 @@ private struct ObjectDetailDestination: View {
             if let viewModel {
                 ObjectDetailView(
                     viewModel: viewModel,
-                    onStartAudit: {
+                    apiClient: container.config.useMockBackend ? nil : container.apiClient,
+                    auditSessionProvider: { checklist in
+                        container.rememberChecklist(checklist)
+                        return container.auditSession(for: visit.id, initialMode: .manual)
+                    },
+                    onStartWalkthrough: {
                         if let checklist = viewModel.checklist {
-                            onStartAudit(checklist)
+                            onStartAudit(checklist, .auto, nil)
                         }
                     },
-                    onOpenVoiceCopilot: onOpenVoiceCopilot
+                    onCaptureSlot: { slotId in
+                        if let checklist = viewModel.checklist {
+                            onStartAudit(checklist, .manual, slotId)
+                        }
+                    },
+                    onOpenReview: {
+                        if let checklist = viewModel.checklist {
+                            onOpenReview(checklist)
+                        }
+                    }
                 )
             } else {
                 ProgressView()

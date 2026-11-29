@@ -1,59 +1,60 @@
 import SwiftUI
 import UIKit
 
-/// Reonic iOS brand tokens aligned with the Reonic iOS Brand Guide (v2.18).
-/// Pure white canvas, 1 pt hairlines (#F0F0F2), single Indigo accent (#374BE6),
-/// FAB blue (#1C71EF), and category dots.
+/// Native iOS 18 design tokens for Reonic Site Visit Copilot.
+/// Uses semantic system backgrounds, Dynamic Type text styles, and a single
+/// calm Reonic Indigo accent (#374BE6) with semantic status colors.
 enum ReonicTheme {
     enum Colors {
-        // Surfaces & Neutrals
-        static let canvas = Color.dynamic(0xFFFFFF, 0x1B1D20)
-        static let card = Color.dynamic(0xFFFFFF, 0x2A2A2E)
-        static let fill = Color.dynamic(0xF6F6F8, 0x303136)
-        static let border = Color.dynamic(0xF0F0F2, 0x3F3F46)
-        static let tabBar = Color.dynamic(0xFAFAFC, 0x232428)
-        static let checkboxBorder = Color.dynamic(0xC9C9CF, 0x52525B)
+        // Semantic iOS Surfaces
+        static let canvas = Color(UIColor.systemGroupedBackground)
+        static let card = Color(UIColor.secondarySystemGroupedBackground)
+        static let fill = Color(UIColor.tertiarySystemFill)
+        static let border = Color(UIColor.separator).opacity(0.35)
+        static let tabBar = Color(UIColor.secondarySystemBackground)
+        static let checkboxBorder = Color(UIColor.tertiaryLabel)
 
-        // Primary Interaction Accent (Reonic Indigo)
+        // Primary Brand Accent (Reonic Indigo)
         static let primaryBlue = Color.dynamic(0x374BE6, 0x7B87F2)
-        static let primaryBluePressed = Color(hex: 0x293AC4)
+        static let primaryBluePressed = Color.dynamic(0x2A3AC4, 0x6270E8)
         static let accentIndigo = Color.dynamic(0x374BE6, 0x7B87F2)
-        static let accentIndigoTint = Color.dynamic(0xE8E9FB, 0x2A2F5C)
-        static let tabSelected = Color.dynamic(0xEDF0FF, 0x262C5A)
-        static let eventFill = Color.dynamic(0xDDE1FC, 0x262C5A)
-        static let fabBlue = Color(hex: 0x1C71EF)
+        static let accentIndigoTint = Color.dynamic(0xEEF0FD, 0x232852)
+        static let tabSelected = Color.dynamic(0xEEF0FD, 0x232852)
+        static let eventFill = Color.dynamic(0xE8EBFC, 0x262C5A)
+        static let fabBlue = Color.dynamic(0x374BE6, 0x7B87F2)
 
-        // Brand & Category Dots
-        static let navy = Color(hex: 0x071B71)
-        static let ink = Color.dynamic(0x071B71, 0xFDFDFB)
-        static let solarYellow = Color(hex: 0xF2D473)
-        static let heatloadOrange = Color(hex: 0xF54900)
-        static let travelBlue = Color(hex: 0x1C71EF)
+        // Domain & Category Accents
+        static let navy = Color.dynamic(0x0F1C4D, 0xF5F7FF)
+        static let ink = Color(UIColor.label)
+        static let solarYellow = Color(hex: 0xEAB308)
+        static let heatloadOrange = Color(hex: 0xEA580C)
+        static let travelBlue = Color(hex: 0x2563EB)
 
-        // Typography
-        static let textPrimary = Color.dynamic(0x111216, 0xFDFDFB)
-        static let textSecondary = Color.dynamic(0x6B6B70, 0xA1A1AA)
+        // Semantic Typography
+        static let textPrimary = Color(UIColor.label)
+        static let textSecondary = Color(UIColor.secondaryLabel)
+        static let textTertiary = Color(UIColor.tertiaryLabel)
 
-        // Status
-        static let success = Color(hex: 0x1EA34A)
-        static let successTint = Color.dynamic(0xE8F7EE, 0x183824)
-        static let warning = Color(hex: 0xD97706)
-        static let warningTint = Color.dynamic(0xFEF3C7, 0x3F2E14)
-        static let danger = Color(hex: 0xE43C29)
-        static let dangerTint = Color.dynamic(0xFDECEB, 0x421D1A)
-        static let nowRed = Color(hex: 0xE43C29)
-        static let neutralTint = Color.dynamic(0xF6F6F8, 0x303136)
+        // Semantic Status
+        static let success = Color(UIColor.systemGreen)
+        static let successTint = Color(UIColor.systemGreen).opacity(0.12)
+        static let warning = Color(UIColor.systemOrange)
+        static let warningTint = Color(UIColor.systemOrange).opacity(0.12)
+        static let danger = Color(UIColor.systemRed)
+        static let dangerTint = Color(UIColor.systemRed).opacity(0.12)
+        static let nowRed = Color(UIColor.systemRed)
+        static let neutralTint = Color(UIColor.tertiarySystemFill)
     }
 
     enum DomainColors {
-        static let solarTint = Color.dynamic(0xFDF6DC, 0x3E3418)
-        static let solarForeground = Color.dynamic(0x8A6300, 0xF2D473)
-        static let batteryTint = Color.dynamic(0xE8F7EE, 0x183824)
-        static let batteryForeground = Color.dynamic(0x157A37, 0x4ADE80)
-        static let electricalTint = Color.dynamic(0xE8E9FB, 0x2A2F5C)
+        static let solarTint = Color.dynamic(0xFEF9E7, 0x382F14)
+        static let solarForeground = Color.dynamic(0x9A6700, 0xFACC15)
+        static let batteryTint = Color.dynamic(0xECFDF3, 0x163522)
+        static let batteryForeground = Color.dynamic(0x15803D, 0x4ADE80)
+        static let electricalTint = Color.dynamic(0xEEF0FD, 0x232852)
         static let electricalForeground = Color.dynamic(0x374BE6, 0x99A3FA)
-        static let heatPumpTint = Color.dynamic(0xFFEDE6, 0x432014)
-        static let heatPumpForeground = Color.dynamic(0xC93C00, 0xFB923C)
+        static let heatPumpTint = Color.dynamic(0xFFF3EC, 0x402114)
+        static let heatPumpForeground = Color.dynamic(0xC2410C, 0xFB923C)
 
         static func dot(for jobType: JobType) -> Color {
             switch jobType {
@@ -83,33 +84,26 @@ enum ReonicTheme {
         }
     }
 
+    /// True Dynamic Type text styles so typography scales cleanly with iOS Accessibility settings.
     enum Typography {
-        static func sans(
-            _ size: CGFloat,
-            _ weight: Font.Weight = .regular,
-            relativeTo style: Font.TextStyle = .body
-        ) -> Font {
-            .system(size: size, weight: weight, design: .default)
-        }
-
-        static let largeTitle = sans(34, .bold, relativeTo: .largeTitle)
-        static let title = sans(28, .bold, relativeTo: .title)
-        static let section = sans(20, .bold, relativeTo: .title3)
-        static let headline = sans(17, .semibold, relativeTo: .headline)
-        static let body = sans(17, .regular, relativeTo: .body)
-        static let subhead = sans(15, .regular, relativeTo: .subheadline)
-        static let caption = sans(12, .semibold, relativeTo: .caption)
+        static let largeTitle: Font = .largeTitle.weight(.bold)
+        static let title: Font = .title2.weight(.bold)
+        static let section: Font = .title3.weight(.semibold)
+        static let headline: Font = .headline
+        static let body: Font = .body
+        static let subhead: Font = .subheadline
+        static let footnote: Font = .footnote
+        static let caption: Font = .caption.weight(.medium)
     }
 
     enum Metrics {
-        static let minButtonHeight: CGFloat = 52
-        static let primaryCTAHeight: CGFloat = 56
+        static let minButtonHeight: CGFloat = 50
+        static let primaryCTAHeight: CGFloat = 52
+        static let buttonCornerRadius: CGFloat = 12
         static let cardCornerRadius: CGFloat = 14
-        static let chipCornerRadius: CGFloat = 6
-        static let menuCornerRadius: CGFloat = 20
-        static let cardPadding: CGFloat = 14
-        static let accentStripeWidth: CGFloat = 4
-        static let fabSize: CGFloat = 56
+        static let cardPadding: CGFloat = 16
+        static let sectionSpacing: CGFloat = 20
+        static let accentStripeWidth: CGFloat = 3
     }
 }
 

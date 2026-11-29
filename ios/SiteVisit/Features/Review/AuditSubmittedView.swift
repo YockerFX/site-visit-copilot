@@ -8,89 +8,55 @@ struct AuditSubmittedView: View {
     let wasForcePassed: Bool
     let reasonLabel: String?
     let note: String?
-    let onBackToHome: () -> Void
+    let onReturnHome: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
+        List {
+            Section {
                 VStack(spacing: 12) {
                     Image(systemName: wasForcePassed ? "checkmark.shield.fill" : "checkmark.circle.fill")
-                        .font(.system(size: 68))
+                        .font(.system(size: 54))
                         .foregroundStyle(wasForcePassed ? ReonicTheme.Colors.warning : ReonicTheme.Colors.success)
 
-                    Text(wasForcePassed ? "Audit Sent with Field Exception" : "Audit Sent to Office")
+                    Text(wasForcePassed ? "Submitted with Exception" : "Visit Submitted")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                        .multilineTextAlignment(.center)
+
+                    Text(visit?.streetAddress ?? "Site Visit")
+                        .font(.subheadline)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
                 }
-                .padding(.top, 24)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+            }
 
-                ReonicAccentCard(accentColor: wasForcePassed ? ReonicTheme.Colors.warning : ReonicTheme.Colors.success) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let visit {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(visit.streetAddress)
-                                    .font(.headline)
-                                    .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                Text(visit.fullAddressLine)
-                                    .font(.subheadline)
-                                    .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                            }
-                            JobTypeTagRow(jobTypes: visit.jobTypes)
-                            Divider()
-                        }
-
-                        Label("\(photoCount) photos and \(audioCount) voice notes submitted", systemImage: "photo.stack.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ReonicTheme.Colors.textPrimary)
-
-                        let syncLine = syncSnapshot.pendingCount == 0 && syncSnapshot.isOnline
-                            ? "All files synced"
-                            : "Saved offline — uploads automatically when signal returns"
-                        Label(syncLine, systemImage: syncSnapshot.pendingCount == 0 ? "checkmark.icloud.fill" : "icloud.and.arrow.up")
-                            .font(.subheadline)
-                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
-
-                        if wasForcePassed {
-                            Divider()
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("FIELD EXCEPTION RECORD")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(ReonicTheme.Colors.warning)
-                                if let reasonLabel {
-                                    Text(reasonLabel)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                                }
-                                if let note, !note.isEmpty {
-                                    Text(note)
-                                        .font(.footnote)
-                                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                                }
-                            }
-                        }
-                    }
+            Section("Summary") {
+                LabeledContent("Photos Uploaded", value: "\(photoCount)")
+                LabeledContent("Audio Recordings", value: "\(audioCount)")
+                LabeledContent("Sync Status") {
+                    Text(syncSnapshot.isOnline && syncSnapshot.pendingCount == 0 ? "Synced" : "Queued (\(syncSnapshot.pendingCount))")
+                        .foregroundStyle(
+                            syncSnapshot.isOnline && syncSnapshot.pendingCount == 0
+                                ? ReonicTheme.Colors.success
+                                : ReonicTheme.Colors.warning
+                        )
+                }
+                if wasForcePassed, let reasonLabel {
+                    LabeledContent("Exception Reason", value: reasonLabel)
+                }
+                if let note, !note.isEmpty {
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(ReonicTheme.Colors.textSecondary)
                 }
             }
-            .padding(16)
         }
-        .background(ReonicTheme.Colors.canvas)
+        .listStyle(.insetGrouped)
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
-                Divider()
-                ReonicPrimaryButton(
-                    title: "Back to Home",
-                    systemImage: "house.fill",
-                    minHeight: ReonicTheme.Metrics.primaryCTAHeight,
-                    action: onBackToHome
-                )
+            ReonicPrimaryButton(title: "Back to Today", systemImage: "house.fill", action: onReturnHome)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            }
-            .background(ReonicTheme.Colors.card)
+                .padding(.vertical, 10)
+                .background(.bar)
         }
     }
 }
