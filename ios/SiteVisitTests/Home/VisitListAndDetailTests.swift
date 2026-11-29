@@ -123,6 +123,27 @@ final class VisitListAndDetailTests: XCTestCase {
         XCTAssertNil(vm.errorMessage)
     }
 
+    func testReloadForNewSourceDropsOldVisitsAndShowsError() async {
+        let mockRepo = StubVisitRepository()
+        mockRepo.visitsToReturn = [makeVisit(id: "demo", address: "Lindenweg 7", isCurrent: true)]
+        let liveRepo = StubVisitRepository()
+        liveRepo.shouldThrow = true
+        var useLive = false
+        let vm = VisitListViewModel(repositoryProvider: { useLive ? liveRepo : mockRepo })
+        await vm.loadVisits()
+        XCTAssertEqual(vm.visits.map(\.id), ["demo"])
+
+        // A plain refresh keeps the last good list (offline-first) ...
+        useLive = true
+        await vm.refresh()
+        XCTAssertEqual(vm.visits.map(\.id), ["demo"])
+
+        // ... but switching the backend must not show the old backend's visits.
+        await vm.reloadForNewSource()
+        XCTAssertTrue(vm.visits.isEmpty)
+        XCTAssertNotNil(vm.errorMessage)
+    }
+
     func testObjectDetailFirstVisitAndPersistentChecklistReuse() async {
         let visit = makeVisit(id: "v-first", address: "Sonnenallee 12")
         let repo = StubVisitRepository()

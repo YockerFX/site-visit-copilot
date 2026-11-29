@@ -42,6 +42,13 @@ final class VisitListViewModel {
         }
     }
 
+    /// The backend changed (Mock <-> Live): drop the old source's visits so a failing new
+    /// source shows its error instead of silently keeping the previous source's data.
+    func reloadForNewSource() async {
+        visits = []
+        await loadVisits()
+    }
+
     static func sortVisits(_ visits: [VisitSummary]) -> [VisitSummary] {
         visits.sorted { lhs, rhs in
             if lhs.isCurrentVisit != rhs.isCurrentVisit {

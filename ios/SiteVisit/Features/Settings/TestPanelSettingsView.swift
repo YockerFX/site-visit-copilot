@@ -160,7 +160,7 @@ struct TestPanelSettingsView: View {
                 .tint(ReonicTheme.Colors.primaryBlue)
                 .accessibilityIdentifier("settings.mockBackend")
                 .onChange(of: container.config.useMockBackend) { _, _ in
-                    Task { await container.visitListViewModel.refresh() }
+                    Task { await container.visitListViewModel.reloadForNewSource() }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
