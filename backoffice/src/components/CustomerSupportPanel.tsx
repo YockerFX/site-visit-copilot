@@ -11,6 +11,7 @@ import {
   Phone,
   Send,
 } from 'lucide-react'
+import { DEMO_IDS } from '@/data/demoIds'
 import { cn } from '@/lib/utils'
 import type { VisitRecord } from '@/types/visit'
 
@@ -78,7 +79,8 @@ export function CustomerSupportPanel({
         : 'Keine offenen Punkte — alle Unterlagen sind vollständig.'
 
     if (channel === 'sms') {
-      return `Hallo ${customerName}, vielen Dank für den Vor-Ort-Termin (${address})! Damit wir Ihr Angebot direkt fertigstellen können, fehlen uns noch kurz:\n${bulletText}\nHier sicher hochladen (kein Login nötig): https://upload.reonic-demo.example/${visit.orderNumber.toLowerCase()}`
+      // HACK: placeholder upload link, no real homeowner upload portal exists in this prototype
+      return `Hallo ${customerName}, vielen Dank für den Vor-Ort-Termin (${address})! Damit wir Ihr Angebot direkt fertigstellen können, fehlen uns noch kurz:\n${bulletText}\nHier sicher hochladen (kein Login nötig): https://upload.example.invalid/${visit.orderNumber.toLowerCase()}`
     }
     if (channel === 'email') {
       return `Guten Tag ${customerName},\n\nvielen Dank für den angenehmen Vor-Ort-Termin in der ${address} mit unserem Berater ${visit.consultant.name}.\n\nUm Ihr Angebot ohne zweiten Vor-Ort-Termin sauber auszuarbeiten, bitten wir kurz um folgende Ergänzung:\n${bulletText}\n\nSie können Fotos einfach direkt auf diese E-Mail antworten oder unseren Upload-Link nutzen.\n\nFreundliche Grüße\nLisa Meier · Customer Support`
@@ -89,8 +91,14 @@ export function CustomerSupportPanel({
   const activeText = customDraft ?? defaultTemplate
 
   function handleCopy() {
-    navigator.clipboard?.writeText(activeText).catch(() => {})
-    onNotify('Vorlage in Zwischenablage kopiert')
+    if (!navigator.clipboard) {
+      onNotify('Kopieren fehlgeschlagen')
+      return
+    }
+    navigator.clipboard.writeText(activeText).then(
+      () => onNotify('Vorlage in Zwischenablage kopiert'),
+      () => onNotify('Kopieren fehlgeschlagen'),
+    )
   }
 
   return (
@@ -178,7 +186,7 @@ export function CustomerSupportPanel({
               </ul>
             )}
 
-            {!hasHakPhoto && visit.id === 'demo-lindenweg' && (
+            {!hasHakPhoto && visit.id === DEMO_IDS.visitLindenweg && (
               <button
                 type="button"
                 onClick={onSimulateHakPhoto}

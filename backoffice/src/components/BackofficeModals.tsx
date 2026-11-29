@@ -408,8 +408,8 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
               <p className="flex items-center gap-1.5 text-[12px] text-[#616161]">
                 <Database className="h-3 w-3 text-[#1C71EF]" />
                 <span>
-                  {data.source === 'clickhouse_live' ? 'Live GET /api/eval (ClickHouse)' : data.source === 'backend_seed' ? 'Backend Seed-Daten (ohne ClickHouse)' : 'Demo-Fixture'} · D3
-                  p50 {data.d3_p50_latency_ms.toFixed(1)} ms
+                  {data.run_label ?? (data.source === 'clickhouse_live' ? 'Live GET /api/eval (ClickHouse)' : data.source === 'backend_seed' ? 'Backend Seed-Daten (ohne ClickHouse)' : 'Demo-Fixture')}
+                  {data.d3_p50_latency_ms != null && ` · D3 p50 ${data.d3_p50_latency_ms.toFixed(1)} ms`}
                 </span>
                 {loading && <Loader2 className="h-3 w-3 animate-spin" />}
               </p>
@@ -442,17 +442,19 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">10-Bin ECE</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1C71EF] tabular-nums">
-                {data.ece_10_bin.toFixed(3)}
+                {data.ece_10_bin != null ? data.ece_10_bin.toFixed(3) : '–'}
               </p>
+              {data.ece_10_bin == null && <span className="text-[10.5px] text-[#71717A]">nicht gemessen</span>}
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Kostenersparnis vs. All-LLM</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                -{data.cost_saved_pct.toFixed(0)} %
+                {data.cost_saved_pct != null ? `-${data.cost_saved_pct.toFixed(0)} %` : '–'}
               </p>
               <span className="text-[10.5px] text-[#71717A] tabular-nums">
-                €{data.cost_per_visit_eur.toFixed(2)} statt €
-                {data.all_llm_cost_per_visit_eur.toFixed(2)}
+                {data.cost_per_visit_eur != null && data.all_llm_cost_per_visit_eur != null
+                  ? `€${data.cost_per_visit_eur.toFixed(2)} statt €${data.all_llm_cost_per_visit_eur.toFixed(2)}`
+                  : 'nicht gemessen'}
               </span>
             </div>
           </div>
@@ -467,7 +469,12 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                 Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total}</strong>
               </span>
             </div>
-            <div className="grid grid-cols-10 items-end gap-1.5 h-24 pt-2">
+            {data.calibration_bins.length === 0 && (
+              <p className="text-[12px] text-[#71717A]">
+                In diesem Lauf nicht gemessen (Kalibrierung braucht den Lauf mit Gemini).
+              </p>
+            )}
+            <div className={`grid grid-cols-10 items-end gap-1.5 h-24 pt-2 ${data.calibration_bins.length === 0 ? 'hidden' : ''}`}>
               {data.calibration_bins.map((bin) => (
                 <div key={bin.bin_index} className="flex h-full flex-col items-center justify-end gap-1">
                   <div className="relative flex h-full w-full items-end justify-center gap-0.5">
@@ -517,7 +524,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                       {row.field_accuracy} %
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.flag_recall} %
+                      {row.flag_recall != null ? `${row.flag_recall} %` : '–'}
                     </td>
                     <td className="px-3.5 py-2.5 text-right tabular-nums">
                       {row.false_positives}
@@ -641,7 +648,7 @@ export function ReonicExportModal({
   onDownload,
   onClose,
 }: ReonicExportModalProps) {
-  const [copied, setCopied] = useState(false)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   if (!open || !payload) return null
 
@@ -691,14 +698,26 @@ export function ReonicExportModal({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(jsonText).catch(() => {})
-                  setCopied(true)
-                  window.setTimeout(() => setCopied(false), 1800)
+                  // The toast sits under this modal's backdrop, so copy feedback stays on the button.
+                  const done = (state: 'copied' | 'failed') => {
+                    setCopyState(state)
+                    window.setTimeout(() => setCopyState('idle'), 1800)
+                  }
+                  if (!navigator.clipboard) {
+                    done('failed')
+                    return
+                  }
+                  navigator.clipboard.writeText(jsonText).then(
+                    () => done('copied'),
+                    () => done('failed'),
+                  )
                 }}
                 className="shopify-pill-btn text-[12.5px]"
               >
-                {copied ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? 'Kopiert' : 'Kopieren'}</span>
+                {copyState === 'copied' ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>
+                  {copyState === 'copied' ? 'Kopiert' : copyState === 'failed' ? 'Kopieren fehlgeschlagen' : 'Kopieren'}
+                </span>
               </button>
               <button
                 type="button"

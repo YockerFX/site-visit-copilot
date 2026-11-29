@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { AlertCircle, Circle, Sparkles } from 'lucide-react'
+import { DEMO_IDS } from '@/data/demoIds'
 import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
 import {
   ApiClientError,
@@ -65,8 +66,6 @@ import type {
   WorkspaceRoleView,
 } from '@/types/visit'
 
-// Reonic ImagePart 'Service connection box (HAK)' (app/mappings/reonic_h360_offer_en.json).
-const HAK_REONIC_PART_ID = 'd9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0'
 
 // Timeline group label for events created during this session.
 function todayGroupLabel(): string {
@@ -164,7 +163,7 @@ function hydrateDemoVisits(): VisitRecord[] {
     const vdeInsight = preview.d3_insights.find((d) => d.tier === 'VNB_TAB_PROFILE')
     const asbestosInsight = preview.d3_insights.find((d) => d.tier === 'RISK_PRIOR')
     const enrichedFlags = v.flags.map((f) => {
-      if (f.id === 'flag_meter_cabinet' && vdeInsight) {
+      if (f.id === DEMO_IDS.flagMeterCabinet && vdeInsight) {
         return {
           ...f,
           d3FactId: vdeInsight.d3_fact_id,
@@ -172,7 +171,7 @@ function hydrateDemoVisits(): VisitRecord[] {
           flagStatus: f.resolved ? ('resolved' as const) : ('open' as const),
         }
       }
-      if (f.id === 'flag_asbestos' && asbestosInsight) {
+      if (f.id === DEMO_IDS.flagAsbestos && asbestosInsight) {
         return {
           ...f,
           d3FactId: asbestosInsight.d3_fact_id,
@@ -210,7 +209,7 @@ function nowTimeString(): string {
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
-export function App() {
+function App() {
   const [visits, setVisits] = useState<VisitRecord[]>(hydrateDemoVisits)
   const [activeVisitId, setActiveVisitId] = useState<string>(INITIAL_VISITS[0].id)
   const [roleView, setRoleView] = useState<WorkspaceRoleView>('overview')
@@ -295,7 +294,7 @@ export function App() {
     }
   }, [activeId, activeIsLive])
 
-  // Bootstrap live visits from Matteo's backend when VITE_API_URL is configured
+  // Bootstrap live visits from the backend when VITE_API_URL is configured
   useEffect(() => {
     if (!isBackendConfigured()) return
     let cancelled = false
@@ -444,7 +443,7 @@ export function App() {
         setRoleView('overview')
         setEditMode(false)
         setApiBannerError(null)
-        notify(`Live-Besuch erstellt (${mapped.d3Insights?.length ?? 0} ClickHouse D3 Karten)`)
+        notify(`Live-Besuch erstellt (${mapped.d3Insights?.length ?? 0} Risiko-Hinweise)`)
         return
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Backend-Fehler'
@@ -882,7 +881,7 @@ export function App() {
     )
   }
 
-  // Flag disposition + live ClickHouse Bayesian Flywheel update (75.0% -> 77.3% animation!)
+  // Flag disposition + live ClickHouse posterior update (e.g. 75.0% -> 77.3%)
   async function handlePatchFlagStatus(
     flagId: string,
     status: 'confirmed' | 'dismissed' | 'resolved',
@@ -902,7 +901,7 @@ export function App() {
         }
         const fresh = await fetchChecklistY(visit.id)
         updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
-        notify(`Flag ${status} — ClickHouse Flywheel aktualisiert`)
+        notify(`Hinweis ${status} — Wahrscheinlichkeit aktualisiert`)
         return
       } catch (err) {
         setApiBannerError(
@@ -924,7 +923,7 @@ export function App() {
           if (!matches) return card
           const { updatedCard, flywheel } = applyBayesianFlywheelUpdate(card, status)
           flashD3Card(card.d3_fact_id)
-          flywheelToast = `ClickHouse Flywheel: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (PLZ ${curr.customer.postalCode})`
+          flywheelToast = `Lernt aus Bestätigungen: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} % (PLZ ${curr.customer.postalCode})`
           return updatedCard
         })
       }
@@ -990,13 +989,13 @@ export function App() {
           kind: 'flag',
           role: 'planner',
           author: 'M. Weber (Planung)',
-          text: `ClickHouse Flywheel (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
+          text: `Lernt aus Bestätigungen (${card.norm_ref ?? card.tier}): ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %.`,
         },
         ...curr.timeline,
       ],
     }))
     notify(
-      `ClickHouse Flywheel: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
+      `Lernt aus Bestätigungen: ${(flywheel.posterior_before * 100).toFixed(1)} % → ${(flywheel.posterior_after * 100).toFixed(1)} %`,
     )
   }
 
@@ -1004,7 +1003,7 @@ export function App() {
     try {
       const blob = await (await fetch('/demo-photos/demo-lindenweg/08_hak_service_connection_box.jpg')).blob()
       const file = new File([blob], '08_hak_service_connection_box.jpg', { type: 'image/jpeg' })
-      await uploadVisitPhoto(visit.id, file, HAK_REONIC_PART_ID)
+      await uploadVisitPhoto(visit.id, file, DEMO_IDS.hakReonicPartId)
       const fresh = await fetchChecklistY(visit.id)
       updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
       setApiBannerError(null)
@@ -1075,7 +1074,7 @@ export function App() {
           return item
         }),
         flags: curr.flags.map((f) =>
-          f.id === 'flag_hak_missing' ? { ...f, resolved: true, flagStatus: 'resolved' } : f,
+          f.id === DEMO_IDS.flagHakMissing ? { ...f, resolved: true, flagStatus: 'resolved' } : f,
         ),
         timeline: [
           {
@@ -1306,8 +1305,10 @@ export function App() {
     if (isBackendConfigured() && visit.isLiveBackend) {
       try {
         payload = await fetchReonicStrictExport(visit.id)
-      } catch {
+      } catch (err) {
+        console.warn('reonic export fallback to local build', err instanceof Error ? err.message : err)
         payload = buildStrictReonicExport(visit)
+        notify('Backend nicht erreichbar – lokaler Export angezeigt')
       }
     } else {
       payload = buildStrictReonicExport(visit)
@@ -1336,10 +1337,13 @@ export function App() {
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, pack)
       const kb = (pack.byte_size / 1024).toFixed(1)
       notify(`Offline Sync-Pack geladen (${kb} KB < 150 KB)`)
-    } catch {
+    } catch (err) {
+      console.warn('sync pack fallback to local build', err instanceof Error ? err.message : err)
       const fallback = buildLocalSyncPack(visit)
       triggerDownloadJson(`${visit.orderNumber.toLowerCase()}-sync-pack.json`, fallback)
-      notify(`Offline Sync-Pack geladen (${(fallback.byte_size / 1024).toFixed(1)} KB)`)
+      notify(
+        `Backend nicht erreichbar – lokales Sync-Pack geladen (${(fallback.byte_size / 1024).toFixed(1)} KB)`,
+      )
     }
   }
 
