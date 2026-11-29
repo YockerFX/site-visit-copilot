@@ -35,7 +35,7 @@ Nothing is a black box. One click lets the planner trust the photo and lock the 
 
 Under the hood, grounding is enforced in code, and hazard triggers run as explicit German installation rules logged to ClickHouse — not prompt vibes.
 
-To prove it catches real risks without spamming simple visits, we run a five-visit synthetic benchmark in ClickHouse: full hazard recall on Lindenweg 7, zero false modular triggers on our clean new-build fixture, and honest failure tracking where a closed cover hides the main fuse.
+To prove it catches real risks without spamming simple visits, we run a five-visit synthetic benchmark with live Gemini: 82 of 85 checklist answers correct, all six expected flags on Lindenweg 7, no false flags on the clean new-build, and every miss listed in the README, including one invented answer.
 
 A lean static core when a house is simple, automatic guardrails before anything expensive slips through, and every consultant walks the house like Uwe. Full source code, setup, and evals are in our public GitHub repo. Thanks for watching.
 ```

@@ -259,7 +259,32 @@ CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_
 
 ### Eval results
 
-Measured on our own 5 fictional test visits (`eval/visits/`); small sample, not a general accuracy claim. Run on 2026-11-29 in **offline mock mode (`MOCK_GEMINI=1`, no Gemini)** with:
+Measured on our own 5 fictional test visits (`eval/visits/`); small sample, not a general accuracy claim, and some visits were used to tune the extractors.
+
+**Live run** (2026-11-29, real Gemini models, default thinking):
+
+```bash
+uv run --env-file .env python eval/eval.py
+```
+
+| Visit | Fields correct | Flags found | False critical flags | Invented answers |
+| :--- | :---: | :---: | :---: | :---: |
+| dark-basement | 12/13 | 1/1 | 0 | 1 |
+| demo-lindenweg | 25/26 | 6/6 | 2 | 0 |
+| listed-neighbour | 13/13 | 1/3 | 0 | 0 |
+| missing-photos | 19/19 | 4/4 | 1 | 0 |
+| new-build-clean | 13/14 | 0/0 | 0 | 0 |
+| **Total** | **82/85 (96 %)** | **12/14** | **3** | **1** |
+
+Misses in this run, unedited:
+- Invented answer: `hot_water.tank_present` on dark-basement, read as "Hot water storage tank" where the expected answer is needs_human.
+- Wrong: timeline "In 6-12 months" instead of "In 4-6 months", and meter type `digital_mme` instead of `smart_imsys`.
+- Missed flags: the listed building and the missing heat pump spot photo (listed-neighbour).
+- False critical flags: `TALAERM-WA-40DB` and `VDE4100-SCREW-FUSE` (demo-lindenweg), `EEG9-SOLARSPITZEN` (missing-photos).
+
+Same live run with `GEMINI_THINKING_LEVEL=low`: 80/85 (94 %), 12/14 flags, 4 false critical flags, 3 invented answers. That is worse, so the switch stays off.
+
+**Offline run** (2026-11-29, mock mode `MOCK_GEMINI=1`, no Gemini):
 
 ```bash
 uv run python eval/eval.py --fast
@@ -274,7 +299,7 @@ uv run python eval/eval.py --fast
 | new-build-clean | 5/14 | 0/0 | 0 | 0 |
 | **Total** | **52/85 (61 %)** | **6/14** | **1** | **0** |
 
-Of the 85 scored items, 17/46 expected filled/conflict items and 35/39 expected empty (missing/needs_human) items are correct. Offline mode runs no photo triage and no LLM extraction (only the offline transcript parser, rules and D3 priors), so empty items score well and filled items poorly by construction. Each visit lists its expected failures under `known_failures` in its `expected.json`; the eval prints them. Live numbers depend on the Gemini models and are not stated here.
+Of the 85 scored items, 17/46 expected filled/conflict items and 35/39 expected empty (missing/needs_human) items are correct. Offline mode runs no photo triage and no LLM extraction (only the offline transcript parser, rules and D3 priors), so empty items score well and filled items poorly by construction. Each visit lists its expected failures under `known_failures` in its `expected.json`; the eval prints them. Live numbers depend on the Gemini models; see the live run above.
 
 ### Limitations
 
