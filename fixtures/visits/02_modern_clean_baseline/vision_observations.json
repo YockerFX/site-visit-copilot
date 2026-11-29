@@ -1,0 +1,65 @@
+[
+  {
+    "photo_id": "photo_01_modern_roof_clean",
+    "model_used": "gemini-4-neon",
+    "detected_slot_part_ids": [
+      "842e9534-7f80-452a-b4af-4f8159b44e9a",
+      "a21f5534-2048-4635-9a47-4786677b58da"
+    ],
+    "extracted_facts": {
+      "pv.roof_tile_type": "Flat tile",
+      "roof.asbestos_suspect": false
+    },
+    "quality_scores": {
+      "no_reflections": 0.95,
+      "good_brightness": 0.93,
+      "no_fingers_shadows": 0.97
+    },
+    "hazards_detected": [],
+    "door_closed_detected": false,
+    "retake_recommended": false,
+    "confidence": 0.96
+  },
+  {
+    "photo_id": "photo_02_modern_cabinet_open",
+    "model_used": "gemini-4-neon",
+    "detected_slot_part_ids": [
+      "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5",
+      "99f5a523-c637-4204-a0f9-2b7cf5a1cb3f"
+    ],
+    "extracted_facts": {
+      "electrical.meter_cabinet_replacement": "No",
+      "meter_cabinet.sls_present": true,
+      "meter_cabinet.apz_status": "apz_present",
+      "pv_grid.meter_change_needed": "No",
+      "grid.enwg_14a_module": "Module 1",
+      "grid.control_box_connection": "EEBUS (digital)"
+    },
+    "quality_scores": {
+      "no_reflections": 0.94,
+      "good_brightness": 0.92,
+      "no_fingers_shadows": 0.96
+    },
+    "hazards_detected": [],
+    "door_closed_detected": false,
+    "retake_recommended": false,
+    "confidence": 0.95
+  },
+  {
+    "photo_id": "photo_03_modern_utility_tank",
+    "model_used": "gemini-4-neon",
+    "detected_slot_part_ids": ["a154952f-5a94-4b6b-b528-904b8e5683f7"],
+    "extracted_facts": {
+      "hp.hot_water_supply": "Hot water storage tank"
+    },
+    "quality_scores": {
+      "no_reflections": 0.94,
+      "good_brightness": 0.93,
+      "no_fingers_shadows": 0.96
+    },
+    "hazards_detected": [],
+    "door_closed_detected": false,
+    "retake_recommended": false,
+    "confidence": 0.95
+  }
+]
