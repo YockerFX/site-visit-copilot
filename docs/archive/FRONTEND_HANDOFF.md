@@ -2,8 +2,8 @@
 
 > **Owner:** Matteo Mio (`app/contracts/` + `app/pipeline/` + ClickHouse `D3` Engine)
 > **Consumers:** **Vlad** (Part 1 — Backoffice & Mobile UI/UX) · **Sami** (Part 2 — Co-pilot, Vision, Photos, Voice, Chat, Transcripts)
-> **Source of Truth in Python:** [`app/contracts/common.py`](../app/contracts/common.py), [`app/contracts/reonic_schema.py`](../app/contracts/reonic_schema.py), [`app/contracts/ui_views.py`](../app/contracts/ui_views.py), [`app/contracts/d2_ingest.py`](../app/contracts/d2_ingest.py)
-> **Reonic UUID Map:** [`app/mappings/reonic_h360_offer_en.json`](../app/mappings/reonic_h360_offer_en.json) (76 items, 18 `ImagePart` slots, 8 exact Block 2 <-> Block 3 deduplicated canonical keys)
+> **Source of Truth in Python:** [`app/contracts/common.py`](../../app/contracts/common.py), [`app/contracts/reonic_schema.py`](../../app/contracts/reonic_schema.py), [`app/contracts/ui_views.py`](../../app/contracts/ui_views.py), [`app/contracts/d2_ingest.py`](../../app/contracts/d2_ingest.py)
+> **Reonic UUID Map:** [`app/mappings/reonic_h360_offer_en.json`](../../app/mappings/reonic_h360_offer_en.json) (76 items, 18 `ImagePart` slots, 8 exact Block 2 <-> Block 3 deduplicated canonical keys)
 
 Every TypeScript interface and JSON example below is mirrored **1-to-1** from the frozen v1.0.0 Pydantic v2 models. You can build and mock your entire UI and Co-pilot independently today with zero backend blocking.
 

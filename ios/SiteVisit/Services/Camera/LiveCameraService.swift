@@ -36,11 +36,21 @@ final class LiveCameraService: NSObject, CameraService {
 
     // Accessed strictly on `videoQueue`
     private nonisolated(unsafe) var isConfigured = false
+    private nonisolated(unsafe) var frameAnalysisActive = false
     private nonisolated(unsafe) var videoDevice: AVCaptureDevice?
     private nonisolated(unsafe) var photoContinuation: CheckedContinuation<Data, Error>?
     private var notificationObservers: [NSObjectProtocol] = []
 
     var previewSession: AVCaptureSession? { session }
+
+    func setFrameAnalysisEnabled(_ enabled: Bool) {
+        videoQueue.async { [weak self] in
+            self?.frameAnalysisActive = enabled
+            if !enabled {
+                self?.frameGate.reset()
+            }
+        }
+    }
 
     override init() {
         super.init()
@@ -131,6 +141,11 @@ final class LiveCameraService: NSObject, CameraService {
                     continuation.resume(throwing: CameraServiceError.cameraUnavailable)
                     return
                 }
+                if self.photoContinuation != nil {
+                    // Reject overlapping shutter taps cleanly instead of leaking the prior continuation.
+                    continuation.resume(throwing: CameraServiceError.captureFailed)
+                    return
+                }
                 self.photoContinuation = continuation
                 let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
                 self.photoOutput.capturePhoto(with: settings, delegate: self)
@@ -146,6 +161,8 @@ final class LiveCameraService: NSObject, CameraService {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
 
+        // Keep continuous AVAudioSession walkthrough recording uninterrupted while snapping photos.
+        session.automaticallyConfiguresApplicationAudioSession = false
         session.sessionPreset = .photo
 
         guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
@@ -218,6 +235,9 @@ extension LiveCameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
+        // When on-device local vision assist is OFF (default), skip all frame CPU/GPU work.
+        guard frameAnalysisActive else { return }
+
         let now = ProcessInfo.processInfo.systemUptime
         frameArrivedSink?(now)
 

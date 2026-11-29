@@ -200,7 +200,7 @@ def test_ab_fact_source_cli_parser_and_record_eval_run(tmp_path, monkeypatch):
     assert recorded[0]["flag_recall"] == 0.5
     assert recorded[0]["latency_ms"] == 2500
 
-    # Verify batch path is chosen when pipeline exposes store_photos_batch.
+    # run_visit goes through eval.common.run_through_pipeline and records the scored run.
     vdir = tmp_path / "visits" / "mini-visit"
     (vdir / "photos").mkdir(parents=True)
     (vdir / "photos" / "roof.jpg").write_bytes(b"\xff\xd8\xff\xd9")
@@ -216,40 +216,11 @@ def test_ab_fact_source_cli_parser_and_record_eval_run(tmp_path, monkeypatch):
 
     batch_calls = []
 
-    class _FakeFactStore:
-        def all_records(self):
-            return {}
+    def _fake_run_through_pipeline(vdir_arg, expected, transcript, **kwargs):
+        batch_calls.append((vdir_arg.name, len(expected["photos"]), kwargs["event_prefix"]))
+        return {"visit_id": "v-batch-1", "canonical_facts": [], "flags": []}, {}, 0.1
 
-    class _FakeState:
-        fact_store = _FakeFactStore()
-
-    class _FakeView:
-        visit_id = "v-batch-1"
-
-        def model_dump(self, mode="json"):
-            return {"canonical_facts": [], "flags": []}
-
-    class _BatchPipeline:
-        def __init__(self, ch_store, storage_dir):
-            self.ch_store = ch_store
-            self.storage_dir = storage_dir
-
-        def create_visit(self, intake):
-            return _FakeView()
-
-        def store_photos_batch(self, vid, photo_items):
-            batch_calls.append((vid, len(photo_items), photo_items[0][1], photo_items[0][2]))
-
-        def sync_events(self, vid, req):
-            return None
-
-        def get_checklist_y(self, vid):
-            return _FakeView()
-
-        def _get_state(self, vid):
-            return _FakeState()
-
-    monkeypatch.setattr(ab_fact_source, "VisitPipeline", _BatchPipeline)
+    monkeypatch.setattr(ab_fact_source, "run_through_pipeline", _fake_run_through_pipeline)
     spy_store = _SpyStore()
     recorded.clear()
     res = ab_fact_source.run_visit(
@@ -260,7 +231,7 @@ def test_ab_fact_source_cli_parser_and_record_eval_run(tmp_path, monkeypatch):
         write_clickhouse=True,
         suite_id="ab-batch-suite",
     )
-    assert batch_calls == [("v-batch-1", 1, "roof.jpg", "roof_overview")]
+    assert batch_calls == [("mini-visit", 1, "ab")]
     assert res["hallucinated"] == 0
     assert len(recorded) == 1
     assert recorded[0]["suite_id"] == "ab-batch-suite"

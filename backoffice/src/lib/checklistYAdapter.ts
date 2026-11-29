@@ -18,6 +18,86 @@ import type {
   VisitRecord,
 } from '@/types/visit'
 
+// Reonic Checklist X canonical UUIDs for quick-action matching across standalone and live modes.
+export const HAK_REONIC_PART_ID = 'd9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0'
+export const HAK_REONIC_ITEM_ID = '2dd18f63-5bfd-474b-81d0-f7a8f4ebc287'
+export const HOT_WATER_REONIC_ITEM_ID = 'b4da743f-5a00-4b3f-b8d5-2a2760ad8a3a'
+export const HOT_WATER_STORAGE_TANK_PART_ID = '9bf40ee2-5231-49c2-af35-8b44eccbd5eb'
+
+const HAK_TEXT_RE = /\bhak\b|hausanschluss|service connection box/i
+const HOT_WATER_TEXT_RE = /hot[_ ]?water|warmwasser/i
+
+export function isHakSlot(slot: Pick<PhotoSlotDef, 'id' | 'label'>): boolean {
+  return slot.id === 'slot_hak' || slot.id === HAK_REONIC_PART_ID || HAK_TEXT_RE.test(slot.label)
+}
+
+export function isHakPhotoRecord(
+  photo: Pick<PhotoRecord, 'slotId' | 'slotLabel' | 'linkedItemIds'>,
+): boolean {
+  return (
+    photo.slotId === 'slot_hak' ||
+    photo.slotId === HAK_REONIC_PART_ID ||
+    photo.linkedItemIds.includes(HAK_REONIC_ITEM_ID) ||
+    photo.linkedItemIds.includes('photo_house_connection_box') ||
+    HAK_TEXT_RE.test(photo.slotLabel)
+  )
+}
+
+export function isHakItem(
+  item: Pick<ChecklistItem, 'id' | 'label' | 'canonicalKey' | 'parts'>,
+): boolean {
+  return (
+    item.id === 'photo_house_connection_box' ||
+    item.id === HAK_REONIC_ITEM_ID ||
+    item.canonicalKey === 'pv_grid.service_connection_box_photo' ||
+    Boolean(item.parts?.some((p) => p.part_id === HAK_REONIC_PART_ID)) ||
+    HAK_TEXT_RE.test(item.label)
+  )
+}
+
+export function isHakMissingFlag(
+  flag: Pick<VisitFlag, 'id' | 'itemId' | 'partId' | 'ruleCode' | 'reason' | 'title' | 'text'>,
+): boolean {
+  if (flag.id === 'flag_hak_missing') return true
+  if (flag.partId === HAK_REONIC_PART_ID || flag.id.includes(HAK_REONIC_PART_ID)) return true
+  if (
+    flag.itemId === HAK_REONIC_ITEM_ID ||
+    flag.itemId === 'photo_house_connection_box'
+  ) {
+    return true
+  }
+  const isMissingPhoto = flag.ruleCode === 'MISSING-PHOTO' || flag.reason === 'missing_photo'
+  return isMissingPhoto && HAK_TEXT_RE.test(`${flag.title} ${flag.text}`)
+}
+
+export function isHotWaterItem(
+  item: Pick<ChecklistItem, 'id' | 'label' | 'canonicalKey'>,
+): boolean {
+  return (
+    item.id === 'hot_water_supply' ||
+    item.id === HOT_WATER_REONIC_ITEM_ID ||
+    item.canonicalKey === 'hp.hot_water_supply' ||
+    HOT_WATER_TEXT_RE.test(item.label)
+  )
+}
+
+export function isHotWaterConflictFlag(
+  flag: Pick<VisitFlag, 'id' | 'itemId' | 'kind' | 'reason' | 'ruleCode' | 'title' | 'text'>,
+): boolean {
+  if (flag.id === 'flag_hot_water') return true
+  if (flag.ruleCode && /CONFLICT.*HOT[_-]?WATER/i.test(flag.ruleCode)) return true
+  const isConflict =
+    flag.kind === 'conflict' ||
+    flag.reason === 'conflict' ||
+    flag.reason === 'post_edit_evidence_conflict'
+  if (!isConflict) return false
+  return (
+    flag.itemId === HOT_WATER_REONIC_ITEM_ID ||
+    flag.itemId === 'hot_water_supply' ||
+    HOT_WATER_TEXT_RE.test(`${flag.title} ${flag.text}`)
+  )
+}
+
 const BLOCK_COLORS: Array<ChecklistBlock['color']> = ['amber', 'sky', 'emerald', 'violet', 'slate']
 
 const BUILDING_LABELS: Record<BuildingType, string> = {
@@ -42,7 +122,7 @@ function formatSeconds(sec?: number | null): string | undefined {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
 }
 
-export function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[]): EvidenceItem[] {
+function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[]): EvidenceItem[] {
   return badges.map((b) => {
     const isPhoto = b.source_type === 'photo' || Boolean(b.photo_id)
     return {
@@ -58,6 +138,8 @@ export function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[])
       sourceType: b.source_type,
       confidence: b.confidence,
       capturedAt: b.captured_at,
+      bbox: b.bbox ?? null,
+      candidateValue: b.candidate_value ?? null,
     }
   })
 }
@@ -107,6 +189,15 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
   const items: ChecklistItem[] = []
   const photoSlots: PhotoSlotDef[] = []
   const photoMap = new Map<string, PhotoRecord>()
+  const photoBboxById = new Map<string, number[]>()
+
+  for (const fact of view.canonical_facts) {
+    for (const p of fact.provenance) {
+      if (p.photo_id && p.bbox && p.bbox.length === 4 && !photoBboxById.has(p.photo_id)) {
+        photoBboxById.set(p.photo_id, p.bbox)
+      }
+    }
+  }
 
   for (const block of view.blocks) {
     const blockId = `block-${block.block_index}`
@@ -115,6 +206,11 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
       for (const item of segment.items) {
         const mappedStatus = mapItemStatus(item)
         const evidence = provenanceToEvidence(view.visit_id, item.provenance)
+        for (const p of item.provenance) {
+          if (p.photo_id && p.bbox && p.bbox.length === 4 && !photoBboxById.has(p.photo_id)) {
+            photoBboxById.set(p.photo_id, p.bbox)
+          }
+        }
 
         items.push({
           id: item.item_id,
@@ -131,6 +227,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
           note: item.description || undefined,
           source: item.locked_by_user ? 'user' : 'pipeline',
           lockedByUser: item.locked_by_user,
+          canonicalKey: item.canonical_key ?? null,
           itemRevision: item.item_revision,
           origin: item.origin,
           visible: item.visible && item.status !== 'hidden',
@@ -174,6 +271,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
                   },
                   aiSummary: item.description || part.label,
                   linkedItemIds: [item.item_id],
+                  bbox: photoBboxById.get(attId) ?? null,
                 })
               }
             }
@@ -198,6 +296,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
           quality: { ok: true, issues: [] },
           aiSummary: `${fact.canonical_key}: ${String(fact.normalized_value ?? fact.value ?? '')}`,
           linkedItemIds: fact.linked_item_ids,
+          bbox: p.bbox ?? photoBboxById.get(p.photo_id) ?? null,
         })
       }
     }
@@ -231,7 +330,37 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
 
   const scopeSummary = view.intake.project_scope.map((s) => SCOPE_LABELS[s] ?? s).join(' + ')
   const street =
-    view.intake.street_address || view.intake.visit_label || `PLZ ${view.intake.postal_code}`
+    view.summary.street_address?.trim() ||
+    view.intake.street_address?.trim() ||
+    view.summary.title?.trim() ||
+    view.intake.visit_label?.trim() ||
+    `PLZ ${view.intake.postal_code}`
+  const displayTitle =
+    view.summary.title?.trim() ||
+    view.summary.street_address?.trim() ||
+    view.intake.street_address?.trim() ||
+    view.intake.visit_label?.trim() ||
+    `PLZ ${view.intake.postal_code}`
+  const homeownerName =
+    view.summary.homeowner_name?.trim() ||
+    view.intake.homeowner_name?.trim() ||
+    view.intake.visit_label?.trim() ||
+    `Objekt ${view.intake.postal_code}`
+  const scheduledDate = view.summary.scheduled_date ?? view.intake.scheduled_date
+  const scheduledWindow = view.summary.scheduled_window ?? view.intake.scheduled_window
+  const scheduledLabel = [scheduledDate, scheduledWindow].filter(Boolean).join(' · ')
+  const jobDescription =
+    view.summary.job_description?.trim() || view.intake.job_description?.trim() || ''
+  const createdDate = new Date(view.summary.created_at)
+  const fallbackCreatedLabel = Number.isNaN(createdDate.getTime())
+    ? view.summary.created_at
+    : createdDate.toLocaleString('de-DE', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
   const year =
     view.intake.construction_year ?? eraBucketToApproxYear(view.summary.era_bucket)
 
@@ -242,21 +371,20 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
         ? 'in_clarification'
         : 'needs_review'
 
+  const submissionCompleteness =
+    view.summary.submission_status === 'exception' || view.summary.missing_required_items > 0
+      ? 'exception'
+      : 'complete'
+
   return {
     id: view.visit_id,
     orderNumber: `V-${view.visit_id.slice(-4).toUpperCase()}`,
-    title: street,
-    createdAtLabel: new Date(view.summary.created_at).toLocaleString('de-DE', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    title: displayTitle,
+    createdAtLabel: scheduledLabel || fallbackCreatedLabel,
     sourceLabel: `Live Backend · rev ${view.visit_revision}`,
     scopeSummary,
     reviewStatus,
-    submissionCompleteness: view.summary.missing_required_items > 0 ? 'exception' : 'complete',
+    submissionCompleteness,
     workflowStage:
       reviewStatus === 'approved'
         ? 'offer_ready'
@@ -266,10 +394,11 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     currentOwnerId: reviewStatus === 'in_clarification' ? 'cs-lisa' : 'planner-christoph',
     nextActionSummary:
       view.homeowner_followup_draft ||
+      jobDescription ||
       `${view.summary.filled_items}/${view.summary.total_items} Felder belegt · ${view.summary.open_flags_count} offene Flags.`,
     lastActivityLabel: `Rev. ${view.visit_revision} · ${view.summary.sync_state}`,
     handoffTasks: [],
-    notes: view.homeowner_followup_draft || '',
+    notes: view.homeowner_followup_draft || jobDescription || '',
     tags: [
       ...view.intake.project_scope.map((s) => SCOPE_LABELS[s]),
       `PLZ ${view.intake.postal_code}`,
@@ -277,7 +406,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
       ...(view.summary.vnb_name ? [view.summary.vnb_name] : []),
     ],
     customer: {
-      name: view.intake.visit_label || `Objekt ${view.intake.postal_code}`,
+      name: homeownerName,
       projectCode: `REO-${view.visit_id.slice(0, 6).toUpperCase()}`,
       visitCountLabel: `${view.checklist_type} · v${view.contract_version}`,
       email: 'kunde@example.de',

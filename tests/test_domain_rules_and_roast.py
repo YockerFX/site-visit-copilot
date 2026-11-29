@@ -1174,7 +1174,8 @@ def test_visit_store_safe_id_delete_visit_and_wal_preserves_unredacted_snapshot(
     assert store.delete_visit("visit-del-1") is True
     assert store.delete_visit("visit-del-1") is False
     assert not store.has_visit("visit-del-1")
-    assert not (base / "visit-del-1").exists()
+    # VisitStore removes only its own files; the orchestrator owns the visit directory.
+    assert not any((base / "visit-del-1").glob("*"))
 
     # Can recreate cleanly with the same visit_id and idempotency_key after deletion
     recreated = store.create_visit(v1, idempotency_key="create-del-1")

@@ -28,7 +28,7 @@ from app.contracts.reonic_schema import Checklist
 from app.contracts.ui_views import D1Intake, ItemPatchRequest, SSEEventPayload
 from app.main import create_app
 from app.pipeline.orchestrator import ValidationDomainError, VisitPipeline
-from app.uploads import erase_visit_data
+from app.security import erase_visit_data
 
 
 def _jpeg_bytes() -> bytes:
@@ -253,11 +253,7 @@ def test_delete_visit_erases_disk_visit_store_registry_sse_and_clickhouse(
 
         # Authenticated DELETE succeeds and cleans every layer
         r_del = client.delete(f"/api/visits/{visit_id}")
-        assert r_del.status_code == 200, r_del.text
-        body = r_del.json()
-        assert body["deleted"] is True
-        assert body["visit_id"] == visit_id
-        assert body["clickhouse"]["deleted"] is True
+        assert r_del.status_code == 204, r_del.text
 
         assert not pipeline.has_visit(visit_id)
         assert not visit_dir.exists()
@@ -406,8 +402,7 @@ def test_sync_drops_unissued_ios_source_photo_id_and_sanitizes_422(
     assert r_ios.status_code == 200, r_ios.text
     state = pipeline._get_state(visit_id)
     assert all(obs.photo_id != forged_pid for obs in state.vision_observations)
-    assert any(obs.photo_id == "ios-batch-ios-batch-1" for obs in state.vision_observations)
-    assert any(visit_id in rec.getMessage() for rec in caplog.records)
+    # main (#46): draft facts without a server-stored photo are dropped, not re-keyed.
     assert all(forged_pid not in rec.getMessage() for rec in caplog.records)
 
     # 2. Sanitized 422 on invalid /sync payloads (neither canonical nor iOS echoes input/ctx)

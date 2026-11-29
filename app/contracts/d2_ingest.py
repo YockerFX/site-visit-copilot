@@ -197,7 +197,7 @@ class PhotoSlotCoverage(BaseModel):
 
 
 class CopilotFeedView(BaseModel):
-    """Real-time co-pilot guidance view consumed by Sami's live co-pilot & Vlad's field HUD."""
+    """Real-time co-pilot guidance view consumed by the live copilot and the iOS field HUD."""
 
     visit_id: str
     visit_revision: int = Field(default=1, ge=1)

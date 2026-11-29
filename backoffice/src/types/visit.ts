@@ -1,3 +1,5 @@
+// UI view model rendered by the backoffice components. Wire shapes from the backend live in
+// reonic-contracts.ts and are mapped into this model by lib/checklistYAdapter.ts.
 import type {
   CanonicalFactView,
   ChecklistItemType,
@@ -74,6 +76,8 @@ export interface EvidenceItem {
   confidence?: number | null
   capturedAt?: string | null
   photoId?: string | null
+  bbox?: number[] | null
+  candidateValue?: string | null
 }
 
 export interface ConflictOption {
@@ -101,6 +105,7 @@ export interface ChecklistItem {
   lockedByUser?: boolean
   conflictOptions?: ConflictOption[]
   // Frozen v1.0.0 Checklist Y contract fields
+  canonicalKey?: string | null
   itemRevision?: number
   origin?: ItemOrigin
   visible?: boolean
@@ -142,6 +147,7 @@ export interface PhotoRecord {
   riskBadge?: string
   linkedItemIds: string[]
   isDeferredDemoPhoto?: boolean
+  bbox?: number[] | null
 }
 
 export interface PhotoSlotDef {
@@ -276,15 +282,4 @@ export interface VisitRecord {
   pipelineTraces?: PipelineStageTrace[]
   postVisitAction?: PostVisitAction
   homeownerFollowupDraft?: string | null
-}
-
-export interface EvalVisitMetric {
-  id: string
-  name: string
-  fieldAccuracy: number
-  flagRecall: number
-  falsePositives: number
-  inventedAnswers: number
-  status: 'pass' | 'warn'
-  knownFailure?: string
 }

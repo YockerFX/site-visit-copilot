@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { Camera, CheckCircle2, Layers, Mic, ShieldAlert, X } from 'lucide-react'
 import type { CanonicalFactView } from '@/types/reonic-contracts'
 import type { EvidenceItem } from '@/types/visit'
@@ -11,23 +12,20 @@ interface EvidenceModalProps {
   onClose: () => void
 }
 
-type BboxTuple = [number, number, number, number]
-
-function parseValidBbox(raw: unknown): BboxTuple | null {
-  if (!Array.isArray(raw) || raw.length !== 4) return null
-  const [ymin, xmin, ymax, xmax] = raw
-  if (
-    typeof ymin !== 'number' ||
-    typeof xmin !== 'number' ||
-    typeof ymax !== 'number' ||
-    typeof xmax !== 'number'
-  ) {
-    return null
+function computeBboxStyle(bbox?: number[] | null): CSSProperties | null {
+  if (!Array.isArray(bbox) || bbox.length !== 4) return null
+  if (!bbox.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+  const ymin = Math.max(0, Math.min(1000, bbox[0]))
+  const xmin = Math.max(0, Math.min(1000, bbox[1]))
+  const ymax = Math.max(0, Math.min(1000, bbox[2]))
+  const xmax = Math.max(0, Math.min(1000, bbox[3]))
+  if (ymax <= ymin || xmax <= xmin) return null
+  return {
+    top: `${(ymin / 10).toFixed(2)}%`,
+    left: `${(xmin / 10).toFixed(2)}%`,
+    height: `${((ymax - ymin) / 10).toFixed(2)}%`,
+    width: `${((xmax - xmin) / 10).toFixed(2)}%`,
   }
-  if (ymin < 0 || xmin < 0 || ymax > 1000 || xmax > 1000 || ymax <= ymin || xmax <= xmin) {
-    return null
-  }
-  return [ymin, xmin, ymax, xmax]
 }
 
 export function EvidenceModal({
@@ -40,15 +38,12 @@ export function EvidenceModal({
   if (!evidence) return null
 
   const activeBbox =
-    parseValidBbox((evidence as EvidenceItem & { bbox?: unknown }).bbox) ??
-    parseValidBbox(
-      canonicalFact?.provenance.find(
-        (p) =>
-          p.bbox &&
-          (p.source_id === evidence.fact_id ||
-            (evidence.photoId != null && p.photo_id === evidence.photoId)),
-      )?.bbox,
-    )
+    evidence.bbox ??
+    canonicalFact?.provenance.find(
+      (p) => p.photo_id && p.photo_id === evidence.photoId && Array.isArray(p.bbox) && p.bbox.length === 4,
+    )?.bbox ??
+    null
+  const bboxStyle = computeBboxStyle(activeBbox)
 
   return (
     <div
@@ -84,38 +79,22 @@ export function EvidenceModal({
         {/* Body */}
         <div className="max-h-[78vh] overflow-y-auto p-5 space-y-4">
           {evidence.type === 'photo' && evidence.url && (
-            <div className="relative flex justify-center overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
+            <div className="relative flex items-center justify-center overflow-hidden rounded-[20px] border border-[#E6E3DC] bg-[#1B1D20] p-1.5">
               <div className="relative inline-block max-w-full">
                 <AuthedImg
                   src={evidence.url}
                   alt={evidence.file ?? title}
-                  className="block max-h-[52vh] max-w-full rounded-[15px] object-contain"
+                  className="block max-h-[52vh] max-w-full w-auto h-auto rounded-[15px]"
                 />
-                {activeBbox && (
+                {bboxStyle && (
                   <div
-                    className="pointer-events-none absolute rounded-md border-2 border-[#FFDA44] bg-[#FFDA44]/12 shadow-[0_0_0_2px_rgba(27,29,32,0.55),0_0_16px_rgba(255,218,68,0.65)]"
-                    style={{
-                      top: `${activeBbox[0] / 10}%`,
-                      left: `${activeBbox[1] / 10}%`,
-                      height: `${(activeBbox[2] - activeBbox[0]) / 10}%`,
-                      width: `${(activeBbox[3] - activeBbox[1]) / 10}%`,
-                    }}
-                    aria-label={evidence.highlightLabel ?? 'Erkannter Bildbereich'}
-                  >
-                    {evidence.highlightLabel && (
-                      <span
-                        className={`absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#1B1D20]/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#FFDA44] shadow-sm ${
-                          activeBbox[0] < 80 ? 'top-1' : '-top-6'
-                        }`}
-                      >
-                        <ShieldAlert className="h-3 w-3" />
-                        <span>{evidence.highlightLabel}</span>
-                      </span>
-                    )}
-                  </div>
+                    aria-label="Markierter Bildbereich"
+                    style={bboxStyle}
+                    className="pointer-events-none absolute rounded-lg border-2 border-indigo-400 bg-indigo-500/15 shadow-[0_0_0_1px_rgba(99,102,241,0.45),0_0_16px_rgba(99,102,241,0.28)]"
+                  />
                 )}
               </div>
-              {!activeBbox && evidence.highlightLabel && (
+              {evidence.highlightLabel && (
                 <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#1B1D20]/84 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-xs">
                   <ShieldAlert className="h-3.5 w-3.5 text-[#FFDA44]" />
                   <span>{evidence.highlightLabel}</span>

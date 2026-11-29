@@ -55,6 +55,11 @@ class D1Intake(BaseModel):
     hp_archetype_id: str | None = Field(default=None, max_length=128)
     checklist_id: str = Field(default="reonic_h360_offer_en", max_length=128)
     visit_label: str | None = Field(default=None, max_length=256)
+    homeowner_name: str | None = Field(default=None, max_length=256)
+    scheduled_date: str | None = Field(default=None, max_length=32)
+    scheduled_window: str | None = Field(default=None, max_length=64)
+    job_description: str | None = Field(default=None, max_length=512)
+    is_current_visit: bool = False
 
     @field_validator("project_scope")
     @classmethod
@@ -114,6 +119,8 @@ class ProvenanceBadge(BaseModel):
     bbox: list[int] | None = Field(default=None, min_length=4, max_length=4)  # [ymin, xmin, ymax, xmax], 0-1000
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     captured_at: datetime | None = None
+    # Candidate value this source asserted; lets the planner pick a side in a conflict.
+    candidate_value: str | None = Field(default=None, max_length=2000)
 
 
 class FlywheelProvenance(BaseModel):
@@ -436,6 +443,70 @@ class FlagView(BaseModel):
     flywheel_provenance: FlywheelProvenance | None = None
 
 
+class AudioAssetRecord(BaseModel):
+    """Persisted audio recording attached to a visit (raw bytes stored under media/)."""
+
+    audio_id: str
+    filename: str
+    mime_type: str = "audio/wav"
+    byte_size: int = Field(default=0, ge=0)
+    duration_seconds: float | None = Field(default=None, ge=0.0)
+    transcript_text: str | None = None
+    speaker: str = "consultant"
+    captured_at: datetime = Field(default_factory=utc_now)
+    storage_uri: str | None = None
+
+
+class ReadinessIssue(BaseModel):
+    """Single actionable blocker or warning on a pre-departure visit readiness check."""
+
+    issue_id: str
+    severity: Literal["critical", "warning", "info"] = "warning"
+    category: Literal[
+        "hazard",
+        "conflict",
+        "missing_photo",
+        "photo_quality",
+        "missing_field",
+        "needs_review",
+    ]
+    title: str
+    detail: str
+    item_id: str | None = None
+    part_id: str | None = None
+    flag_id: str | None = None
+    blocking: bool = True
+
+
+class VisitReadinessReport(BaseModel):
+    """Authoritative pre-departure readiness summary before the consultant leaves the site."""
+
+    visit_id: str
+    visit_revision: int = Field(default=1, ge=1)
+    is_ready_to_leave: bool
+    recommended_action: Literal[
+        "ready_to_submit",
+        "capture_missing_photos",
+        "resolve_conflicts",
+        "review_hazards",
+        "complete_required_fields",
+    ]
+    summary_message: str
+    completion_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    total_items: int = Field(default=0, ge=0)
+    filled_items: int = Field(default=0, ge=0)
+    missing_required_items: int = Field(default=0, ge=0)
+    missing_required_photos: int = Field(default=0, ge=0)
+    open_conflicts: int = Field(default=0, ge=0)
+    open_critical_flags: int = Field(default=0, ge=0)
+    pending_photo_analysis: int = Field(default=0, ge=0)
+    blocking_issues: list[ReadinessIssue] = Field(default_factory=list)
+    warnings: list[ReadinessIssue] = Field(default_factory=list)
+    submission_status: Literal["not_started", "in_progress", "submitted", "exception"] = (
+        "not_started"
+    )
+
+
 class VisitSummaryView(BaseModel):
     """Compact visit summary returned by GET /api/visits and embedded in ChecklistYView."""
 
@@ -443,6 +514,13 @@ class VisitSummaryView(BaseModel):
     checklist_id: str
     postal_code: str = Field(pattern=r"^\d{5}$")
     city: str | None = None
+    title: str | None = None
+    street_address: str | None = None
+    homeowner_name: str | None = None
+    scheduled_date: str | None = None
+    scheduled_window: str | None = None
+    job_description: str | None = None
+    is_current_visit: bool = False
     era_bucket: EraBucket
     project_scope: list[ProjectScope]
     building_type: BuildingType
@@ -454,6 +532,12 @@ class VisitSummaryView(BaseModel):
     needs_human_items: int = Field(default=0, ge=0)
     missing_required_items: int = Field(default=0, ge=0)
     open_flags_count: int = Field(default=0, ge=0)
+    photo_count: int = Field(default=0, ge=0)
+    audio_count: int = Field(default=0, ge=0)
+    submission_status: Literal["not_started", "in_progress", "submitted", "exception"] = (
+        "not_started"
+    )
+    submitted_at: datetime | None = None
     post_visit_action: PostVisitAction = PostVisitAction.PLANNER_REVIEW
     sync_state: SyncState = SyncState.SYNCED
 
@@ -477,6 +561,17 @@ class ChecklistYView(BaseModel):
     homeowner_followup_draft: str | None = None
     summary: VisitSummaryView
     generated_at: datetime = Field(default_factory=utc_now)
+
+
+class ProcessVisitResponse(BaseModel):
+    """Response from POST /api/visits/{id}/process after batch vision + recompute."""
+
+    visit_id: str
+    visit_revision: int = Field(ge=1)
+    processed_photo_ids: list[str] = Field(default_factory=list)
+    failed_photo_ids: list[str] = Field(default_factory=list)
+    checklist_y: ChecklistYView
+    readiness: VisitReadinessReport
 
 
 class ItemPatchRequest(BaseModel):
@@ -503,6 +598,27 @@ class FlagPatchRequest(BaseModel):
     override_item_id: str | None = Field(default=None, max_length=128)
     override_part_id: str | None = Field(default=None, max_length=128)
     override_value: str | None = Field(default=None, max_length=2000)
+
+
+class PhotoRequestCreate(BaseModel):
+    """Planner asks the consultant for a missing photo via POST /api/visits/{id}/photo-requests."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9:_-]+$")
+    actor: Literal["planner", "consultant"] = "planner"
+
+
+class PhotoRequestView(BaseModel):
+    """Open (or fulfilled) request for a consultant to capture a missing checklist photo."""
+
+    request_id: str
+    visit_id: str
+    item_id: str
+    item_title: str
+    status: Literal["open", "fulfilled"] = "open"
+    requested_by: str = "planner"
+    requested_at: datetime = Field(default_factory=utc_now)
 
 
 class SSEEventPayload(BaseModel):

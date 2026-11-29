@@ -1,7 +1,7 @@
 """FastAPI router for modular checklists: template delivery, extension & transcript auto-fill.
 
 Designed for two consumers:
-- Frontend / App (Vlad): fetch templates (full or per-block), extend blocks/items, create visits,
+- iOS app / backoffice: fetch templates (full or per-block), extend blocks/items, create visits,
   read live state, manually override items, and export strict Reonic UUID payloads.
 - Voice / Transcript pipeline: push transcript text, Gradium segments, or raw audio voice notes
   to automatically fill grounded checklist answers.
@@ -62,7 +62,7 @@ def set_registry(registry: ChecklistRegistry | None) -> None:
     _registry = registry
 
 
-# ---- Template Delivery & Modular Extension (Vlad / Frontend) ----
+# ---- Template Delivery & Modular Extension ----
 
 
 @router.get("/templates", response_model=list[TemplateSummary])
@@ -286,7 +286,7 @@ async def voice_note_to_checklist(
 
 @router.patch("/visits/{visit_id}/items/{item_id}", response_model=ChecklistVisit)
 def patch_visit_item(visit_id: str, item_id: str, body: ItemUpdateRequest) -> ChecklistVisit:
-    """Manual edit/override from Vlad's app or backoffice (locks item against AI overwrites)."""
+    """Manual edit/override from the iOS app or backoffice (locks item against AI overwrites)."""
     try:
         return get_registry().update_item(visit_id, item_id, body)
     except ValueError as exc:

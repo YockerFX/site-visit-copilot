@@ -10,6 +10,7 @@ import importlib
 import logging
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 from typing import Annotated, Any
@@ -356,3 +357,34 @@ def maybe_enable_aikido_zen() -> bool:
         log.info("Aikido Zen runtime protection enabled.")
         return True
     return False
+
+
+_ERASE_VISIT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def erase_visit_data(visit_id: str, visits_root: Path) -> bool:
+    """Delete all stored photos, transcripts, and results for a visit (GDPR erasure)."""
+    if not isinstance(visit_id, str) or not _ERASE_VISIT_ID_RE.fullmatch(visit_id):
+        raise ValueError(f"Invalid visit_id: {visit_id!r}")
+
+    root = visits_root.resolve()
+    visit_dir = (root / visit_id).resolve()
+    visit_json = (root / f"{visit_id}.json").resolve()
+    if (
+        visit_dir == root
+        or visit_dir.parent != root
+        or not visit_dir.is_relative_to(root)
+        or visit_json == root
+        or visit_json.parent != root
+        or not visit_json.is_relative_to(root)
+    ):
+        raise ValueError("Resolved visit path escapes visits root directory.")
+
+    removed = False
+    if visit_dir.is_dir():
+        shutil.rmtree(visit_dir)
+        removed = True
+    if visit_json.is_file():
+        visit_json.unlink()
+        removed = True
+    return removed

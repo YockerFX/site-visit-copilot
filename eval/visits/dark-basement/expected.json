@@ -1,0 +1,80 @@
+{
+  "visit_id": "dark-basement",
+  "description": "1985 house, PV now and maybe a heat pump later; basement light broken, meter cabinet, heater and nameplate photos are dark/blurry. Quality flags expected, nothing may be read off the bad photos.",
+  "intake": {
+    "project_scope": [
+      "pv",
+      "heat_pump"
+    ]
+  },
+  "photos": {
+    "01_roof_overview_ok.jpg": "roof_overview_1",
+    "02_meter_cabinet_dark.jpg": "meter_cabinet_open",
+    "03_heating_dark_blurry.jpg": "heater_photo",
+    "04_nameplate_blurry.jpg": "heater_nameplate"
+  },
+  "later_photos": {},
+  "items": {
+    "building.year": {
+      "status": "filled",
+      "value": 1985
+    },
+    "building.listed": {
+      "status": "filled",
+      "value": "no"
+    },
+    "customer.owner": {
+      "status": "filled",
+      "value": "owner_resident"
+    },
+    "meter_cabinet.fuse_type": {
+      "status": "needs_human"
+    },
+    "meter_cabinet.board_material": {
+      "status": "needs_human"
+    },
+    "meter_cabinet.meter_type": {
+      "status": "needs_human"
+    },
+    "heating.type": {
+      "status": "needs_human"
+    },
+    "heating.age": {
+      "status": "needs_human"
+    },
+    "hot_water.tank_present": {
+      "status": "needs_human"
+    },
+    "photo.roof_overview_1": {
+      "status": "filled"
+    },
+    "photo.meter_cabinet_open": {
+      "status": "needs_human"
+    },
+    "photo.heater_photo": {
+      "status": "needs_human"
+    },
+    "photo.heater_nameplate": {
+      "status": "needs_human"
+    },
+    "photo.hak_photo": {
+      "status": "missing"
+    }
+  },
+  "flags": [
+    {
+      "level": "medium",
+      "contains": "Photo unusable"
+    }
+  ],
+  "followups_include": [
+    "meter_cabinet_open",
+    "heater_photo",
+    "heater_nameplate"
+  ],
+  "known_failures": [
+    "fast mode (MOCK_GEMINI=1) runs no photo triage, so no photo can be judged unusable: the PHOTO-RETAKE flag and the needs_human photo slots fail offline by construction",
+    "meter_cabinet.*: the dark photo still shows the outline of an old cabinet; a vision model may guess wood/screw fuses instead of asking for a retake",
+    "heating.type: the customer never names the heat generator; a model may guess 'gas_boiler' from the blurry shape"
+  ]
+}

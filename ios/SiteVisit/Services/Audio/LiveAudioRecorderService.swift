@@ -34,7 +34,11 @@ final class LiveAudioRecorderService: AudioRecorderService {
         }
 
         let audioSession = AVAudioSession.sharedInstance()
-        try audioSession.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+        try audioSession.setCategory(
+            .playAndRecord,
+            mode: .spokenAudio,
+            options: [.defaultToSpeaker, .allowBluetooth]
+        )
         try audioSession.setActive(true)
 
         let fileURL = FileManager.default.temporaryDirectory

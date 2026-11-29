@@ -514,7 +514,7 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert created.status_code == 201
     visit_id = created.json()["visit_id"]
 
-    # Vladi's iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
+    # The iOS SyncBatchEncoder shape must succeed (not 422) and return SyncResponseDTO keys.
     sync = client.post(
         f"/api/visits/{visit_id}/sync",
         headers=headers,
@@ -547,8 +547,12 @@ def test_ios_sync_batch_and_submit_compat_routes(monkeypatch, tmp_path):
     assert sync.status_code == 200
     body = sync.json()
     assert body["accepted"] is True
-    assert body["followups"] == []
-    assert len(body["accepted_event_ids"]) == 2
+    assert isinstance(body["followups"], list)
+    assert len(body["followups"]) > 0
+    assert "readiness" in body
+    # The draft fact cites a client photo id the server never stored, so it is dropped (#46).
+    assert body["accepted_event_ids"] == ["ios-aud-aud-1"]
+    assert body["rejected_event_ids"] == ["ios-vis-photo-1"]
 
     # iOS submit route (normal + exception) must succeed (not 404).
     sub = client.post(

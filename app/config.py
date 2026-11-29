@@ -86,7 +86,6 @@ MODEL_VISION_FAST: str = os.environ.get("MODEL_VISION_FAST", "gemini-4-hydrogen"
 MODEL_VISION: str = os.environ.get("MODEL_VISION", MODEL_VISION_FAST)
 MODEL_OCR: str = os.environ.get("MODEL_OCR", "gemini-4-neon")
 MODEL_FAST: str = os.environ.get("MODEL_FAST", "gemini-3.8-flash")
-MODEL_LIVE: str = os.environ.get("MODEL_LIVE", "gemini-3.8-live")
 GEMINI_THINKING_LEVEL: str = os.environ.get("GEMINI_THINKING_LEVEL", "low")
 
 MOCK_GEMINI: bool = _parse_bool("MOCK_GEMINI", False)

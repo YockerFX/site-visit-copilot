@@ -44,6 +44,12 @@ interface VisitListDrawerProps {
 
 type QueueFilter = 'all' | 'complete' | 'exception' | 'approved'
 
+function countOpenHighFlags(visit: VisitRecord): number {
+  return visit.flags.filter(
+    (f) => f.level === 'high' && !f.resolved && (f.flagStatus ?? 'open') === 'open',
+  ).length
+}
+
 export function VisitListDrawer({
   open,
   visits,
@@ -56,12 +62,16 @@ export function VisitListDrawer({
 
   if (!open) return null
 
-  const filteredVisits = visits.filter((v) => {
-    if (queueFilter === 'complete') return v.submissionCompleteness === 'complete'
-    if (queueFilter === 'exception') return v.submissionCompleteness === 'exception'
-    if (queueFilter === 'approved') return v.reviewStatus === 'approved'
-    return true
-  })
+  // Planner triage: visits with open HIGH flags (asbestos, old meter cabinet) come first; sort is stable.
+  const filteredVisits = visits
+    .filter((v) => {
+      if (queueFilter === 'complete') return v.submissionCompleteness === 'complete'
+      if (queueFilter === 'exception') return v.submissionCompleteness === 'exception'
+      if (queueFilter === 'approved') return v.reviewStatus === 'approved'
+      return true
+    })
+    .map((v) => ({ v, high: countOpenHighFlags(v) }))
+    .sort((a, b) => b.high - a.high)
 
   return (
     <div
@@ -145,7 +155,7 @@ export function VisitListDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {filteredVisits.map((v) => {
+          {filteredVisits.map(({ v, high }) => {
             const owner = TEAM_OWNERS.find((o) => o.id === v.currentOwnerId)
             const doneTasks = v.handoffTasks.filter((t) => t.done).length
             const isSelected = v.id === activeVisitId
@@ -185,6 +195,13 @@ export function VisitListDrawer({
                 <p className="text-[12.5px] text-[#4A4A4A]">
                   {v.customer.name} · {v.scopeSummary}
                 </p>
+
+                {high > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[10.5px] font-semibold text-[#B91C1C]">
+                    <AlertCircle className="h-3 w-3" />
+                    {high} offene{high === 1 ? 'r' : ''} HIGH-Flag{high === 1 ? '' : 's'}
+                  </span>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F0F0F0] pt-2 text-[11.5px]">
                   <span className="font-medium text-[#1A1A1A]">
@@ -338,6 +355,16 @@ interface EvalScorecardModalProps {
   onClose: () => void
 }
 
+function safeFixed(value: number | null | undefined, digits: number): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : (0).toFixed(digits)
+}
+
+function formatCostEur(value: number | null | undefined): string {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : 0
+  if (n > 0 && n < 0.01) return n.toFixed(4)
+  return n.toFixed(2)
+}
+
 export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
   const [data, setData] = useState<EvalDashboardResponse>(DEMO_EVAL_DASHBOARD)
   const [loading, setLoading] = useState(false)
@@ -348,10 +375,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
     setLoading(true)
     fetchEvalDashboard()
       .then((live) => {
-        // Without ClickHouse the backend serves its bundled seed rows; label them as such.
-        const engine = live.engine_mode
-        if (!cancelled)
-          setData({ ...live, source: engine === 'fallback_json' ? 'backend_seed' : 'clickhouse_live' })
+        if (!cancelled) setData(live)
       })
       .catch((err: unknown) => {
         console.warn('eval dashboard fallback to demo fixture', err instanceof Error ? err.message : err)
@@ -366,6 +390,9 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
   }, [open])
 
   if (!open) return null
+
+  const calibrationBins = Array.isArray(data.calibration_bins) ? data.calibration_bins : []
+  const leaderboardRows = Array.isArray(data.leaderboard) ? data.leaderboard : []
 
   return (
     <div
@@ -386,13 +413,19 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             </span>
             <div>
               <h3 className="text-[15px] font-semibold text-[#1A1A1A]">
-                ClickHouse Eval Bar · {data.evaluated_visits} Test-Besuche & 10-Bin ECE
+                ClickHouse Eval Bar · {data.evaluated_visits ?? 0} Test-Besuche & 10-Bin ECE
               </h3>
               <p className="flex items-center gap-1.5 text-[12px] text-[#616161]">
                 <Database className="h-3 w-3 text-[#1C71EF]" />
                 <span>
-                  {data.source === 'clickhouse_live' ? 'Live GET /api/eval (ClickHouse)' : data.source === 'backend_seed' ? 'Backend Seed-Daten (ohne ClickHouse)' : 'Demo-Fixture'} · D3
-                  p50 {data.d3_p50_latency_ms.toFixed(1)} ms
+                  {data.run_label ??
+                    (data.source === 'clickhouse_live'
+                      ? 'Live GET /api/eval (ClickHouse)'
+                      : data.source === 'backend_seed'
+                        ? 'Backend Seed-Daten (ohne ClickHouse)'
+                        : 'Demo-Fixture')}
+                  {data.d3_p50_latency_ms != null &&
+                    ` · D3 p50 ${safeFixed(data.d3_p50_latency_ms, 1)} ms`}
                 </span>
                 {loading && <Loader2 className="h-3 w-3 animate-spin" />}
               </p>
@@ -413,29 +446,31 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Feld-Genauigkeit</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1B1D20] tabular-nums">
-                {data.avg_field_accuracy.toFixed(1)} %
+                {safeFixed(data.avg_field_accuracy, 1)} %
               </p>
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Risiko-Recall</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                {data.avg_flag_recall.toFixed(1)} %
+                {safeFixed(data.avg_flag_recall, 1)} %
               </p>
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">10-Bin ECE</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#1C71EF] tabular-nums">
-                {data.ece_10_bin.toFixed(3)}
+                {data.ece_10_bin != null ? safeFixed(data.ece_10_bin, 3) : '–'}
               </p>
+              {data.ece_10_bin == null && <span className="text-[10.5px] text-[#71717A]">nicht gemessen</span>}
             </div>
             <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-3">
               <span className="text-[11px] text-[#71717A]">Kostenersparnis vs. All-LLM</span>
               <p className="mt-0.5 text-[20px] font-bold text-[#15803D] tabular-nums">
-                -{data.cost_saved_pct.toFixed(0)} %
+                {data.cost_saved_pct != null ? `-${safeFixed(data.cost_saved_pct, 0)} %` : '–'}
               </p>
               <span className="text-[10.5px] text-[#71717A] tabular-nums">
-                €{data.cost_per_visit_eur.toFixed(2)} statt €
-                {data.all_llm_cost_per_visit_eur.toFixed(2)}
+                {data.cost_per_visit_eur != null && data.all_llm_cost_per_visit_eur != null
+                  ? `€${formatCostEur(data.cost_per_visit_eur)} statt €${formatCostEur(data.all_llm_cost_per_visit_eur)}`
+                  : 'nicht gemessen'}
               </span>
             </div>
           </div>
@@ -456,31 +491,54 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                   </span>
                 )}
                 <span className="text-[#71717A] tabular-nums">
-                  Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total}</strong>
+                  Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total ?? 0}</strong>
                 </span>
               </div>
             </div>
-            <div className="grid grid-cols-10 items-end gap-1.5 h-24 pt-2">
-              {data.calibration_bins.map((bin) => (
-                <div key={bin.bin_index} className="flex h-full flex-col items-center justify-end gap-1">
-                  <div className="relative flex h-full w-full items-end justify-center gap-0.5">
-                    <div
-                      className="w-2 rounded-t bg-[#D4D1C9]"
-                      style={{ height: `${Math.max(6, Math.round(bin.avg_confidence * 100))}%` }}
-                      title={`Konfidenz: ${(bin.avg_confidence * 100).toFixed(0)}%`}
-                    />
-                    <div
-                      className="w-2 rounded-t bg-[#1C71EF]"
-                      style={{
-                        height: `${Math.max(6, Math.round(bin.empirical_accuracy * 100))}%`,
-                      }}
-                      title={`Empirische Genauigkeit: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`}
-                    />
-                  </div>
-                  <span className="text-[10px] text-[#71717A] tabular-nums">{bin.range_label}</span>
-                </div>
-              ))}
-            </div>
+            {calibrationBins.length === 0 ? (
+              <p className="text-[12px] text-[#71717A]">
+                In diesem Lauf nicht gemessen (Kalibrierung braucht den Lauf mit Gemini).
+              </p>
+            ) : (
+              <div className="grid grid-cols-10 items-end gap-1.5 h-24 pt-2">
+                {calibrationBins.map((bin) => {
+                  const isEmpty = bin.count === 0
+                  return (
+                    <div key={bin.bin_index} className="flex h-full flex-col items-center justify-end gap-1">
+                      <div className="relative flex h-full w-full items-end justify-center gap-0.5">
+                        <div
+                          className={cn('w-2 rounded-t bg-[#D4D1C9]', isEmpty && 'opacity-30')}
+                          style={{
+                            height: isEmpty
+                              ? '4%'
+                              : `${Math.max(6, Math.round(bin.avg_confidence * 100))}%`,
+                          }}
+                          title={
+                            isEmpty
+                              ? 'Keine Stichproben in diesem Bin'
+                              : `Konfidenz: ${(bin.avg_confidence * 100).toFixed(0)}%`
+                          }
+                        />
+                        <div
+                          className={cn('w-2 rounded-t bg-[#1C71EF]', isEmpty && 'opacity-20')}
+                          style={{
+                            height: isEmpty
+                              ? '4%'
+                              : `${Math.max(6, Math.round(bin.empirical_accuracy * 100))}%`,
+                          }}
+                          title={
+                            isEmpty
+                              ? 'Keine Stichproben in diesem Bin'
+                              : `Empirische Genauigkeit: ${(bin.empirical_accuracy * 100).toFixed(0)}% (n=${bin.count})`
+                          }
+                        />
+                      </div>
+                      <span className="text-[10px] text-[#71717A] tabular-nums">{bin.range_label}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           {/* Leaderboard Table */}
@@ -496,40 +554,48 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFEFEF]">
-                {data.leaderboard.map((row) => (
-                  <tr key={row.visit_id} className="bg-white">
-                    <td className="px-3.5 py-2.5">
-                      <p className="font-medium text-[#1A1A1A]">{row.label}</p>
-                      {row.known_failure && (
-                        <p className="mt-0.5 text-[11.5px] text-[#B45309]">
-                          Bekannte Grenze: {row.known_failure}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.field_accuracy} %
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                      {row.flag_recall} %
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right tabular-nums">
-                      {row.false_positives}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right">
-                      {row.status === 'pass' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          OK
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
-                          <AlertTriangle className="h-3 w-3" />
-                          Grenze
-                        </span>
-                      )}
+                {leaderboardRows.length === 0 ? (
+                  <tr className="bg-white">
+                    <td colSpan={5} className="px-3.5 py-4 text-center text-[12.5px] text-[#71717A]">
+                      Noch keine Eval-Läufe im Backend erfasst.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  leaderboardRows.map((row) => (
+                    <tr key={row.visit_id} className="bg-white">
+                      <td className="px-3.5 py-2.5">
+                        <p className="font-medium text-[#1A1A1A]">{row.label}</p>
+                        {row.known_failure && (
+                          <p className="mt-0.5 text-[11.5px] text-[#B45309]">
+                            Bekannte Grenze: {row.known_failure}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
+                        {safeFixed(row.field_accuracy, 1)} %
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
+                        {row.flag_recall != null ? `${safeFixed(row.flag_recall, 1)} %` : '–'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right tabular-nums">
+                        {row.false_positives}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right">
+                        {row.status === 'pass' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            OK
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                            <AlertTriangle className="h-3 w-3" />
+                            Grenze
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -634,7 +700,7 @@ export function ReonicExportModal({
   onDownload,
   onClose,
 }: ReonicExportModalProps) {
-  const [copied, setCopied] = useState(false)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   if (!open || !payload) return null
 
@@ -684,14 +750,26 @@ export function ReonicExportModal({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(jsonText).catch(() => {})
-                  setCopied(true)
-                  window.setTimeout(() => setCopied(false), 1800)
+                  // The toast sits under this modal's backdrop, so copy feedback stays on the button.
+                  const done = (state: 'copied' | 'failed') => {
+                    setCopyState(state)
+                    window.setTimeout(() => setCopyState('idle'), 1800)
+                  }
+                  if (!navigator.clipboard) {
+                    done('failed')
+                    return
+                  }
+                  navigator.clipboard.writeText(jsonText).then(
+                    () => done('copied'),
+                    () => done('failed'),
+                  )
                 }}
                 className="shopify-pill-btn text-[12.5px]"
               >
-                {copied ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? 'Kopiert' : 'Kopieren'}</span>
+                {copyState === 'copied' ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>
+                  {copyState === 'copied' ? 'Kopiert' : copyState === 'failed' ? 'Kopieren fehlgeschlagen' : 'Kopieren'}
+                </span>
               </button>
               <button
                 type="button"

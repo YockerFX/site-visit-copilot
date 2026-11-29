@@ -4,11 +4,17 @@ import type {
   D1Intake,
   D3InsightCard,
   D3PreviewResponse,
+  EraBucket,
+  EvalCalibrationBin,
   EvalDashboardResponse,
+  EvalLeaderboardRow,
   FlagPatchRequest,
   FlagView,
   ItemPatchRequest,
   ItemView,
+  PhotoRequestCreate,
+  PhotoRequestView,
+  RawBackendEvalResponse,
   ReonicStrictExport,
   SSEEventPayload,
   SyncPackResponse,
@@ -29,12 +35,12 @@ const ALLOWED_PHOTO_MIME = new Set([
 ])
 
 const ALLOWED_PHOTO_EXT = /\.(jpe?g|png|webp|heic|heif|pdf)$/i
-export const MAX_PHOTO_BYTES = 15 * 1024 * 1024 // 15 MiB
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024 // 15 MiB
 
 // Runtime session token, never bundled: open the backoffice once with `#token=<API_TOKEN>`.
 // The URL fragment never reaches a server; it is moved to sessionStorage and stripped from the URL.
 const TOKEN_STORAGE_KEY = 'svc_api_token'
-let runtimeBearerToken: string | null = readInitialToken()
+const runtimeBearerToken: string | null = readInitialToken()
 
 function readInitialToken(): string | null {
   if (typeof window === 'undefined') return null
@@ -46,19 +52,13 @@ function readInitialToken(): string | null {
   return window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
 }
 
-export function setRuntimeBearerToken(token: string | null): void {
-  runtimeBearerToken = token?.trim() ? token.trim() : null
-  if (runtimeBearerToken) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, runtimeBearerToken)
-  else window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-}
-
 const blobUrlCache = new Map<string, Promise<string>>()
 
 export function isBackendUrl(url: string): boolean {
   return API_BASE_URL.length > 0 && url.startsWith(`${API_BASE_URL}/api/`)
 }
 
-// ponytail: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
+// NOTE: blob URLs are cached for the session and never revoked; fine for a demo-sized visit.
 export function fetchAuthedBlobUrl(url: string): Promise<string> {
   let pending = blobUrlCache.get(url)
   if (!pending) {
@@ -72,19 +72,11 @@ export function fetchAuthedBlobUrl(url: string): Promise<string> {
   return pending
 }
 
-export function hasRuntimeBearerToken(): boolean {
-  return runtimeBearerToken !== null
-}
-
 export function isBackendConfigured(): boolean {
   return API_BASE_URL.length > 0
 }
 
-export function getApiBaseUrl(): string {
-  return API_BASE_URL
-}
-
-export function createIdempotencyKey(): string {
+function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }
@@ -212,6 +204,24 @@ export async function fetchChecklistY(visitId: string): Promise<ChecklistYView> 
   )
 }
 
+// Idempotent on the server: a second request for the same item returns the open one.
+export async function createPhotoRequest(
+  visitId: string,
+  payload: PhotoRequestCreate,
+): Promise<PhotoRequestView> {
+  return requestJson<PhotoRequestView>(
+    `/api/visits/${encodeURIComponent(visitId)}/photo-requests`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  )
+}
+
+export async function listPhotoRequests(visitId: string): Promise<PhotoRequestView[]> {
+  return requestJson<PhotoRequestView[]>(
+    `/api/visits/${encodeURIComponent(visitId)}/photo-requests`,
+    { method: 'GET' },
+  )
+}
+
 export async function patchChecklistItem(
   visitId: string,
   itemId: string,
@@ -227,6 +237,14 @@ export async function patchChecklistItem(
   )
 }
 
+type RawFlagPatchResponse =
+  | FlagView
+  | {
+      flag?: FlagView
+      d3_insights?: D3InsightCard[]
+      visit_revision?: number
+    }
+
 export async function patchVisitFlag(
   visitId: string,
   flagId: string,
@@ -236,7 +254,7 @@ export async function patchVisitFlag(
   d3_insights?: D3InsightCard[]
   visit_revision?: number
 }> {
-  return requestJson(
+  const raw = await requestJson<RawFlagPatchResponse>(
     `/api/visits/${encodeURIComponent(visitId)}/flags/${encodeURIComponent(flagId)}`,
     {
       method: 'PATCH',
@@ -244,6 +262,11 @@ export async function patchVisitFlag(
     },
     { idempotent: true },
   )
+  // Backend PATCH /api/visits/{id}/flags/{flag_id} returns FlagView directly.
+  if (raw && typeof raw === 'object' && 'flag_id' in raw) {
+    return { flag: raw }
+  }
+  return raw
 }
 
 export function getVisitPhotoUrl(visitId: string, photoId: string): string {
@@ -281,7 +304,7 @@ export async function uploadVisitPhoto(
   const form = new FormData()
   form.append('file', file)
   if (partId) {
-    form.append('part_id', partId)
+    form.append('hint_part_id', partId)
   }
   return requestJson<{ photo_id: string; filename?: string }>(
     `/api/visits/${encodeURIComponent(visitId)}/photos`,
@@ -302,26 +325,35 @@ export async function fetchReonicStrictExport(visitId: string): Promise<ReonicSt
 
 // --- Wave 3 Endpoints ---
 
+interface RawD3PreviewResponse {
+  insights?: D3InsightCard[]
+  d3_insights?: D3InsightCard[]
+  server_elapsed_ms?: number
+  elapsed_ms?: number
+  era_bucket?: EraBucket
+  plz?: string
+  postal_code?: string
+  vnb_name?: string | null
+  silent_by_default?: boolean
+  street_twin?: Record<string, unknown> | null
+}
+
 export async function previewD3Analysis(intake: D1Intake): Promise<D3PreviewResponse> {
-  const raw = await requestJson<
-    Partial<D3PreviewResponse> & {
-      insights?: D3InsightCard[]
-      server_elapsed_ms?: number
-      plz?: string
-      street_twin?: Record<string, unknown> | null
-    }
-  >('/api/d3/preview', {
+  const raw = await requestJson<RawD3PreviewResponse>('/api/d3/preview', {
     method: 'POST',
     body: JSON.stringify(intake),
   })
-  const insights = raw.d3_insights ?? raw.insights ?? []
+  const insights = raw.insights ?? raw.d3_insights ?? []
+  const elapsedMs = raw.server_elapsed_ms ?? raw.elapsed_ms ?? 0
   return {
-    elapsed_ms: raw.elapsed_ms ?? raw.server_elapsed_ms ?? 0,
+    elapsed_ms: elapsedMs,
     era_bucket: raw.era_bucket ?? intake.era_bucket ?? '1958_1968',
     postal_code: raw.postal_code ?? raw.plz ?? intake.postal_code,
     vnb_name: raw.vnb_name ?? insights.find((i) => i.vnb_name)?.vnb_name ?? null,
     silent_by_default:
-      typeof raw.silent_by_default === 'boolean' ? raw.silent_by_default : insights.length === 0,
+      typeof raw.silent_by_default === 'boolean'
+        ? raw.silent_by_default
+        : insights.length === 0,
     d3_insights: insights,
     street_twin: raw.street_twin ?? null,
   }
@@ -334,103 +366,38 @@ export async function fetchSyncPack(visitId: string): Promise<SyncPackResponse> 
   )
 }
 
-interface RawBackendEvalLeaderboardRow {
-  visit_id?: string
-  label?: string
-  suite_id?: string
-  model_name?: string
-  runs?: number
-  field_accuracy?: number
-  avg_field_accuracy?: number
-  flag_recall?: number
-  avg_flag_recall?: number
-  false_positives?: number
-  invented_answers?: number
-  hallucinated_fields?: number
-  avg_latency_ms?: number
-  status?: 'pass' | 'warn'
-  known_failure?: string | null
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-interface RawBackendEvalBin {
-  bin?: number
-  bin_index?: number
-  range_label?: string
-  sample_count?: number
-  count?: number
-  accuracy?: number
-  empirical_accuracy?: number
-  avg_confidence?: number
+function toPercent(value: unknown): number {
+  const n = toFiniteNumber(value, 0)
+  if (n >= 0 && n <= 1) return Number((n * 100).toFixed(1))
+  return Number(n.toFixed(1))
 }
 
-interface RawEvalResponse extends Omit<Partial<EvalDashboardResponse>, 'leaderboard'> {
-  leaderboard?: RawBackendEvalLeaderboardRow[]
-  calibration?: {
-    ece_10bin?: number
-    total_samples?: number
-    bins?: RawBackendEvalBin[]
-    total_cost_usd?: number
-    total_baseline_cost_usd?: number
-    cost_saved_pct?: number
-  }
-  server_elapsed_ms?: number
+function toUnit(value: unknown): number {
+  const n = toFiniteNumber(value, 0)
+  const scaled = n > 1 && n <= 100 ? n / 100 : n
+  return Math.max(0, Math.min(1, scaled))
 }
 
-function toPercent(value: number): number {
-  const pct = value <= 1 ? value * 100 : value
-  return Math.round(pct * 10) / 10
-}
-
-export async function fetchEvalDashboard(): Promise<EvalDashboardResponse> {
-  const raw = await requestJson<RawEvalResponse>('/api/eval', { method: 'GET' })
-
-  // Backward-compatible fast path if payload already conforms to EvalDashboardResponse
-  if (Array.isArray(raw.calibration_bins) && typeof raw.ece_10_bin === 'number') {
-    return {
-      source: raw.source ?? (raw.engine_mode === 'fallback_json' ? 'backend_seed' : 'clickhouse_live'),
-      evaluated_visits: raw.evaluated_visits ?? raw.leaderboard?.length ?? 0,
-      avg_field_accuracy: raw.avg_field_accuracy ?? 0,
-      avg_flag_recall: raw.avg_flag_recall ?? 0,
-      invented_answers_total: raw.invented_answers_total ?? 0,
-      ece_10_bin: raw.ece_10_bin,
-      cost_saved_pct: raw.cost_saved_pct ?? 0,
-      cost_per_visit_eur: raw.cost_per_visit_eur ?? 0,
-      all_llm_cost_per_visit_eur: raw.all_llm_cost_per_visit_eur ?? 0,
-      d3_p50_latency_ms: raw.d3_p50_latency_ms ?? raw.server_elapsed_ms ?? 0,
-      calibration_bins: raw.calibration_bins,
-      leaderboard: (raw.leaderboard ?? []) as EvalDashboardResponse['leaderboard'],
-      calibrated_thresholds: raw.calibrated_thresholds ?? null,
-      engine_mode: raw.engine_mode,
-      updated_at: raw.updated_at ?? new Date().toISOString(),
-    }
-  }
-
+export function normalizeEvalDashboard(raw: RawBackendEvalResponse): EvalDashboardResponse {
   const rawRows = Array.isArray(raw.leaderboard) ? raw.leaderboard : []
-  let totalRuns = 0
-  let weightedAccSum = 0
-  let weightedRecallSum = 0
-  let inventedTotal = 0
-
-  const leaderboard: EvalDashboardResponse['leaderboard'] = rawRows.map((row, idx) => {
-    const runs = typeof row.runs === 'number' && row.runs > 0 ? row.runs : 1
+  const leaderboard: EvalLeaderboardRow[] = rawRows.map((row, idx) => {
     const fieldAccuracy = toPercent(row.field_accuracy ?? row.avg_field_accuracy ?? 0)
     const flagRecall = toPercent(row.flag_recall ?? row.avg_flag_recall ?? 0)
-    const falsePositives = Number(row.false_positives ?? 0)
-    const inventedAnswers = Number(row.invented_answers ?? row.hallucinated_fields ?? 0)
-
-    totalRuns += runs
-    weightedAccSum += fieldAccuracy * runs
-    weightedRecallSum += flagRecall * runs
-    inventedTotal += inventedAnswers
-
-    const defaultLabel = [
-      row.model_name ?? `Run #${idx + 1}`,
-      row.suite_id ? `· ${row.suite_id}` : '',
-      typeof row.runs === 'number' ? `(${row.runs}x)` : '',
-    ]
-      .filter(Boolean)
-      .join(' ')
-
+    const falsePositives = Math.max(0, Math.round(toFiniteNumber(row.false_positives, 0)))
+    const inventedAnswers = Math.max(
+      0,
+      Math.round(toFiniteNumber(row.invented_answers ?? row.hallucinated_fields, 0)),
+    )
+    const runsSuffix =
+      typeof row.runs === 'number' && row.runs > 0 ? ` (${row.runs} Läufe)` : ''
+    const defaultLabel =
+      row.suite_id && row.model_name
+        ? `${row.model_name} · ${row.suite_id}${runsSuffix}`
+        : (row.model_name ?? row.suite_id ?? row.visit_id ?? `Eintrag ${idx + 1}`)
     return {
       visit_id: row.visit_id ?? `${row.suite_id ?? 'eval'}-${row.model_name ?? idx}`,
       label: row.label ?? defaultLabel,
@@ -445,49 +412,136 @@ export async function fetchEvalDashboard(): Promise<EvalDashboardResponse> {
     }
   })
 
-  const rawBins = Array.isArray(raw.calibration?.bins) ? raw.calibration.bins : []
-  const maxBinIdx = rawBins.reduce((max, b, i) => Math.max(max, b.bin ?? b.bin_index ?? i), 0)
-  const isZeroIndexed = maxBinIdx <= 9
+  let totalWeight = 0
+  let weightedAcc = 0
+  let weightedRec = 0
+  for (let i = 0; i < rawRows.length; i += 1) {
+    const runsVal = rawRows[i].runs
+    const weight = typeof runsVal === 'number' && Number.isFinite(runsVal) && runsVal > 0 ? runsVal : 1
+    totalWeight += weight
+    weightedAcc += leaderboard[i].field_accuracy * weight
+    weightedRec += (leaderboard[i].flag_recall ?? 0) * weight
+  }
 
-  const calibrationBins: EvalDashboardResponse['calibration_bins'] = rawBins
-    .map((b, idx) => {
-      const binNum = b.bin ?? b.bin_index ?? idx
-      const upperTenths = isZeroIndexed ? binNum + 1 : binNum
-      return {
-        bin_index: binNum,
-        range_label: b.range_label ?? (upperTenths / 10).toFixed(1),
-        avg_confidence: Number(b.avg_confidence ?? 0),
-        empirical_accuracy: Number(b.empirical_accuracy ?? b.accuracy ?? 0),
-        count: Number(b.count ?? b.sample_count ?? 0),
-      }
+  const evaluatedVisits =
+    typeof raw.evaluated_visits === 'number' && Number.isFinite(raw.evaluated_visits)
+      ? raw.evaluated_visits
+      : totalWeight || leaderboard.length
+
+  const avgFieldAccuracy =
+    typeof raw.avg_field_accuracy === 'number' && Number.isFinite(raw.avg_field_accuracy)
+      ? toPercent(raw.avg_field_accuracy)
+      : totalWeight > 0
+        ? Number((weightedAcc / totalWeight).toFixed(1))
+        : 0
+
+  const avgFlagRecall =
+    typeof raw.avg_flag_recall === 'number' && Number.isFinite(raw.avg_flag_recall)
+      ? toPercent(raw.avg_flag_recall)
+      : totalWeight > 0
+        ? Number((weightedRec / totalWeight).toFixed(1))
+        : 0
+
+  const inventedAnswersTotal =
+    typeof raw.invented_answers_total === 'number' && Number.isFinite(raw.invented_answers_total)
+      ? raw.invented_answers_total
+      : leaderboard.reduce((sum, row) => sum + row.invented_answers, 0)
+
+  const rawBins = Array.isArray(raw.calibration_bins)
+    ? raw.calibration_bins
+    : Array.isArray(raw.calibration?.bins)
+      ? raw.calibration.bins
+      : []
+
+  const usesZeroIndexedBackendBins =
+    rawBins.some((b) => typeof b.bin === 'number' && b.bin === 0) ||
+    rawBins.some((b) => typeof b.bin === 'number' && b.bin_index === undefined)
+
+  const binByIndex = new Map<number, EvalCalibrationBin>()
+  for (const b of rawBins) {
+    const rawIdx =
+      typeof b.bin_index === 'number'
+        ? b.bin_index
+        : typeof b.bin === 'number'
+          ? usesZeroIndexedBackendBins
+            ? b.bin + 1
+            : b.bin
+          : null
+    if (rawIdx === null || !Number.isFinite(rawIdx)) continue
+    const clampedIdx = Math.max(1, Math.min(10, Math.round(rawIdx)))
+    binByIndex.set(clampedIdx, {
+      bin_index: clampedIdx,
+      range_label: b.range_label ?? (clampedIdx / 10).toFixed(1),
+      avg_confidence: toUnit(b.avg_confidence),
+      empirical_accuracy: toUnit(b.empirical_accuracy ?? b.accuracy),
+      count: Math.max(0, Math.round(toFiniteNumber(b.count ?? b.sample_count, 0))),
     })
-    .sort((a, b) => a.bin_index - b.bin_index)
+  }
 
-  const evaluatedVisits = raw.evaluated_visits ?? totalRuns
-  const divisor = Math.max(evaluatedVisits, 1)
-  const totalCost = Number(raw.calibration?.total_cost_usd ?? 0)
-  const totalBaselineCost = Number(raw.calibration?.total_baseline_cost_usd ?? 0)
+  const calibrationBins: EvalCalibrationBin[] = Array.from({ length: 10 }, (_, idx) => {
+    const binIndex = idx + 1
+    return (
+      binByIndex.get(binIndex) ?? {
+        bin_index: binIndex,
+        range_label: (binIndex / 10).toFixed(1),
+        avg_confidence: 0,
+        empirical_accuracy: 0,
+        count: 0,
+      }
+    )
+  })
+
+  const ece10Bin = toFiniteNumber(
+    raw.ece_10_bin ?? raw.calibration?.ece_10bin ?? raw.calibration?.ece_10_bin,
+    0,
+  )
+  const costSavedPct = toFiniteNumber(
+    raw.cost_saved_pct ?? raw.calibration?.cost_saved_pct,
+    0,
+  )
+  const visitDenom = Math.max(1, evaluatedVisits)
+  const costPerVisitEur = toFiniteNumber(
+    raw.cost_per_visit_eur,
+    raw.calibration?.total_cost_usd != null
+      ? toFiniteNumber(raw.calibration.total_cost_usd, 0) / visitDenom
+      : 0,
+  )
+  const allLlmCostPerVisitEur = toFiniteNumber(
+    raw.all_llm_cost_per_visit_eur,
+    raw.calibration?.total_baseline_cost_usd != null
+      ? toFiniteNumber(raw.calibration.total_baseline_cost_usd, 0) / visitDenom
+      : 0,
+  )
+  const d3P50LatencyMs = toFiniteNumber(
+    raw.d3_p50_latency_ms ?? raw.server_elapsed_ms,
+    0,
+  )
+  const source: EvalDashboardResponse['source'] =
+    raw.source ??
+    (raw.engine_mode === 'fallback_json' ? 'backend_seed' : 'clickhouse_live')
 
   return {
-    source:
-      raw.source ?? (raw.engine_mode === 'fallback_json' ? 'backend_seed' : 'clickhouse_live'),
+    source,
     evaluated_visits: evaluatedVisits,
-    avg_field_accuracy:
-      raw.avg_field_accuracy ?? (totalRuns > 0 ? Math.round((weightedAccSum / totalRuns) * 10) / 10 : 0),
-    avg_flag_recall:
-      raw.avg_flag_recall ?? (totalRuns > 0 ? Math.round((weightedRecallSum / totalRuns) * 10) / 10 : 0),
-    invented_answers_total: raw.invented_answers_total ?? inventedTotal,
-    ece_10_bin: Number(raw.calibration?.ece_10bin ?? 0),
-    cost_saved_pct: Number(raw.calibration?.cost_saved_pct ?? raw.cost_saved_pct ?? 0),
-    cost_per_visit_eur: raw.cost_per_visit_eur ?? totalCost / divisor,
-    all_llm_cost_per_visit_eur: raw.all_llm_cost_per_visit_eur ?? totalBaselineCost / divisor,
-    d3_p50_latency_ms: Number(raw.d3_p50_latency_ms ?? raw.server_elapsed_ms ?? 0),
+    avg_field_accuracy: avgFieldAccuracy,
+    avg_flag_recall: avgFlagRecall,
+    invented_answers_total: inventedAnswersTotal,
+    ece_10_bin: ece10Bin,
+    cost_saved_pct: costSavedPct,
+    cost_per_visit_eur: costPerVisitEur,
+    all_llm_cost_per_visit_eur: allLlmCostPerVisitEur,
+    d3_p50_latency_ms: d3P50LatencyMs,
     calibration_bins: calibrationBins,
     leaderboard,
     calibrated_thresholds: raw.calibrated_thresholds ?? null,
     engine_mode: raw.engine_mode,
     updated_at: raw.updated_at ?? new Date().toISOString(),
   }
+}
+
+export async function fetchEvalDashboard(): Promise<EvalDashboardResponse> {
+  const raw = await requestJson<RawBackendEvalResponse>('/api/eval', { method: 'GET' })
+  return normalizeEvalDashboard(raw)
 }
 
 // --- Live SSE Subscriber (GET /api/visits/{id}/events) with Last-Event-ID ---

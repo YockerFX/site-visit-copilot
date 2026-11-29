@@ -11,11 +11,15 @@ import {
   PenTool,
   RefreshCw,
   Search,
+  Send,
   Sparkles,
   Unlock,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ConflictSideBySide } from '@/components/ConflictSideBySide'
+import { isHakItem } from '@/lib/checklistYAdapter'
+import { conflictChoiceFor, type ConflictSide } from '@/lib/conflictChoice'
 import type { ItemPatchRequest, ReviewReason } from '@/types/reonic-contracts'
 import type { ChecklistBlock, ChecklistItem, EvidenceItem, ItemStatus } from '@/types/visit'
 
@@ -42,6 +46,8 @@ interface ChecklistCardProps {
     factId?: string | null,
   ) => void
   onSimulateHakPhoto: () => void
+  requestedPhotoItemIds: string[]
+  onRequestPhoto: (item: ChecklistItem) => void
 }
 
 type FilterTab = 'all' | 'issues' | 'filled'
@@ -93,6 +99,8 @@ export function ChecklistCard({
   onResolveConflict,
   onInspectEvidence,
   onSimulateHakPhoto,
+  requestedPhotoItemIds,
+  onRequestPhoto,
 }: ChecklistCardProps) {
   const [filter, setFilter] = useState<FilterTab>('all')
   const [query, setQuery] = useState('')
@@ -331,6 +339,29 @@ export function ChecklistCard({
                                   {formatDisplayValue(item)}
                                 </button>
 
+                                {item.type === 'Image' &&
+                                  item.status === 'missing' &&
+                                  item.required !== false &&
+                                  (requestedPhotoItemIds.includes(item.id) ? (
+                                    <span
+                                      className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[11px] font-semibold text-[#1C71EF]"
+                                      title="Der Berater sieht die Anfrage in seiner App"
+                                    >
+                                      <Send className="h-3 w-3" />
+                                      Beim Berater angefragt
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => onRequestPhoto(item)}
+                                      className="shopify-pill-btn px-2.5 py-1 text-[11.5px] text-[#1C71EF] border-[#BFDBFE] bg-[#EEF5FF]/60"
+                                      title="Fehlendes Foto beim Berater anfordern, ohne anzurufen"
+                                    >
+                                      <Camera className="h-3 w-3" />
+                                      <span>Beim Berater anfordern</span>
+                                    </button>
+                                  ))}
+
                                 {/* Quiet 1-click evidence button */}
                                 {primaryEv && (
                                   <button
@@ -481,8 +512,7 @@ export function ChecklistCard({
                                         </div>
                                       ))
                                     ) : null}
-                                    {item.status === 'missing' &&
-                                      item.id === 'photo_house_connection_box' && (
+                                    {item.status === 'missing' && isHakItem(item) && (
                                         <button
                                           type="button"
                                           onClick={onSimulateHakPhoto}
@@ -705,31 +735,51 @@ export function ChecklistCard({
                                   </div>
                                 )}
 
-                                {/* 1-click conflict resolution */}
+                                {/* 1-click conflict resolution: photo | transcript side by side */}
+                                {item.status === 'conflict' && (
+                                  <ConflictSideBySide
+                                    item={item}
+                                    onPickSide={(target, side: ConflictSide) => {
+                                      const choice = conflictChoiceFor(target, side)
+                                      if (!choice) return
+                                      onResolveConflict(
+                                        target.id,
+                                        choice.value,
+                                        choice.label,
+                                        choice.selectedPartId,
+                                      )
+                                    }}
+                                    onInspectEvidence={(ev, secondary) =>
+                                      onInspectEvidence(ev, item.label, secondary, item.factId)
+                                    }
+                                  />
+                                )}
                                 {item.status === 'conflict' && item.conflictOptions && (
                                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                    {item.conflictOptions.map((option, idx) => (
-                                      <button
-                                        key={option.label}
-                                        type="button"
-                                        onClick={() =>
-                                          onResolveConflict(
-                                            item.id,
-                                            option.value,
-                                            option.label,
-                                            option.selectedPartId,
-                                          )
-                                        }
-                                        className={
-                                          idx === 0
-                                            ? 'shopify-primary-pill px-3 py-1 text-[12px]'
-                                            : 'shopify-pill-btn px-3 py-1 text-[12px]'
-                                        }
-                                      >
-                                        {idx === 0 && <Check className="h-3.5 w-3.5" />}
-                                        <span>{option.label}</span>
-                                      </button>
-                                    ))}
+                                    {item.conflictOptions
+                                      .filter(
+                                        (option) =>
+                                          option.label !== conflictChoiceFor(item, 'photo')?.label &&
+                                          option.label !==
+                                            conflictChoiceFor(item, 'transcript')?.label,
+                                      )
+                                      .map((option) => (
+                                        <button
+                                          key={option.label}
+                                          type="button"
+                                          onClick={() =>
+                                            onResolveConflict(
+                                              item.id,
+                                              option.value,
+                                              option.label,
+                                              option.selectedPartId,
+                                            )
+                                          }
+                                          className="shopify-pill-btn px-3 py-1 text-[12px]"
+                                        >
+                                          <span>{option.label}</span>
+                                        </button>
+                                      ))}
                                   </div>
                                 )}
 

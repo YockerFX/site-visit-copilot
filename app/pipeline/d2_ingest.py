@@ -1,9 +1,11 @@
 """D2 structured ingestion, transcript normalization, speaker role inference, and fact extraction.
 
-Ownership boundary:
-- Sami owns raw-image OCR/vision extraction and speech-to-text (STT) / TTS.
-- This module ingests Sami's pre-extracted `VisionObservationPayload` (+ optional `photo_id` refs)
-  and pre-transcribed text (`TranscriptChunkPayload` / `VoiceNotePayload` / `ChatMessagePayload`)
+Scope:
+- No image or audio decoding happens here. Photo analysis runs in
+  `app/pipeline/ai_layer_bridge.py` (`analyze_photo`, server-side Gemini) or on the phone; speech-to-text
+  runs in the voice-note route via `app/clients/gradium.py`.
+- This module ingests the resulting `VisionObservationPayload` (+ optional `photo_id` refs)
+  and transcribed text (`TranscriptChunkPayload` / `VoiceNotePayload` / `ChatMessagePayload`)
   into the Canonical Fact Layer (`CanonicalFactStore`).
 """
 
@@ -54,6 +56,7 @@ def _load_part_to_image_key_map() -> dict[str, str]:
 
 
 PART_ID_TO_IMAGE_CANONICAL_KEY: dict[str, str] = _load_part_to_image_key_map()
+_IMAGE_CANONICAL_KEYS: frozenset[str] = frozenset(PART_ID_TO_IMAGE_CANONICAL_KEY.values())
 
 # Map Fact Layer ontology aliases and teammate shorthand keys onto canonical Reonic keys.
 CANONICAL_KEY_ALIASES: dict[str, str] = {
@@ -947,7 +950,7 @@ def _extract_heating_from_clause(clause: str) -> list[tuple[str, Any]]:
 
 
 class D2Ingestor:
-    """Idempotent D2 ingestion coordinator mapping Sami's vision/text outputs into CanonicalFactStore."""
+    """Idempotent D2 ingestion coordinator mapping vision/text observations into CanonicalFactStore."""
 
     def __init__(self) -> None:
         self._seen_idempotency_keys: set[str] = set()
@@ -1090,7 +1093,7 @@ class D2Ingestor:
         obs: VisionObservationPayload,
         store: CanonicalFactStore,
     ) -> list[str]:
-        """Map Sami's pre-extracted VisionObservationPayload into grounded FactCandidates."""
+        """Map a pre-extracted VisionObservationPayload into grounded FactCandidates."""
         self._photo_observations[obs.photo_id] = obs
         touched: list[str] = []
         base_conf = obs.confidence if obs.confidence > 0.0 else 0.85
@@ -1111,10 +1114,12 @@ class D2Ingestor:
         if scores.get("no_fingers_shadows", scores.get("no_obstructions", 1.0)) < 0.65 or scores.get("fingers_shadows", 0.0) > 0.35:
             quality_flags.append("occluded")
 
-        # 1. Door-closed observation (and clean retake supersession)
+        # 1. Door-closed observation (clean retake supersession; never boost capped untrusted
+        # observations <= 0.60 above their cap)
         if obs.door_closed_detected:
             key = "electrical.meter_cabinet_door_closed"
             fact_id = f"vis:{obs.photo_id}:{key}"
+            door_conf = base_conf if base_conf <= 0.60 else max(base_conf, 0.85)
             prev_door_fid: str | None = None
             for part_id in obs.detected_slot_part_ids:
                 if part_id in self._last_door_closed_fact_by_slot:
@@ -1128,7 +1133,7 @@ class D2Ingestor:
                     source_type="vision_observation",
                     source_id=obs.photo_id,
                     photo_id=obs.photo_id,
-                    confidence=max(base_conf, 0.85),
+                    confidence=door_conf,
                     supersedes_fact_id=prev_door_fid,
                     quality_flags=list(quality_flags),
                 )
@@ -1191,11 +1196,18 @@ class D2Ingestor:
                 )
                 touched.append(mapped_image_key)
 
-        # 3. Pre-extracted structured facts from Sami's vision observation
+        # 3. Pre-extracted structured facts from the vision observation
         emitted_keys: set[str] = set()
         for raw_key, raw_val in obs.extracted_facts.items():
             for canonical_key, norm_val in _expand_vision_fact(raw_key, raw_val):
-                if norm_val is None or canonical_key in emitted_keys:
+                # Defense-in-depth (#46): image slot attachments come only from detected_slot_part_ids,
+                # store_photo, or validated patch_item, never from arbitrary extracted_facts keys.
+                if (
+                    norm_val is None
+                    or canonical_key in emitted_keys
+                    or canonical_key.startswith("photo_slot.")
+                    or canonical_key in _IMAGE_CANONICAL_KEYS
+                ):
                     continue
                 emitted_keys.add(canonical_key)
                 store.add_candidate(
@@ -1212,13 +1224,14 @@ class D2Ingestor:
                 )
                 touched.append(canonical_key)
 
-        # 4. Hazards detected (never cleared automatically)
+        # 4. Hazards detected (never cleared automatically; respect trust-boundary confidence cap <= 0.60)
         for hazard in obs.hazards_detected:
             slug = _slugify(hazard)
             h_key = f"hazard.{slug}"
             h_flags = list(quality_flags)
             if slug not in h_flags:
                 h_flags.append(slug)
+            hazard_conf = base_conf if base_conf <= 0.60 else max(base_conf, 0.80)
             store.add_candidate(
                 FactCandidate(
                     fact_id=f"vis:{obs.photo_id}:{h_key}",
@@ -1227,7 +1240,7 @@ class D2Ingestor:
                     source_type="vision_observation",
                     source_id=obs.photo_id,
                     photo_id=obs.photo_id,
-                    confidence=max(base_conf, 0.80),
+                    confidence=hazard_conf,
                     quality_flags=h_flags,
                 )
             )

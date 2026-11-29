@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @MainActor
 @Observable
@@ -20,13 +21,25 @@ final class AppConfig {
 
     private let defaults: UserDefaults
     private let tokenStore: any TokenStoring
+    @ObservationIgnored
+    private let aiEnginePreferenceLock = OSAllocatedUnfairLock<OnDeviceAIEnginePreference>(initialState: .off)
+
+    nonisolated var currentAIEnginePreference: OnDeviceAIEnginePreference {
+        aiEnginePreferenceLock.withLock { $0 }
+    }
 
     var useMockBackend: Bool {
         didSet { defaults.set(useMockBackend, forKey: Keys.useMockBackend) }
     }
 
     var backendBaseURLString: String {
-        didSet { defaults.set(backendBaseURLString, forKey: Keys.backendBaseURL) }
+        didSet {
+            defaults.set(backendBaseURLString, forKey: Keys.backendBaseURL)
+            // Keep voice URL unified with the single backend server URL unless explicitly customized.
+            if voiceBackendBaseURLString != backendBaseURLString {
+                voiceBackendBaseURLString = backendBaseURLString
+            }
+        }
     }
 
     var voiceBackendBaseURLString: String {
@@ -42,7 +55,28 @@ final class AppConfig {
     }
 
     var aiEnginePreference: OnDeviceAIEnginePreference {
-        didSet { defaults.set(aiEnginePreference.rawValue, forKey: Keys.aiEnginePreference) }
+        didSet {
+            defaults.set(aiEnginePreference.rawValue, forKey: Keys.aiEnginePreference)
+            let updated = aiEnginePreference
+            aiEnginePreferenceLock.withLock { $0 = updated }
+        }
+    }
+
+    var isLocalVisionEnabled: Bool {
+        get { aiEnginePreference != .off }
+        set {
+            if newValue {
+                if aiEnginePreference == .off {
+                    #if targetEnvironment(simulator)
+                    aiEnginePreference = .mock
+                    #else
+                    aiEnginePreference = .appleVisionOCR
+                    #endif
+                }
+            } else {
+                aiEnginePreference = .off
+            }
+        }
     }
 
     var simulateOffline: Bool {
@@ -101,17 +135,25 @@ final class AppConfig {
         self.defaults = userDefaults
         self.tokenStore = tokenStore
 
-        if userDefaults.object(forKey: Keys.useMockBackend) != nil {
+        let envLiveBackend = Self.debugEnvironmentValue("SITEVISIT_LIVE_BACKEND", in: environment)
+        let envBackendURL = Self.debugEnvironmentValue("SITEVISIT_BACKEND_URL", in: environment)
+        let envVoiceURL = Self.debugEnvironmentValue("SITEVISIT_VOICE_URL", in: environment)
+        let envAPIToken = Self.debugEnvironmentValue("SITEVISIT_API_TOKEN", in: environment)
+
+        if envLiveBackend == "1" {
+            self.useMockBackend = false
+        } else if envLiveBackend == "0" {
+            self.useMockBackend = true
+        } else if userDefaults.object(forKey: Keys.useMockBackend) != nil {
             self.useMockBackend = userDefaults.bool(forKey: Keys.useMockBackend)
         } else {
             self.useMockBackend = true
         }
 
-        let resolvedBackendURL = userDefaults.string(forKey: Keys.backendBaseURL) ?? Self.defaultBaseURLString
+        let resolvedBackendURL = envBackendURL
+            ?? userDefaults.string(forKey: Keys.backendBaseURL)
+            ?? Self.defaultBaseURLString
         self.backendBaseURLString = resolvedBackendURL
-
-        let envVoiceURL = Self.debugEnvironmentValue("SITEVISIT_VOICE_URL", in: environment)
-        let envAPIToken = Self.debugEnvironmentValue("SITEVISIT_API_TOKEN", in: environment)
 
         if let storedVoiceURL = userDefaults.string(forKey: Keys.voiceBackendBaseURL), !storedVoiceURL.isEmpty {
             self.voiceBackendBaseURLString = storedVoiceURL
@@ -124,7 +166,7 @@ final class AppConfig {
         if userDefaults.object(forKey: Keys.useLiveVoiceTranscription) != nil {
             self.useLiveVoiceTranscription = userDefaults.bool(forKey: Keys.useLiveVoiceTranscription)
         } else {
-            self.useLiveVoiceTranscription = (envVoiceURL != nil || envAPIToken != nil)
+            self.useLiveVoiceTranscription = (envVoiceURL != nil || envAPIToken != nil || envLiveBackend == "1")
         }
 
         if let rawLang = userDefaults.string(forKey: Keys.voiceLanguage),
@@ -134,16 +176,15 @@ final class AppConfig {
             self.voiceLanguage = .de
         }
 
+        let resolvedEngine: OnDeviceAIEnginePreference
         if let rawEngine = userDefaults.string(forKey: Keys.aiEnginePreference),
            let parsed = OnDeviceAIEnginePreference(rawValue: rawEngine) {
-            self.aiEnginePreference = parsed
+            resolvedEngine = parsed
         } else {
-            #if targetEnvironment(simulator)
-            self.aiEnginePreference = .mock
-            #else
-            self.aiEnginePreference = .auto
-            #endif
+            // Backend Gemini Vision is primary; on-device local vision is strictly opt-in.
+            resolvedEngine = .off
         }
+        self.aiEnginePreference = resolvedEngine
 
         self.simulateOffline = userDefaults.bool(forKey: Keys.simulateOffline)
         if userDefaults.object(forKey: Keys.speakReplies) == nil {
@@ -152,6 +193,7 @@ final class AppConfig {
             self.speakReplies = userDefaults.bool(forKey: Keys.speakReplies)
         }
         self.selectedTemplateId = userDefaults.string(forKey: Keys.selectedTemplateId) ?? "default"
+        self.aiEnginePreferenceLock.withLock { $0 = resolvedEngine }
         refreshAPITokenStatus(environment: environment)
     }
 
@@ -176,14 +218,14 @@ final class AppConfig {
               components.host?.isEmpty == false,
               let url = components.url
         else {
-            throw APIError.invalidConfiguration("Ungültige Backend-URL: \(raw)")
+            throw APIError.invalidConfiguration("Invalid backend URL: \(raw)")
         }
         return url
     }
 
     nonisolated static func resolveWebSocketURL(base: URL, path: String) throws -> URL {
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidConfiguration("WebSocket-URL konnte nicht erstellt werden.")
+            throw APIError.invalidConfiguration("Could not construct WebSocket URL.")
         }
         switch components.scheme?.lowercased() {
         case "https":
@@ -196,7 +238,7 @@ final class AppConfig {
         let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
         components.path = (components.path == "/" ? "" : components.path) + normalizedPath
         guard let url = components.url else {
-            throw APIError.invalidConfiguration("WebSocket-URL ungültig.")
+            throw APIError.invalidConfiguration("Invalid WebSocket URL.")
         }
         return url
     }

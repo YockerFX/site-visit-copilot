@@ -263,7 +263,7 @@ def test_normal_restart_recovery_preserves_snapshot_and_events(tmp_path: Path) -
     assert reloaded is not None
     assert reloaded.visit_revision == 2
     assert reloaded.blocks[0].segments[0].items[0].text_value == "confirmed_35A"
-    # Snapshot keeps unredacted street_address for Vlad's UI by default.
+    # Snapshot keeps unredacted street_address for the planner UI by default.
     assert reloaded.intake.street_address == "Hauptstr. 7"
     assert store2.has_idempotency_key("visit_restart", "patch-001") is True
     assert len(store2.get_events("visit_restart")) == 2

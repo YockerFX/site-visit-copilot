@@ -1,0 +1,90 @@
+{
+  "visit_id": "listed-neighbour",
+  "description": "1902 listed house, heat pump replacing an oil boiler, conversation only (no photos allowed). Listed building must come from the voice, outdoor unit 3-4 m from the neighbour's bedroom window must raise a noise (TA Laerm) flag.",
+  "intake": {
+    "project_scope": [
+      "heat_pump",
+      "pv"
+    ]
+  },
+  "photos": {},
+  "later_photos": {},
+  "items": {
+    "building.year": {
+      "status": "filled",
+      "value": 1902
+    },
+    "building.listed": {
+      "status": "filled",
+      "value": "yes"
+    },
+    "customer.owner": {
+      "status": "filled",
+      "value": "owner_resident"
+    },
+    "customer.timeline": {
+      "status": "filled",
+      "value": "4_6_months"
+    },
+    "heating.type": {
+      "status": "filled",
+      "value": "oil_boiler"
+    },
+    "heat_pump.location_candidate": {
+      "status": "filled",
+      "value": "side_wall"
+    },
+    "heat_pump.distance_to_neighbour_bucket": {
+      "status": "filled",
+      "value": "under_5m"
+    },
+    "meter_cabinet.fuse_type": {
+      "status": "missing"
+    },
+    "meter_cabinet.board_material": {
+      "status": "missing"
+    },
+    "roof.asbestos_suspect": {
+      "status": "missing"
+    },
+    "photo.house_front": {
+      "status": "missing"
+    },
+    "photo.roof_overview_1": {
+      "status": "missing"
+    },
+    "photo.meter_cabinet_open": {
+      "status": "missing"
+    },
+    "photo.heater_photo": {
+      "status": "missing"
+    },
+    "photo.hp_spot_photo": {
+      "status": "missing"
+    }
+  },
+  "flags": [
+    {
+      "level": "high",
+      "contains": "listed building"
+    },
+    {
+      "level": "high",
+      "contains": "noise"
+    },
+    {
+      "level": "medium",
+      "contains": "Missing required photo: hp_spot_photo"
+    }
+  ],
+  "followups_include": [
+    "hp_spot_photo",
+    "meter_cabinet_open",
+    "heater_photo"
+  ],
+  "known_failures": [
+    "heat_pump.distance_to_neighbour_bucket: 'drei Meter, hoechstens vier' must become under_5m; the offline parser only reads English distance phrases",
+    "noise flag: TA Laerm is computed from a neighbour distance; without an extracted distance (offline) the flag cannot fire",
+    "heat_pump.location_candidate: 'im Hof an der Seitenwand' -> side_wall is a judgement call for a model"
+  ]
+}

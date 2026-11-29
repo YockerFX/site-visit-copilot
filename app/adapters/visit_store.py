@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import threading
 import time
 import uuid
@@ -50,6 +49,7 @@ VisitEventType = Literal[
     "d2_event",
     "item_patched",
     "flag_patched",
+    "photo_requested",
     "snapshot_saved",
     "idempotency_recorded",
 ]
@@ -413,43 +413,6 @@ class VisitStore:
         items.sort(key=lambda pair: (-_utc_epoch(pair[1].summary.updated_at), pair[0]))
         return [view.summary.model_copy(deep=True) for _, view in items]
 
-    def delete_visit(self, visit_id: str) -> bool:
-        """Safely delete a visit directory from disk and purge all in-memory state."""
-        safe_id = validate_visit_id(visit_id)
-        root = self._base_dir.resolve()
-        target = self._visit_dir(safe_id)
-        visit_lock = self._get_thread_lock(safe_id)
-
-        with self._create_lock, visit_lock:
-            existed_in_mem = False
-            with self._meta_lock:
-                if safe_id in self._visits:
-                    existed_in_mem = True
-                    self._visits.pop(safe_id, None)
-                if safe_id in self._events:
-                    existed_in_mem = True
-                    self._events.pop(safe_id, None)
-                self._next_seq.pop(safe_id, None)
-                self._idempotency_keys.pop(safe_id, None)
-                self._idempotency_events.pop(safe_id, None)
-                stale_create_keys = [
-                    k for k, v in self._create_idempotency_index.items() if v == safe_id
-                ]
-                for key in stale_create_keys:
-                    self._create_idempotency_index.pop(key, None)
-
-            existed_on_disk = False
-            if target.exists():
-                resolved = target.resolve()
-                if resolved == root or resolved.parent != root or not resolved.is_relative_to(root):
-                    raise ValueError(
-                        f"Refusing to delete path outside base_dir for visit {safe_id!r}."
-                    )
-                shutil.rmtree(resolved)
-                existed_on_disk = True
-
-            return existed_in_mem or existed_on_disk
-
     def save_snapshot(
         self,
         view: ChecklistYView,
@@ -613,6 +576,31 @@ class VisitStore:
                 idempotency_key=norm_key,
             )
             return True
+
+    def delete_visit(self, visit_id: str) -> bool:
+        """Erase a visit (GDPR): snapshot, event log, idempotency ledgers and in-memory caches.
+
+        Only the store's own files (``events.jsonl``, ``snapshot.json``) are removed here;
+        the caller owns the rest of the visit directory. Returns True if anything existed.
+        """
+        safe_id = validate_visit_id(visit_id)
+        with self._create_lock, self._get_thread_lock(safe_id):
+            existed = False
+            with self._meta_lock:
+                existed |= self._visits.pop(safe_id, None) is not None
+                existed |= self._events.pop(safe_id, None) is not None
+                self._next_seq.pop(safe_id, None)
+                self._idempotency_keys.pop(safe_id, None)
+                self._idempotency_events.pop(safe_id, None)
+                for key in [k for k, v in self._create_idempotency_index.items() if v == safe_id]:
+                    del self._create_idempotency_index[key]
+            for path in (self._events_path(safe_id), self._snapshot_path(safe_id)):
+                if path.is_file():
+                    path.unlink()
+                    existed = True
+            with self._meta_lock:
+                self._visit_thread_locks.pop(safe_id, None)
+            return existed
 
     def _cleanup_stale_temps(self, visit_dir: Path) -> int:
         cleaned = 0

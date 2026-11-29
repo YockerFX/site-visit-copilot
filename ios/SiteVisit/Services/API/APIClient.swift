@@ -13,6 +13,12 @@ enum APIClientError: Error, LocalizedError {
         case .httpStatus(404, _):
             return "Backend does not know this visit (404)."
         case .httpStatus(let code, let body):
+            if let data = body.data(using: .utf8),
+               let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = parsed["message"] as? String ?? parsed["detail"] as? String,
+               !message.isEmpty {
+                return "Server error (\(code)): \(message)"
+            }
             return "Server returned HTTP \(code): \(body)"
         }
     }
@@ -48,6 +54,10 @@ final class APIClient: Sendable {
         await connectionProvider().baseURL
     }
 
+    func currentConnection() async -> ConnectionSnapshot {
+        await connectionProvider()
+    }
+
     func get<T: Decodable>(_ url: URL, as type: T.Type) async throws -> T {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -55,6 +65,15 @@ final class APIClient: Sendable {
         applyCommonHeaders(&request, idempotencyKey: nil, apiToken: snapshot.apiToken)
         let (data, _) = try await perform(request)
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    func fetchAuthenticatedData(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        let snapshot = await connectionProvider()
+        applyCommonHeaders(&request, idempotencyKey: nil, apiToken: snapshot.apiToken)
+        let (data, _) = try await perform(request)
+        return data
     }
 
     @discardableResult
@@ -70,6 +89,20 @@ final class APIClient: Sendable {
         let snapshot = await connectionProvider()
         applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
         request.httpBody = try JSONEncoder().encode(body)
+        let (data, _) = try await perform(request)
+        return try JSONDecoder().decode(Response.self, from: data)
+    }
+
+    @discardableResult
+    func postEmptyBody<Response: Decodable>(
+        _ url: URL,
+        idempotencyKey: String? = nil,
+        as responseType: Response.Type
+    ) async throws -> Response {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        let snapshot = await connectionProvider()
+        applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
         let (data, _) = try await perform(request)
         return try JSONDecoder().decode(Response.self, from: data)
     }
@@ -104,13 +137,14 @@ final class APIClient: Sendable {
     }
 
     /// Multipart upload of one already-sanitized JPEG to POST /api/visits/{id}/photos.
+    @discardableResult
     func uploadJPEG(
         _ url: URL,
         jpegData: Data,
         filename: String,
         hintPartId: String?,
         idempotencyKey: String
-    ) async throws {
+    ) async throws -> PhotoCaptureResponseDTO {
         let boundary = "svc-\(UUID().uuidString)"
         var body = Data()
         func append(_ string: String) { body.append(Data(string.utf8)) }
@@ -128,7 +162,39 @@ final class APIClient: Sendable {
         let snapshot = await connectionProvider()
         applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
         request.httpBody = body
-        _ = try await perform(request)
+        let (data, _) = try await perform(request)
+        return try JSONDecoder().decode(PhotoCaptureResponseDTO.self, from: data)
+    }
+
+    /// Multipart upload of a WAV voice note to POST /api/visits/{id}/voice-note.
+    @discardableResult
+    func uploadVoiceNote(
+        _ url: URL,
+        wavData: Data,
+        filename: String,
+        language: String = "de",
+        speaker: String = "consultant",
+        idempotencyKey: String
+    ) async throws -> VisitVoiceNoteResponseDTO {
+        let boundary = "svc-\(UUID().uuidString)"
+        var body = Data()
+        func append(_ string: String) { body.append(Data(string.utf8)) }
+        append("--\(boundary)\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n\(language)\r\n")
+        append("--\(boundary)\r\nContent-Disposition: form-data; name=\"speaker\"\r\n\r\n\(speaker)\r\n")
+        append("--\(boundary)\r\nContent-Disposition: form-data; name=\"sample_rate\"\r\n\r\n24000\r\n")
+        append("--\(boundary)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"\(filename)\"\r\n")
+        append("Content-Type: audio/wav\r\n\r\n")
+        body.append(wavData)
+        append("\r\n--\(boundary)--\r\n")
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let snapshot = await connectionProvider()
+        applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
+        request.httpBody = body
+        let (data, _) = try await perform(request)
+        return try JSONDecoder().decode(VisitVoiceNoteResponseDTO.self, from: data)
     }
 
     private func applyCommonHeaders(_ request: inout URLRequest, idempotencyKey: String?, apiToken: String?) {

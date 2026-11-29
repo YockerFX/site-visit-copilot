@@ -13,32 +13,32 @@ from fastapi import FastAPI, Request
 from app.api.routes import register_exception_handlers, router
 from app.auth import configure_api_auth
 from app.checklists import router as checklists_router
-from app.contracts.common import CONTRACT_VERSION, ProjectScope
-from app.contracts.ui_views import D1Intake
+from app.contracts.common import CONTRACT_VERSION
 from app.pipeline.orchestrator import VisitPipeline
 from app.security import configure_security, maybe_enable_aikido_zen
+from app.seed import DEMO_VISIT_ID, seed_demo_visits
 from app.voice import router as voice_router
 
 log = logging.getLogger("app.main")
 
-DEMO_VISIT_ID = "demo-lindenweg"
-
 
 def seed_demo_visit(pipeline: VisitPipeline) -> bool:
-    """Create the fictional demo visit once so the iPhone app and backoffice see it in live mode."""
-    if pipeline.has_visit(DEMO_VISIT_ID):
-        return False
-    pipeline.create_visit(
-        D1Intake(
-            postal_code="86150",
-            construction_year=1968,
-            project_scope=[ProjectScope.PV, ProjectScope.BATTERY, ProjectScope.HEAT_PUMP],
-            street_address="Lindenweg 7",
-            city="Augsburg",
-        ),
-        visit_id=DEMO_VISIT_ID,
-    )
-    return True
+    """Idempotently seed the fictional demo visits so iOS and backoffice share real local data."""
+    created = seed_demo_visits(pipeline)
+    return len(created) > 0
+
+
+def _retention_days() -> int | None:
+    """VISIT_RETENTION_DAYS (GDPR #47): unset or invalid means keep visits indefinitely."""
+    raw = os.environ.get("VISIT_RETENTION_DAYS", "").strip()
+    if not raw:
+        return None
+    try:
+        days = int(raw)
+    except ValueError:
+        log.warning("VISIT_RETENTION_DAYS is not an integer; retention disabled.")
+        return None
+    return days if days > 0 else None
 
 
 def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
@@ -62,6 +62,12 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
             )
         except Exception as exc:  # noqa: BLE001 - ClickHouse warmup failure degrades to fallback instead of crashing startup
             log.warning("ClickHouse warmup degraded to fallback (%s).", type(exc).__name__)
+        retention_days = _retention_days()
+        if retention_days is not None:
+            erased = await anyio.to_thread.run_sync(
+                active_pipeline.erase_visits_older_than, retention_days
+            )
+            log.info("Retention: erased %d visit(s) older than %d days.", len(erased), retention_days)
         # Opt-in so tests and fresh stores stay empty unless the demo asks for the seed.
         if os.environ.get("SEED_DEMO_VISIT", "").strip() == "1":
             seeded = await anyio.to_thread.run_sync(seed_demo_visit, active_pipeline)

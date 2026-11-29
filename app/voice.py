@@ -56,6 +56,19 @@ ALLOWED_AUDIO_SUFFIXES: frozenset[str] = frozenset({".wav", ".pcm"})
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
 
+_SPOOFED_AUDIO_PREFIXES: tuple[bytes, ...] = (
+    b"%PDF-",
+    b"\x89PNG\r\n\x1a\n",
+    b"\xff\xd8\xff",
+    b"<!DOCTYPE",
+    b"<html",
+    b"<script",
+    b"#!/",
+    b"\x7fELF",
+    b"PK\x03\x04",
+)
+
+
 async def read_validated_audio_upload(audio: UploadFile) -> bytes:
     """Read and validate a `.wav` or `.pcm` upload (shared by voice and checklist routers)."""
     suffix = Path(audio.filename or "note.wav").suffix.lower()
@@ -70,11 +83,25 @@ async def read_validated_audio_upload(audio: UploadFile) -> bytes:
         raise HTTPException(status_code=413, detail="Audio upload exceeds 15 MiB limit.")
     if not payload:
         raise HTTPException(status_code=400, detail="Audio file is empty.")
-    if suffix == ".wav" and (len(payload) < 12 or payload[:4] != b"RIFF" or payload[8:12] != b"WAVE"):
-        raise HTTPException(
-            status_code=415,
-            detail="Invalid WAV upload: missing RIFF/WAVE magic bytes.",
-        )
+
+    if suffix == ".wav":
+        if len(payload) < 12 or payload[:4] != b"RIFF" or payload[8:12] != b"WAVE":
+            raise HTTPException(
+                status_code=415,
+                detail="Invalid WAV header; upload a valid RIFF/WAVE audio file.",
+            )
+    elif suffix == ".pcm":
+        head_lower = payload[:16].lstrip()
+        if any(head_lower.startswith(sig) for sig in _SPOOFED_AUDIO_PREFIXES):
+            raise HTTPException(
+                status_code=415,
+                detail="Spoofed PCM payload rejected.",
+            )
+        if len(payload) < 2 or len(payload) % 2 != 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid s16le PCM payload length.",
+            )
     return payload
 
 

@@ -2,7 +2,6 @@ import Foundation
 
 enum AppTab: String, CaseIterable, Identifiable {
     case home
-    case copilot
     case schedule
     case settings
 
@@ -11,9 +10,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .home:
-            "Home"
-        case .copilot:
-            "Voice AI"
+            "Today"
         case .schedule:
             "Schedule"
         case .settings:
@@ -25,8 +22,6 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .home:
             "house"
-        case .copilot:
-            "waveform.circle"
         case .schedule:
             "calendar"
         case .settings:

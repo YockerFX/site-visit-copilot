@@ -14,10 +14,9 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -28,9 +27,10 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 from app import config
 from app.adapters.clickhouse_store import ClickHouseStore
+from app.adapters.event_bus import InMemoryEventBus
 from app.adapters.live_copilot_bridge import LiveCopilotBridge
 from app.adapters.protocols import ClickHouseStoreProtocol
-from app.adapters.stub_ui_sse import InMemoryEventBus
+from app.adapters.sqlite_store import SQLiteVisitDB
 from app.adapters.visit_store import (
     SAFE_VISIT_ID_RE as VISIT_STORE_SAFE_ID_RE,
 )
@@ -66,6 +66,7 @@ from app.contracts.reonic_schema import (
     TitleItem,
 )
 from app.contracts.ui_views import (
+    AudioAssetRecord,
     ChecklistYView,
     CompiledDecisionBatch,
     D1Intake,
@@ -75,9 +76,13 @@ from app.contracts.ui_views import (
     FlywheelProvenance,
     ItemPatchRequest,
     ItemView,
+    PhotoRequestCreate,
+    PhotoRequestView,
     PipelineStageTrace,
+    ProcessVisitResponse,
     ReonicStrictExport,
     SSEEventPayload,
+    VisitReadinessReport,
     VisitSummaryView,
 )
 from app.pipeline import ai_layer_bridge
@@ -97,13 +102,13 @@ from app.pipeline.facts import (
 from app.pipeline.projector import ChecklistProjector, VisitState
 from app.pipeline.rules_dag import DeterministicRulesEngine
 from app.security import (
+    erase_visit_data,
     is_pii_key,
     max_upload_bytes,
     redact_pii_text,
     safe_upload_path,
     validate_upload_bytes,
 )
-from app.uploads import erase_visit_data
 
 log = logging.getLogger("orchestrator")
 
@@ -433,6 +438,19 @@ def _find_item_in_y(checklist_y: ChecklistYView, item_id: str) -> ItemView | Non
     return None
 
 
+def _photo_request_status(item: ItemView | None) -> Literal["open", "fulfilled"]:
+    """A request is fulfilled once any photo is attached to the item (or the item is gone)."""
+    if item is None or any(part.attachment_ids for part in item.parts):
+        return "fulfilled"
+    return "open"
+
+
+def _open_critical_flags(summary_y: ChecklistYView | None) -> int:
+    if summary_y is None:
+        return 0
+    return sum(1 for f in summary_y.flags if f.status == "open" and f.severity == "critical")
+
+
 def _find_flag_in_y(checklist_y: ChecklistYView, flag_id: str) -> FlagView | None:
     for flag in checklist_y.flags:
         if flag.flag_id == flag_id:
@@ -473,13 +491,6 @@ def _format_outcome_label(value: Any) -> str:
     return text if text else "missing"
 
 
-@dataclass(slots=True)
-class _VisitState(VisitState):
-    """Per-visit orchestrator state with an isolated D2Ingestor to prevent cross-visit leakage."""
-
-    ingestor: D2Ingestor = field(default_factory=D2Ingestor)
-
-
 # ---------------------------------------------------------------------------
 # VisitPipeline Orchestrator
 # ---------------------------------------------------------------------------
@@ -503,6 +514,11 @@ class VisitPipeline:
             Path(storage_dir) if storage_dir is not None else DEFAULT_STORAGE_DIR
         )
         self.storage_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.storage_dir, 0o700)
+        except OSError:
+            pass
+        self.sqlite_db: SQLiteVisitDB = SQLiteVisitDB(self.storage_dir / "site_visit.db")
         self.visit_store: VisitStore = visit_store or VisitStore(
             base_dir=self.storage_dir,
             fsync=True,
@@ -513,16 +529,16 @@ class VisitPipeline:
         self.projector: ChecklistProjector = ChecklistProjector()
         self.rules_engine: DeterministicRulesEngine = DeterministicRulesEngine()
         self.adjudicator: Decision1Adjudicator = Decision1Adjudicator(self.ch_store)
-        # Default ingestor kept for backward-compatible inspection; visit processing uses state.ingestor.
+        # Kept only for backwards compatibility; each VisitState owns an isolated D2Ingestor.
         self.ingestor: D2Ingestor = D2Ingestor()
         # Override point for tests; None means the real Gemini client of the AI layer.
         self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
-        # Photo IDs whose AI step failed, recorded outside the lock (set ops are atomic under the GIL).
+        # NOTE: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
         self._analysis_failed: set[str] = set()
         self._checklists: dict[str, CompiledChecklist] = {}
-        self._visits: dict[str, _VisitState] = {}
+        self._visits: dict[str, VisitState] = {}
 
         default_compiled = self._load_default_checklist()
         self._checklists[DEFAULT_CHECKLIST_ID] = default_compiled
@@ -540,6 +556,7 @@ class VisitPipeline:
         if env_path:
             candidates.append(Path(env_path))
         candidates.append(REPO_ROOT.parent / "data_reonic_big_hack" / "checklist.example.en.json")
+        candidates.append(REPO_ROOT.parent / "checklist.example.en.json")
 
         for path in candidates:
             if path.is_file():
@@ -582,10 +599,39 @@ class VisitPipeline:
     def _state_path(self, visit_id: str) -> Path:
         return self._visit_dir(visit_id) / "state.json"
 
+    def _ingestor_for(self, state: VisitState) -> D2Ingestor:
+        if state.ingestor is None:
+            state.ingestor = D2Ingestor()
+        return state.ingestor
+
+    def _resolve_media_file(self, visit_id: str, storage_uri: str | None) -> Path | None:
+        if not storage_uri:
+            return None
+        media_root = self._media_dir(visit_id).resolve()
+        raw_path = Path(storage_uri)
+        if raw_path.is_absolute():
+            candidate = raw_path.resolve()
+            if candidate.is_relative_to(media_root) and candidate.is_file():
+                return candidate
+            # Fallback if storage_dir moved: look up basename inside current visit media_root.
+            rel_candidate = (media_root / raw_path.name).resolve()
+            if rel_candidate.is_relative_to(media_root) and rel_candidate.is_file():
+                return rel_candidate
+            return None
+        candidate = (media_root / raw_path).resolve()
+        if candidate.is_relative_to(media_root) and candidate.is_file():
+            return candidate
+        return None
+
     def _persist_visit(self, state: VisitState) -> None:
-        """Atomically persist VisitState JSON to ``storage_dir/<visit_id>/state.json``."""
+        """Atomically persist VisitState JSON to SQLite and ``storage_dir/<visit_id>/state.json``."""
         visit_dir = self._visit_dir(state.visit_id)
         visit_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(visit_dir, 0o700)
+        except OSError:
+            pass
+        ingestor = self._ingestor_for(state)
         payload: dict[str, Any] = {
             "visit_id": state.visit_id,
             "checklist_id": state.checklist_id,
@@ -603,13 +649,21 @@ class VisitPipeline:
             "d3_insights": [c.model_dump(mode="json") for c in state.d3_insights],
             "photos": {k: v.model_dump(mode="json") for k, v in state.photos.items()},
             "photo_idempotency": dict(state.photo_idempotency),
+            "audio_assets": {k: v.model_dump(mode="json") for k, v in state.audio_assets.items()},
+            "deferred_photo_ids": sorted(state.deferred_photo_ids),
+            "analysis_failed_photos": sorted(state.analysis_failed_photos),
             "vision_observations": [
                 obs.model_dump(mode="json") for obs in state.vision_observations
             ],
+            "ingestor_state": ingestor.to_dict(),
             "seen_sync_keys": sorted(state.seen_sync_keys),
             "patch_idempotency": state.patch_idempotency,
             "item_revisions": state.item_revisions,
             "manual_overrides": state.manual_overrides,
+            "submission_status": state.submission_status,
+            "submitted_at": state.submitted_at.isoformat() if state.submitted_at else None,
+            "exception_reason": state.exception_reason,
+            "exception_note": state.exception_note,
             "flag_dispositions": {
                 fid: {
                     "status": d["status"],
@@ -628,12 +682,43 @@ class VisitPipeline:
                 }
                 for fid, d in state.flag_dispositions.items()
             },
+            "photo_requests": state.photo_requests,
             "pipeline_traces": [t.model_dump(mode="json") for t in state.pipeline_traces[-50:]],
         }
+        serialized = json.dumps(payload, indent=2, ensure_ascii=False)
         state_file = self._state_path(state.visit_id)
-        tmp_file = state_file.with_suffix(".json.tmp")
-        tmp_file.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp_file = state_file.with_name(f".state.{uuid.uuid4().hex[:8]}.tmp")
+        fd = os.open(str(tmp_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(serialized)
+                fh.flush()
+                os.fsync(fh.fileno())
+        except Exception:
+            tmp_file.unlink(missing_ok=True)
+            raise
         os.replace(tmp_file, state_file)
+        try:
+            os.chmod(state_file, 0o600)
+        except OSError:
+            pass
+
+        title = state.intake.visit_label or state.intake.street_address or state.visit_id
+        self.sqlite_db.upsert_visit(
+            visit_id=state.visit_id,
+            checklist_id=state.checklist_id,
+            postal_code=state.intake.postal_code,
+            title=title,
+            street_address=state.intake.street_address,
+            homeowner_name=state.intake.homeowner_name,
+            scheduled_date=state.intake.scheduled_date,
+            scheduled_window=state.intake.scheduled_window,
+            submission_status=state.submission_status,
+            visit_revision=state.visit_revision,
+            created_at=state.created_at.isoformat(),
+            updated_at=state.updated_at.isoformat(),
+            state_json=serialized,
+        )
 
     def _mirror_to_visit_store(
         self,
@@ -667,9 +752,8 @@ class VisitPipeline:
                 type(exc).__name__,
             )
 
-    def _load_single_visit(self, state_file: Path) -> _VisitState | None:
+    def _load_state_from_dict(self, raw: dict[str, Any], label: str) -> VisitState | None:
         try:
-            raw = json.loads(state_file.read_text(encoding="utf-8"))
             intake = D1Intake.model_validate(raw["intake"])
             checklist_id = str(raw.get("checklist_id") or intake.checklist_id)
             raw_checklist = raw.get("checklist")
@@ -693,10 +777,16 @@ class VisitPipeline:
                 k: PhotoCapturePayload.model_validate(v)
                 for k, v in (raw.get("photos") or {}).items()
             }
+            audio_assets = {
+                k: AudioAssetRecord.model_validate(v)
+                for k, v in (raw.get("audio_assets") or {}).items()
+            }
             vision_obs = [
                 VisionObservationPayload.model_validate(obs)
                 for obs in (raw.get("vision_observations") or [])
             ]
+            ingestor_raw = raw.get("ingestor_state")
+            ingestor = D2Ingestor.from_dict(ingestor_raw) if isinstance(ingestor_raw, dict) else D2Ingestor()
             traces = [
                 PipelineStageTrace.model_validate(tr)
                 for tr in (raw.get("pipeline_traces") or [])
@@ -722,7 +812,14 @@ class VisitPipeline:
                     "flywheel_provenance": fp,
                 }
 
-            state = _VisitState(
+            submitted_at_raw = raw.get("submitted_at")
+            submitted_at = (
+                datetime.fromisoformat(submitted_at_raw)
+                if isinstance(submitted_at_raw, str)
+                else None
+            )
+
+            state = VisitState(
                 visit_id=str(raw["visit_id"]),
                 checklist_id=checklist_id,
                 intake=intake,
@@ -735,7 +832,11 @@ class VisitPipeline:
                 d3_insights=d3_insights,
                 photos=photos,
                 photo_idempotency=dict(raw.get("photo_idempotency") or {}),
+                audio_assets=audio_assets,
+                deferred_photo_ids=set(raw.get("deferred_photo_ids") or []),
+                analysis_failed_photos=set(raw.get("analysis_failed_photos") or []),
                 vision_observations=vision_obs,
+                ingestor=ingestor,
                 seen_sync_keys=set(raw.get("seen_sync_keys") or []),
                 patch_idempotency=dict(raw.get("patch_idempotency") or {}),
                 item_revisions={
@@ -743,6 +844,15 @@ class VisitPipeline:
                 },
                 manual_overrides=dict(raw.get("manual_overrides") or {}),
                 flag_dispositions=flag_disps,
+                submission_status=str(raw.get("submission_status") or "not_started"),
+                submitted_at=submitted_at,
+                exception_reason=raw.get("exception_reason"),
+                exception_note=raw.get("exception_note"),
+                photo_requests={
+                    str(k): dict(v)
+                    for k, v in (raw.get("photo_requests") or {}).items()
+                    if isinstance(v, dict)
+                },
                 pipeline_traces=traces,
             )
             for obs in state.vision_observations:
@@ -757,26 +867,48 @@ class VisitPipeline:
         except (OSError, ValueError, KeyError, json.JSONDecodeError, ValidationError) as exc:
             log.warning(
                 "Skipping corrupt visit state for visit %s (%s)",
-                state_file.parent.name,
+                label,
                 type(exc).__name__,
             )
             return None
 
+    def _load_single_visit(self, state_file: Path) -> VisitState | None:
+        try:
+            raw = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            log.warning(
+                "Skipping corrupt visit state file %s (%s)",
+                state_file.parent.name,
+                type(exc).__name__,
+            )
+            return None
+        return self._load_state_from_dict(raw, state_file.parent.name)
+
     def _load_persisted_visits(self) -> None:
+        for visit_id, raw in self.sqlite_db.load_all_state_payloads():
+            loaded = self._load_state_from_dict(raw, visit_id)
+            if loaded is not None:
+                self._visits[loaded.visit_id] = loaded
         if not self.storage_dir.is_dir():
             return
         for entry in sorted(self.storage_dir.iterdir()):
             state_file = entry / "state.json"
-            if entry.is_dir() and state_file.is_file():
+            if entry.is_dir() and state_file.is_file() and entry.name not in self._visits:
                 loaded = self._load_single_visit(state_file)
                 if loaded is not None:
                     self._visits[loaded.visit_id] = loaded
 
-    def _get_state(self, visit_id: str) -> _VisitState:
+    def _get_state(self, visit_id: str) -> VisitState:
         safe_id = _validate_visit_id(visit_id)
         state = self._visits.get(safe_id)
         if state is not None:
             return state
+        raw_sql = self.sqlite_db.load_state_payload(safe_id)
+        if raw_sql is not None:
+            loaded = self._load_state_from_dict(raw_sql, safe_id)
+            if loaded is not None:
+                self._visits[safe_id] = loaded
+                return loaded
         state_file = self._state_path(safe_id)
         if state_file.is_file():
             loaded = self._load_single_visit(state_file)
@@ -784,11 +916,6 @@ class VisitPipeline:
                 self._visits[safe_id] = loaded
                 return loaded
         raise VisitNotFoundError(visit_id)
-
-    def _visit_ingestor(self, state: VisitState) -> D2Ingestor:
-        if isinstance(state, _VisitState):
-            return state.ingestor
-        return self.ingestor
 
     def _human_signed_item_ids(self, state: VisitState) -> set[str]:
         return {
@@ -834,6 +961,19 @@ class VisitPipeline:
 
         if run_adjudicator:
             t_adj = time.perf_counter()
+            photo_blobs: list[tuple[bytes, str]] = []
+            if not _is_mock_gemini() and self.ai_call is None and state.photos:
+                for p in list(state.photos.values())[:6]:
+                    if p.mime_type not in _PILLOW_PROCESSABLE_MIMES:
+                        continue
+                    fp = self._resolve_media_file(state.visit_id, p.storage_uri)
+                    if fp is not None:
+                        try:
+                            raw_b = fp.read_bytes()
+                            if len(raw_b) <= 4 * 1024 * 1024:
+                                photo_blobs.append((raw_b, p.mime_type))
+                        except OSError:
+                            continue
             adj_res = self.adjudicator.adjudicate(
                 visit_id=state.visit_id,
                 compiled=state.compiled,
@@ -842,6 +982,7 @@ class VisitPipeline:
                 d3_batch=state.compiled_batch,
                 vision_observations=state.vision_observations,
                 intake=state.intake,
+                include_photo_bytes=photo_blobs or None,
                 human_signed_item_ids=self._human_signed_item_ids(state),
             )
             adj_ms = round((time.perf_counter() - t_adj) * 1000.0, 3)
@@ -911,6 +1052,8 @@ class VisitPipeline:
         with self._lock:
             if safe_id in self._visits:
                 return True
+            if self.sqlite_db.load_state_payload(safe_id) is not None:
+                return True
             return self._state_path(safe_id).is_file()
 
     def has_photo_idempotency_key(self, visit_id: str, key: str | None) -> bool:
@@ -923,6 +1066,77 @@ class VisitPipeline:
                 return cleaned in self._get_state(visit_id).photo_idempotency
         except (VisitNotFoundError, ValidationDomainError):
             return False
+
+    def server_stored_photo_ids(self, visit_id: str) -> set[str]:
+        """Photo ids whose bytes this server stored under the visit's media dir (#46).
+
+        Records registered over /sync without an upload have no server-side file and are
+        excluded, so client observations cannot bind to them.
+        """
+        with self._lock:
+            state = self._get_state(visit_id)
+            media_root = self._media_dir(state.visit_id).resolve()
+            stored: set[str] = set()
+            for photo_id, photo in state.photos.items():
+                if not photo.storage_uri:
+                    continue
+                resolved = self._resolve_media_file(state.visit_id, photo.storage_uri)
+                if resolved is not None and resolved.is_relative_to(media_root) and resolved.is_file():
+                    stored.add(photo_id)
+            return stored
+
+    def delete_visit(self, visit_id: str) -> dict[str, Any]:
+        """Erase a visit (GDPR #47): state, SQLite, snapshot, event log, SSE replay, media, RAM indexes, ClickHouse.
+
+        Raises VisitNotFoundError for unknown ids. Paths are derived from the validated id only.
+        """
+        safe_id = _validate_visit_id(visit_id)
+        with self._lock:
+            existed = (
+                self.has_visit(safe_id)
+                or self.sqlite_db.load_state_payload(safe_id) is not None
+                or self._visit_dir(safe_id).exists()
+            )
+            if not existed:
+                raise VisitNotFoundError(visit_id)
+            state = self._visits.pop(safe_id, None)
+            photo_ids: set[str] = set()
+            if state is not None:
+                photo_ids = set(state.photos) | {o.photo_id for o in state.vision_observations}
+            for pid in photo_ids:
+                self.ingestor._photo_observations.pop(pid, None)
+                self._analysis_failed.discard(pid)
+            create_idem = getattr(self, "_create_idempotency", None)
+            if isinstance(create_idem, dict):
+                for key in [k for k, v in create_idem.items() if v == safe_id]:
+                    create_idem.pop(key, None)
+            self.sqlite_db.delete_visit(safe_id)
+            if VISIT_STORE_SAFE_ID_RE.fullmatch(safe_id):
+                self.visit_store.delete_visit(safe_id)
+            self.event_bus.clear(safe_id)
+            erase_visit_data(safe_id, self.storage_dir)
+
+            ch_result: dict[str, Any] = {"deleted": False, "skipped": True}
+            delete_ch = getattr(self.ch_store, "delete_visit_data", None)
+            if callable(delete_ch):
+                try:
+                    ch_result = delete_ch(safe_id)
+                except Exception as exc:  # noqa: BLE001 - local GDPR erasure must succeed even if ClickHouse errors
+                    log.warning(
+                        "ClickHouse GDPR delete skipped for %s (%s)", safe_id, type(exc).__name__
+                    )
+                    ch_result = {"deleted": False, "error": type(exc).__name__}
+        log.info("Visit %s erased.", safe_id)
+        return {"deleted": True, "visit_id": safe_id, "clickhouse": ch_result}
+
+    def erase_visits_older_than(self, days: int) -> list[str]:
+        """Retention (#47): erase visits created more than ``days`` days ago; returns erased ids."""
+        cutoff = utc_now() - timedelta(days=days)
+        with self._lock:
+            expired = [vid for vid, st in self._visits.items() if st.created_at < cutoff]
+            for vid in expired:
+                self.delete_visit(vid)
+        return expired
 
     def photo_count(self, visit_id: str) -> int:
         """Return the number of stored photos for ``visit_id`` (0 if not found)."""
@@ -944,56 +1158,6 @@ class VisitPipeline:
                 return bool(photo is not None and photo.storage_uri)
         except (VisitNotFoundError, ValidationDomainError):
             return False
-
-    def delete_visit(self, visit_id: str) -> dict[str, Any]:
-        """GDPR right-to-erasure: purge in-memory state, SSE bus, VisitStore, disk media, and ClickHouse."""
-        safe_id = _validate_visit_id(visit_id)
-        with self._lock:
-            visit_dir = self._visit_dir(safe_id)
-            existed = (
-                safe_id in self._visits
-                or self._state_path(safe_id).is_file()
-                or visit_dir.exists()
-                or self.visit_store.has_visit(safe_id)
-            )
-            if not existed:
-                raise VisitNotFoundError(visit_id)
-
-            state = self._visits.pop(safe_id, None)
-            if state is not None:
-                for pid in state.photos:
-                    self._analysis_failed.discard(pid)
-
-            create_idem = getattr(self, "_create_idempotency", None)
-            if isinstance(create_idem, dict):
-                stale_keys = [k for k, v in create_idem.items() if v == safe_id]
-                for key in stale_keys:
-                    create_idem.pop(key, None)
-
-            self.event_bus.clear(safe_id)
-            visit_store_deleted = self.visit_store.delete_visit(safe_id)
-            disk_erased = erase_visit_data(safe_id, self.storage_dir)
-
-            ch_result: dict[str, Any] = {"deleted": False, "skipped": True}
-            delete_ch = getattr(self.ch_store, "delete_visit_data", None)
-            if callable(delete_ch):
-                try:
-                    ch_result = delete_ch(safe_id)
-                except Exception as exc:  # noqa: BLE001 - local GDPR erasure must succeed even if ClickHouse errors
-                    log.warning(
-                        "ClickHouse GDPR delete skipped for %s (%s)",
-                        safe_id,
-                        type(exc).__name__,
-                    )
-                    ch_result = {"deleted": False, "error": type(exc).__name__}
-
-            return {
-                "deleted": True,
-                "visit_id": safe_id,
-                "visit_store_deleted": visit_store_deleted,
-                "disk_erased": disk_erased,
-                "clickhouse": ch_result,
-            }
 
     def create_visit(
         self,
@@ -1030,7 +1194,7 @@ class VisitPipeline:
 
             fact_store = CanonicalFactStore(canonical_to_items=compiled.canonical_to_items)
             now = utc_now()
-            state = _VisitState(
+            state = VisitState(
                 visit_id=resolved_id,
                 checklist_id=compiled.checklist_id,
                 intake=d1,
@@ -1188,15 +1352,86 @@ class VisitPipeline:
             )
 
     def list_visits(self) -> list[VisitSummaryView]:
-        """Return VisitSummaryView records ordered most-recently-updated first."""
+        """Return VisitSummaryView records: open critical (HIGH) flags first, then most recent."""
         with self._lock:
-            summaries: list[VisitSummaryView] = []
+            ranked: list[tuple[int, VisitSummaryView]] = []
             for state in self._visits.values():
                 y = state.last_checklist_y or self.projector.build_checklist_y(state)
                 state.last_checklist_y = y
-                summaries.append(y.summary)
-            summaries.sort(key=lambda s: s.updated_at, reverse=True)
-            return summaries
+                ranked.append((_open_critical_flags(y), y.summary))
+            ranked.sort(key=lambda r: r[1].updated_at, reverse=True)
+            ranked.sort(key=lambda r: r[0], reverse=True)
+            return [summary for _, summary in ranked]
+
+    def _photo_request_view(
+        self, state: VisitState, record: dict[str, Any], item: ItemView | None
+    ) -> PhotoRequestView:
+        return PhotoRequestView(
+            request_id=str(record["request_id"]),
+            visit_id=state.visit_id,
+            item_id=str(record["item_id"]),
+            item_title=item.title if item is not None else str(record.get("item_title") or ""),
+            status=_photo_request_status(item),
+            requested_by=str(record.get("requested_by") or "planner"),
+            requested_at=datetime.fromisoformat(str(record["requested_at"])),
+        )
+
+    def request_photo(
+        self, visit_id: str, payload: PhotoRequestCreate
+    ) -> tuple[PhotoRequestView, bool]:
+        """Ask the consultant for a missing photo; idempotent while the request is still open.
+
+        Returns ``(request, created)``.
+        """
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            item = _find_item_in_y(current_y, payload.item_id)
+            if item is None:
+                raise ItemNotFoundError(visit_id, payload.item_id)
+            if item.item_type != "Image":
+                raise ValidationDomainError(
+                    "Photo requests are only possible for photo items.",
+                    error_code="NOT_A_PHOTO_ITEM",
+                )
+
+            existing = state.photo_requests.get(item.item_id)
+            if existing is not None and _photo_request_status(item) == "open":
+                return self._photo_request_view(state, existing, item), False
+
+            record: dict[str, Any] = {
+                "request_id": f"preq_{uuid.uuid4().hex[:12]}",
+                "item_id": item.item_id,
+                "item_title": item.title,
+                "requested_by": payload.actor,
+                "requested_at": utc_now().isoformat(),
+            }
+            state.photo_requests[item.item_id] = record
+            self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                current_y,
+                event_type="photo_requested",
+                event_payload={
+                    "request_id": record["request_id"],
+                    "item_id": item.item_id,
+                    "actor": payload.actor,
+                },
+            )
+            return self._photo_request_view(state, record, item), True
+
+    def list_photo_requests(self, visit_id: str) -> list[PhotoRequestView]:
+        """Return the visit's still-open photo requests, oldest first."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            current_y = self.get_checklist_y(visit_id)
+            views = [
+                self._photo_request_view(state, record, _find_item_in_y(current_y, item_id))
+                for item_id, record in state.photo_requests.items()
+            ]
+            return sorted(
+                (v for v in views if v.status == "open"), key=lambda v: v.requested_at
+            )
 
     def _ai_kwargs(self) -> dict[str, Any]:
         return {"call": self.ai_call} if self.ai_call is not None else {}
@@ -1371,11 +1606,19 @@ class VisitPipeline:
         media_dir = self._media_dir(state.visit_id)
         media_dir.mkdir(parents=True, exist_ok=True)
         try:
+            os.chmod(media_dir, 0o700)
+        except OSError:
+            pass
+        try:
             saved_path = safe_upload_path(media_dir, stored_filename)
         except ValueError as exc:
             raise UnsupportedMediaTypeError(str(exc)) from exc
 
         saved_path.write_bytes(clean_bytes)
+        try:
+            os.chmod(saved_path, 0o600)
+        except OSError:
+            pass
         sha256_hex = hashlib.sha256(clean_bytes).hexdigest()
         photo_id = f"photo-{uuid.uuid4().hex[:12]}"
 
@@ -1386,7 +1629,7 @@ class VisitPipeline:
             sha256=sha256_hex,
             byte_size=len(clean_bytes),
             hint_part_id=hint_part_id,
-            storage_uri=str(saved_path),
+            storage_uri=saved_path.name,
         )
         state.photos[photo_id] = payload
         if effective_key:
@@ -1437,9 +1680,10 @@ class VisitPipeline:
                 ),
             }
         )
-        ingestor = self._visit_ingestor(state)
+        ingestor = self._ingestor_for(state)
         ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
         ingestor._photo_observations[photo_id] = ai_vision_obs
+        state.deferred_photo_ids.discard(photo_id)
 
     def store_photo(
         self,
@@ -1483,6 +1727,8 @@ class VisitPipeline:
             if deduped:
                 return payload, True
             photo_id = payload.photo_id
+            if defer_recompute and stored_mime in _PILLOW_PROCESSABLE_MIMES:
+                state.deferred_photo_ids.add(photo_id)
 
         # Model call runs without the pipeline lock so other requests are not blocked.
         ai_candidates, ai_vision_obs = self._ai_photo_analysis(
@@ -1768,7 +2014,7 @@ class VisitPipeline:
         normalized_bundle["flags"] = raw_flags
         with self._lock:
             state = self._get_state(visit_id)
-            ingestor = self._visit_ingestor(state)
+            ingestor = self._ingestor_for(state)
         bridge = LiveCopilotBridge(ingestor=ingestor)
         envelopes = bridge.translate_bundle(visit_id, normalized_bundle)
 
@@ -1799,11 +2045,327 @@ class VisitPipeline:
             photo = state.photos.get(photo_id)
             if photo is None or not photo.storage_uri:
                 raise PhotoNotFoundError(visit_id, photo_id)
-            media_root = self._media_dir(state.visit_id).resolve()
-            file_path = Path(photo.storage_uri).resolve()
-            if not file_path.is_relative_to(media_root) or not file_path.is_file():
+            file_path = self._resolve_media_file(state.visit_id, photo.storage_uri)
+            if file_path is None:
                 raise PhotoNotFoundError(visit_id, photo_id)
             return file_path.read_bytes(), photo.mime_type, photo.filename
+
+    def store_audio_asset(
+        self,
+        visit_id: str,
+        *,
+        audio_id: str,
+        data: bytes,
+        filename: str,
+        mime_type: str = "audio/wav",
+        duration_seconds: float | None = None,
+        transcript_text: str | None = None,
+        speaker: str = "consultant",
+    ) -> AudioAssetRecord:
+        """Persist an uploaded voice note/walkthrough audio file under visit media/."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            media_dir = self._media_dir(state.visit_id)
+            media_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(media_dir, 0o700)
+            except OSError:
+                pass
+            ext_to_mime = {
+                ".wav": "audio/wav",
+                ".pcm": "application/octet-stream",
+                ".m4a": "audio/mp4",
+                ".ogg": "audio/ogg",
+                ".webm": "audio/webm",
+            }
+            ext = Path(filename or "note.wav").suffix.lower()
+            if ext not in ext_to_mime:
+                ext = ".wav"
+            canonical_mime = ext_to_mime[ext]
+            safe_name = f"{audio_id}{ext}"
+            saved_path = safe_upload_path(
+                media_dir,
+                safe_name,
+                allowed_suffixes=frozenset(ext_to_mime.keys()),
+            )
+            saved_path.write_bytes(data)
+            try:
+                os.chmod(saved_path, 0o600)
+            except OSError:
+                pass
+            record = AudioAssetRecord(
+                audio_id=audio_id,
+                filename=Path(filename or safe_name).name,
+                mime_type=canonical_mime,
+                byte_size=len(data),
+                duration_seconds=duration_seconds,
+                transcript_text=transcript_text,
+                speaker=speaker,
+                storage_uri=saved_path.name,
+            )
+            state.audio_assets[audio_id] = record
+            state.updated_at = utc_now()
+            self._persist_visit(state)
+            return record
+
+    def get_audio_bytes(self, visit_id: str, audio_id: str) -> tuple[bytes, str, str]:
+        """Return ``(raw_bytes, mime_type, filename)`` for a stored visit audio recording."""
+        allowed_mimes = frozenset(
+            {"audio/wav", "audio/mp4", "audio/ogg", "audio/webm", "application/octet-stream"}
+        )
+        with self._lock:
+            state = self._get_state(visit_id)
+            audio = state.audio_assets.get(audio_id)
+            if audio is None or not audio.storage_uri:
+                raise PhotoNotFoundError(visit_id, audio_id)
+            file_path = self._resolve_media_file(state.visit_id, audio.storage_uri)
+            if file_path is None:
+                raise PhotoNotFoundError(visit_id, audio_id)
+            safe_mime = (
+                audio.mime_type if audio.mime_type in allowed_mimes else "application/octet-stream"
+            )
+            return file_path.read_bytes(), safe_mime, audio.filename
+
+    def process_visit(self, visit_id: str) -> ProcessVisitResponse:
+        """Run parallel Gemini vision analysis on all deferred/unanalyzed photos + single recompute."""
+        jobs: list[tuple[str, bytes, str, str | None]] = []
+        with self._lock:
+            state = self._get_state(visit_id)
+            analyzed_ids = {obs.photo_id for obs in state.vision_observations}
+            target_ids = sorted(
+                state.deferred_photo_ids
+                | {
+                    pid
+                    for pid, p in state.photos.items()
+                    if p.mime_type in _PILLOW_PROCESSABLE_MIMES
+                    and pid not in analyzed_ids
+                    and pid not in state.analysis_failed_photos
+                }
+            )
+            for pid in target_ids:
+                photo = state.photos.get(pid)
+                if photo is None or photo.mime_type not in _PILLOW_PROCESSABLE_MIMES:
+                    state.deferred_photo_ids.discard(pid)
+                    continue
+                fp = self._resolve_media_file(state.visit_id, photo.storage_uri)
+                if fp is None:
+                    state.deferred_photo_ids.discard(pid)
+                    continue
+                jobs.append((pid, fp.read_bytes(), photo.mime_type, photo.hint_part_id))
+
+        results: dict[str, tuple[list[FactCandidate], VisionObservationPayload | None]] = {}
+        if jobs and self._ai_enabled():
+            def _run_one(
+                job: tuple[str, bytes, str, str | None],
+            ) -> tuple[str, list[FactCandidate], VisionObservationPayload | None]:
+                pid, raw_bytes, mime_type, hint = job
+                cands, obs = self._ai_photo_analysis(
+                    raw_bytes,
+                    mime_type,
+                    pid,
+                    hint,
+                    defer_recompute=False,
+                )
+                return pid, cands, obs
+
+            max_workers = min(4, len(jobs))
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                for pid, cands, obs in pool.map(_run_one, jobs):
+                    results[pid] = (cands, obs)
+
+        processed_ids: list[str] = []
+        failed_ids: list[str] = []
+        with self._lock:
+            state = self._get_state(visit_id)
+            ingestor = self._ingestor_for(state)
+            for pid, _raw, _mime, _hint in jobs:
+                state.deferred_photo_ids.discard(pid)
+                if pid in self._analysis_failed:
+                    self._analysis_failed.discard(pid)
+                    state.analysis_failed_photos.add(pid)
+                    failed_ids.append(pid)
+                    continue
+                cands, obs = results.get(pid, ([], None))
+                for cand in cands:
+                    state.fact_store.add_candidate(cand)
+                if obs is not None:
+                    state.vision_observations.append(obs)
+                    has_door_cand = any(
+                        c.canonical_key == "electrical.meter_cabinet_door_closed"
+                        for c in cands
+                    )
+                    slot_quality_obs = obs.model_copy(
+                        update={
+                            "extracted_facts": {},
+                            "hazards_detected": [],
+                            "door_closed_detected": (
+                                False if has_door_cand else obs.door_closed_detected
+                            ),
+                        }
+                    )
+                    ingestor.ingest_vision_observation(slot_quality_obs, state.fact_store)
+                    ingestor._photo_observations[pid] = obs
+                    processed_ids.append(pid)
+                elif not self._ai_enabled():
+                    # Mock/offline mode still marks deferred photos resolved so readiness reflects facts.
+                    processed_ids.append(pid)
+
+            checklist_y, _, changed_items = self._recompute_state(
+                state,
+                run_adjudicator=True,
+                bump_revision=True,
+            )
+            readiness = self.projector.build_readiness_report(state, checklist_y)
+            self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="d2_event",
+                event_payload={
+                    "kind": "batch_process",
+                    "processed_count": len(processed_ids),
+                    "failed_count": len(failed_ids),
+                },
+            )
+            self.event_bus.publish_sync(
+                SSEEventPayload(
+                    event_type="y_delta",
+                    visit_id=state.visit_id,
+                    visit_revision=state.visit_revision,
+                    changed_item_ids=changed_items,
+                    message=f"Processed {len(processed_ids)} photo(s) and recomputed Checklist Y.",
+                )
+            )
+            return ProcessVisitResponse(
+                visit_id=state.visit_id,
+                visit_revision=state.visit_revision,
+                processed_photo_ids=processed_ids,
+                failed_photo_ids=failed_ids,
+                checklist_y=checklist_y,
+                readiness=readiness,
+            )
+
+    def get_readiness_report(self, visit_id: str) -> VisitReadinessReport:
+        """Compute authoritative pre-departure readiness report for a visit."""
+        with self._lock:
+            state = self._get_state(visit_id)
+            checklist_y = self.get_checklist_y(visit_id)
+            return self.projector.build_readiness_report(state, checklist_y)
+
+    def submit_visit(
+        self,
+        visit_id: str,
+        *,
+        submission_completeness: str = "complete",
+        exception_reason: str | None = None,
+        exception_note: str | None = None,
+        overridden_issue_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Persist visit submission or Force Pass field exception + recompute + SSE."""
+        resolved_flags: list[str] = []
+        with self._lock:
+            state = self._get_state(visit_id)
+            if submission_completeness == "exception":
+                note = f"Field exception ({exception_reason or 'unspecified'}): {exception_note or ''}".strip()
+                for issue_id in overridden_issue_ids or []:
+                    flag_id = issue_id.removeprefix("flag:").removeprefix("flag-")
+                    try:
+                        self.patch_flag(
+                            visit_id,
+                            flag_id,
+                            FlagPatchRequest(
+                                status="resolved",
+                                actor="consultant",
+                                resolution_note=note,
+                            ),
+                        )
+                        resolved_flags.append(flag_id)
+                    except FlagNotFoundError:
+                        continue
+                state.submission_status = "exception"
+                state.exception_reason = exception_reason
+                state.exception_note = exception_note
+            else:
+                state.submission_status = "submitted"
+            state.submitted_at = utc_now()
+            checklist_y, _, changed_items = self._recompute_state(
+                state,
+                run_adjudicator=False,
+                bump_revision=True,
+            )
+            readiness = self.projector.build_readiness_report(state, checklist_y)
+            self._persist_visit(state)
+            self._mirror_to_visit_store(
+                state,
+                checklist_y,
+                event_type="d2_event",
+                event_payload={
+                    "kind": "visit_submitted",
+                    "submission_completeness": submission_completeness,
+                    "resolved_flags": resolved_flags,
+                },
+            )
+            self.event_bus.publish_sync(
+                SSEEventPayload(
+                    event_type="y_delta",
+                    visit_id=state.visit_id,
+                    visit_revision=state.visit_revision,
+                    changed_item_ids=changed_items,
+                    message=f"Visit marked {state.submission_status}.",
+                )
+            )
+            return {
+                "ok": True,
+                "visit_id": state.visit_id,
+                "submission_completeness": submission_completeness,
+                "submission_status": state.submission_status,
+                "submitted_at": state.submitted_at.isoformat(),
+                "resolved_flags": resolved_flags,
+                "readiness": readiness.model_dump(mode="json"),
+            }
+
+    def apply_ios_answers(
+        self,
+        visit_id: str,
+        answers: list[dict[str, Any]],
+    ) -> list[str]:
+        """Apply manual iOS checklist answers cleanly via validated human overrides."""
+        applied_ids: list[str] = []
+        with self._lock:
+            state = self._get_state(visit_id)
+            for ans in answers:
+                raw_item_id = (ans.get("item_id") or "").strip()
+                raw_slot_id = (ans.get("slot_id") or "").strip()
+                value = ans.get("value")
+                if value is None:
+                    continue
+                target_item_id: str | None = None
+                if raw_item_id and raw_item_id in state.compiled.items_by_id:
+                    target_item_id = raw_item_id
+                elif raw_slot_id and raw_slot_id in state.compiled.items_by_id:
+                    target_item_id = raw_slot_id
+                elif raw_slot_id:
+                    # Match by part_id or canonical_key when iOS passes slot_id.
+                    for iid, meta in state.compiled.items_by_id.items():
+                        if meta.canonical_key == raw_slot_id or any(
+                            p.part_id == raw_slot_id for p in meta.parts
+                        ):
+                            target_item_id = iid
+                            break
+                if target_item_id is None:
+                    continue
+                try:
+                    patch = self.build_backoffice_compat_patch(
+                        visit_id,
+                        target_item_id,
+                        value=value if isinstance(value, (str, list)) else str(value),
+                        resolved_by="consultant",
+                    )
+                    self.patch_item(visit_id, target_item_id, patch)
+                    applied_ids.append(target_item_id)
+                except (ItemNotFoundError, ValidationDomainError, RevisionConflictError):
+                    continue
+        return applied_ids
 
     def sync_events(
         self,
@@ -1844,7 +2406,7 @@ class VisitPipeline:
 
             if fresh_envelopes:
                 t_ing = time.perf_counter()
-                ingestor = self._visit_ingestor(state)
+                ingestor = self._ingestor_for(state)
                 ing_accepted, ing_deduped, _touched_keys = ingestor.ingest_envelopes(
                     fresh_envelopes,
                     state.fact_store,
@@ -2307,6 +2869,13 @@ class VisitPipeline:
                             f"attachment_ids count ({len(patch.attachment_ids)}) exceeds maxAttachments ({max_att}).",
                             error_code="BAD_REQUEST",
                         )
+                    unknown_atts = [aid for aid in patch.attachment_ids if aid not in state.photos]
+                    if unknown_atts:
+                        raise ValidationDomainError(
+                            "One or more attachment_ids do not belong to uploaded photos of this visit.",
+                            error_code="BAD_REQUEST",
+                            detail={"unknown_attachment_ids": unknown_atts},
+                        )
                 elif item_type == "Freetext" and patch.text_value is None:
                     raise ValidationDomainError(
                         "text_value is required when patching a Freetext item.",
@@ -2525,6 +3094,13 @@ class VisitPipeline:
                     visit_id=state.visit_id,
                     plz=state.intake.postal_code,
                     era_bucket=state.intake.resolved_era_bucket,
+                    rule_code=rule_code,
+                    confirmed=(patch.status == "confirmed"),
+                )
+                self.sqlite_db.record_flywheel_confirmation(
+                    visit_id=state.visit_id,
+                    plz=state.intake.postal_code,
+                    era_bucket=state.intake.resolved_era_bucket.value,
                     rule_code=rule_code,
                     confirmed=(patch.status == "confirmed"),
                 )

@@ -1568,7 +1568,9 @@ class Decision1Adjudicator:
                         )
                     )
                     c_photo = getattr(cand, "photo_id", None)
-                    if c_photo and meta.parts:
+                    if c_photo and meta.parts and c_photo not in photo_id_set:
+                        # Only fall back to the first part if this photo was not already mapped
+                        # to a specific sub-part (e.g. "Roof surfaces not to cover").
                         first_pid = meta.parts[0].part_id
                         bucket = item_attachments.setdefault(first_pid, [])
                         if c_photo not in bucket:

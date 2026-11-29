@@ -24,6 +24,7 @@ struct SyncQueueSnapshot: Equatable, Sendable {
 }
 
 enum OnDeviceAIEnginePreference: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
+    case off
     case auto
     case appleVisionOCR = "apple_vision_ocr"
     case gemmaLiteRT = "gemma_litert"
@@ -33,6 +34,7 @@ enum OnDeviceAIEnginePreference: String, Codable, CaseIterable, Identifiable, Ha
 
     var label: String {
         switch self {
+        case .off: return "Off (Backend Vision Primary)"
         case .auto: return "Auto (Gemma -> Vision OCR)"
         case .appleVisionOCR: return "Apple Vision OCR"
         case .gemmaLiteRT: return "Gemma 4 E2B (LiteRT-LM)"
