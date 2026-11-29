@@ -45,6 +45,7 @@ struct ScheduleView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("schedule.visit.\(visit.id)")
                     }
                 }
             }

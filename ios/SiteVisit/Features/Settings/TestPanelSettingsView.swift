@@ -158,6 +158,7 @@ struct TestPanelSettingsView: View {
                     }
                 }
                 .tint(ReonicTheme.Colors.primaryBlue)
+                .accessibilityIdentifier("settings.mockBackend")
                 .onChange(of: container.config.useMockBackend) { _, _ in
                     Task { await container.visitListViewModel.refresh() }
                 }
@@ -168,6 +169,7 @@ struct TestPanelSettingsView: View {
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
                     TextField("http://localhost:8000", text: config.backendBaseURLString)
+                        .accessibilityIdentifier("settings.backendURL")
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -203,6 +205,7 @@ struct TestPanelSettingsView: View {
                     }
                 }
                 .tint(ReonicTheme.Colors.primaryBlue)
+                .accessibilityIdentifier("settings.liveVoice")
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("VOICE BACKEND URL")
@@ -216,6 +219,7 @@ struct TestPanelSettingsView: View {
                     #endif
 
                     TextField(placeholder, text: config.voiceBackendBaseURLString)
+                        .accessibilityIdentifier("settings.voiceURL")
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -243,6 +247,7 @@ struct TestPanelSettingsView: View {
                     }
 
                     SecureField("Enter backend API_TOKEN", text: $apiTokenInput)
+                        .accessibilityIdentifier("settings.token")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .padding(12)
@@ -268,6 +273,7 @@ struct TestPanelSettingsView: View {
                                 tokenStatusMessage = error.localizedDescription
                             }
                         }
+                        .accessibilityIdentifier("settings.saveToken")
 
                         ReonicSecondaryButton(
                             title: "Clear",
@@ -283,10 +289,12 @@ struct TestPanelSettingsView: View {
                                 tokenStatusMessage = error.localizedDescription
                             }
                         }
+                        .accessibilityIdentifier("settings.clearToken")
                     }
 
                     if let tokenStatusMessage {
                         Text(tokenStatusMessage)
+                            .accessibilityIdentifier("settings.tokenStatus")
                             .font(.caption)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     }
@@ -317,6 +325,8 @@ struct TestPanelSettingsView: View {
                                 )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("settings.lang.\(language.rawValue)")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                 }
@@ -332,6 +342,7 @@ struct TestPanelSettingsView: View {
                     }
                 }
                 .tint(ReonicTheme.Colors.primaryBlue)
+                .accessibilityIdentifier("settings.speakReplies")
 
                 HStack(spacing: 10) {
                     ReonicPrimaryButton(
@@ -342,6 +353,7 @@ struct TestPanelSettingsView: View {
                     ) {
                         Task { await runVoiceHealthCheck() }
                     }
+                    .accessibilityIdentifier("settings.checkVoice")
 
                     ReonicSecondaryButton(
                         title: "Test TTS",
@@ -353,6 +365,7 @@ struct TestPanelSettingsView: View {
                             )
                         }
                     }
+                    .accessibilityIdentifier("settings.testTTS")
                 }
 
                 if let voiceHealthMessage {
@@ -412,6 +425,8 @@ struct TestPanelSettingsView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings.engine.\(engine.rawValue)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -435,6 +450,7 @@ struct TestPanelSettingsView: View {
                     }
                 }
                 .tint(ReonicTheme.Colors.warning)
+                .accessibilityIdentifier("settings.simulateOffline")
                 .onChange(of: container.config.simulateOffline) { _, newValue in
                     Task { await container.applyOfflineSimulation(newValue) }
                 }
@@ -450,6 +466,7 @@ struct TestPanelSettingsView: View {
                         didResetMessage = "Local checklists, photos, and queue reset."
                     }
                 }
+                .accessibilityIdentifier("settings.reset")
 
                 if let didResetMessage {
                     StatusBadge(

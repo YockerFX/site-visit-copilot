@@ -19,6 +19,7 @@ struct AuditSubmittedView: View {
                         .foregroundStyle(wasForcePassed ? ReonicTheme.Colors.warning : ReonicTheme.Colors.success)
 
                     Text(wasForcePassed ? "Audit Sent with Field Exception" : "Audit Sent to Office")
+                        .accessibilityIdentifier("submitted.title")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
                         .multilineTextAlignment(.center)
@@ -48,6 +49,7 @@ struct AuditSubmittedView: View {
                             ? "All files synced"
                             : "Saved offline — uploads automatically when signal returns"
                         Label(syncLine, systemImage: syncSnapshot.pendingCount == 0 ? "checkmark.icloud.fill" : "icloud.and.arrow.up")
+                            .accessibilityIdentifier("submitted.sync")
                             .font(.subheadline)
                             .foregroundStyle(ReonicTheme.Colors.textSecondary)
 
@@ -87,6 +89,7 @@ struct AuditSubmittedView: View {
                     minHeight: ReonicTheme.Metrics.primaryCTAHeight,
                     action: onBackToHome
                 )
+                .accessibilityIdentifier("submitted.backHome")
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }

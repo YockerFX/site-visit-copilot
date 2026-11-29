@@ -43,6 +43,7 @@ struct HomeView: View {
                                     LaterVisitRow(visit: visit)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("home.later.\(visit.id)")
                             }
                         }
                     }
@@ -68,6 +69,7 @@ struct HomeView: View {
             Text("Hello, Uwe")
                 .font(ReonicTheme.Typography.largeTitle)
                 .foregroundStyle(ReonicTheme.Colors.ink)
+                .accessibilityIdentifier("home.greeting")
             Text(viewModel.visits.count == 1 ? "1 visit today" : "\(viewModel.visits.count) visits today")
                 .font(ReonicTheme.Typography.body)
                 .foregroundStyle(ReonicTheme.Colors.textSecondary)
@@ -85,6 +87,7 @@ struct HomeView: View {
             ReonicPrimaryButton(title: "Try again", systemImage: "arrow.clockwise", minHeight: 60) {
                 Task { await viewModel.loadVisits() }
             }
+            .accessibilityIdentifier("home.retry")
         }
         .softCard(accent: ReonicTheme.Colors.danger)
     }
@@ -100,6 +103,7 @@ private struct NowVisitCard: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.accentIndigo)
                 .textCase(.uppercase)
+                .accessibilityIdentifier("home.now.label")
 
             Text(visit.streetAddress)
                 .font(.system(size: 28, weight: .bold))
@@ -123,6 +127,7 @@ private struct NowVisitCard: View {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 onStart()
             }
+            .accessibilityIdentifier("home.now.open")
             .padding(.top, 8)
         }
         .softCard(accent: ReonicTheme.Colors.accentIndigo)

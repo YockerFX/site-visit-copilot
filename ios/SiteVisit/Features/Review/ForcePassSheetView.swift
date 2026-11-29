@@ -43,6 +43,8 @@ struct ForcePassSheetView: View {
                                 )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("forcePass.reason.\(reason.rawValue)")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
 
@@ -59,6 +61,7 @@ struct ForcePassSheetView: View {
                             axis: .vertical
                         )
                         .lineLimit(3...5)
+                        .accessibilityIdentifier("forcePass.note")
                         .padding(12)
                         .background(ReonicTheme.Colors.card)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -74,6 +77,7 @@ struct ForcePassSheetView: View {
                             .foregroundStyle(ReonicTheme.Colors.textPrimary)
                     }
                     .tint(ReonicTheme.Colors.primaryBlue)
+                    .accessibilityIdentifier("forcePass.confirmToggle")
                     .padding(14)
                     .background(ReonicTheme.Colors.card)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -98,9 +102,11 @@ struct ForcePassSheetView: View {
                             isDisabled: !viewModel.canConfirmForcePass,
                             action: onConfirm
                         )
+                        .accessibilityIdentifier("forcePass.confirm")
                         ReonicSecondaryButton(title: "Go Back to Checks") {
                             dismiss()
                         }
+                        .accessibilityIdentifier("forcePass.back")
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)

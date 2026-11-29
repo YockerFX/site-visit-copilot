@@ -93,8 +93,10 @@ struct GuidedCaptureView: View {
                     .font(.headline.weight(.bold))
                     .foregroundStyle(ReonicTheme.Colors.ink)
                     .accessibilityLabel("Photo \(index) of \(photoSlots.count)")
+                    .accessibilityIdentifier("capture.progress")
             }
             Text("Now: \(slot.title)")
+                .accessibilityIdentifier("capture.slotTitle")
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -169,6 +171,7 @@ struct GuidedCaptureView: View {
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("capture.skip")
 
                 Button {
                     shoot(slot)
@@ -188,6 +191,7 @@ struct GuidedCaptureView: View {
                 .buttonStyle(.plain)
                 .disabled(isCapturing)
                 .accessibilityLabel("Take photo of \(slot.title)")
+                .accessibilityIdentifier("capture.shutter")
 
                 Button {
                     Task { await viewModel.toggleAudioRecording(zoneId: slot.zoneId, slotId: slot.id) }
@@ -207,6 +211,7 @@ struct GuidedCaptureView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(viewModel.isRecordingAudio ? "Stop voice note" : "Record voice note")
+                .accessibilityIdentifier("capture.speak")
             }
 
             Button("Finish visit") { onSubmitAudit() }
@@ -214,6 +219,7 @@ struct GuidedCaptureView: View {
                 .foregroundStyle(ReonicTheme.Colors.accentIndigo)
                 .frame(minHeight: 44)
                 .disabled(!viewModel.canSubmit)
+                .accessibilityIdentifier("capture.finish")
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -227,6 +233,7 @@ struct GuidedCaptureView: View {
                 .font(.system(size: 64))
                 .foregroundStyle(ReonicTheme.Colors.success)
             Text("All photos done")
+                .accessibilityIdentifier("capture.allDone")
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.ink)
             Text("\(viewModel.checklist.completedRequiredCount) of \(viewModel.checklist.totalRequiredCount) required items filled")
@@ -236,9 +243,11 @@ struct GuidedCaptureView: View {
             ReonicPrimaryButton(title: "Finish visit", systemImage: "checkmark.circle.fill", isDisabled: !viewModel.canSubmit) {
                 onSubmitAudit()
             }
+            .accessibilityIdentifier("capture.allDone.finish")
             ReonicSecondaryButton(title: "All items", systemImage: "list.bullet") {
                 onShowAllItems()
             }
+            .accessibilityIdentifier("capture.allDone.allItems")
         }
         .padding(16)
     }
@@ -311,6 +320,7 @@ private struct ZoneCheckSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Before you leave \(zoneTitle): still missing")
+                .accessibilityIdentifier("zoneCheck.title")
                 .font(.title2.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -328,7 +338,9 @@ private struct ZoneCheckSheet: View {
             Spacer(minLength: 0)
 
             ReonicPrimaryButton(title: "Go back", systemImage: "arrow.uturn.backward", action: onGoBack)
+                .accessibilityIdentifier("zoneCheck.goBack")
             ReonicSecondaryButton(title: "Continue anyway", systemImage: "arrow.right", action: onContinue)
+                .accessibilityIdentifier("zoneCheck.continue")
         }
         .padding(20)
         .background(ReonicTheme.Colors.canvas)

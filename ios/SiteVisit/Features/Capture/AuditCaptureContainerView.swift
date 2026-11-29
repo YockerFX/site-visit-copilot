@@ -128,6 +128,7 @@ struct AuditCaptureContainerView: View {
                 .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("capture.allItems")
     }
 
     @ViewBuilder
@@ -148,6 +149,7 @@ struct AuditCaptureContainerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Back to guided capture")
+        .accessibilityIdentifier("capture.guided")
 
         Spacer(minLength: 4)
 
@@ -170,6 +172,7 @@ struct AuditCaptureContainerView: View {
             .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("capture.overview")
     }
 
     private var saveAndExitButton: some View {
@@ -188,6 +191,7 @@ struct AuditCaptureContainerView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("capture.saveExit")
     }
 
     private var modeSegmentedControl: some View {
@@ -208,6 +212,8 @@ struct AuditCaptureContainerView: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("capture.mode.\(mode.rawValue)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(3)

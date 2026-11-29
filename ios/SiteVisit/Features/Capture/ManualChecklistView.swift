@@ -190,6 +190,7 @@ struct ManualChecklistView: View {
                 isDisabled: !viewModel.canSubmit,
                 action: onSubmitAudit
             )
+            .accessibilityIdentifier("manual.submit")
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 12)

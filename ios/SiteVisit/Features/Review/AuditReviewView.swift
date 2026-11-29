@@ -106,6 +106,7 @@ struct AuditReviewView: View {
                 ReonicSecondaryButton(title: "Cancel / Back to Capture", systemImage: "arrow.left") {
                     onBackToCapture(nil)
                 }
+                .accessibilityIdentifier("review.cancel")
             }
         }
     }
@@ -157,7 +158,9 @@ struct AuditReviewView: View {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                        .accessibilityIdentifier("review.outcome")
                     Text("\(photos.count) photos • \(audioNotes.count) voice notes captured")
+                        .accessibilityIdentifier("review.counts")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
                     // Without this every 401/404 looked like "offline"; show the real cause.
@@ -165,6 +168,7 @@ struct AuditReviewView: View {
                         Text(error)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(ReonicTheme.Colors.danger)
+                            .accessibilityIdentifier("review.error")
                     }
                 }
             }
@@ -215,6 +219,7 @@ struct AuditReviewView: View {
             Text(header)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(ReonicTheme.Colors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
 
             ForEach(issues) { issue in
                 ReonicAccentCard(accentColor: severityColor(issue.severity)) {
@@ -251,6 +256,7 @@ struct AuditReviewView: View {
                             ) {
                                 onBackToCapture(issue.slotId)
                             }
+                            .accessibilityIdentifier("review.issue.\(issue.id).action")
 
                             if allowResolve {
                                 ReonicSecondaryButton(
@@ -260,6 +266,7 @@ struct AuditReviewView: View {
                                 ) {
                                     viewModel.resolveIssueLocally(issueId: issue.id)
                                 }
+                                .accessibilityIdentifier("review.issue.\(issue.id).resolve")
                             }
                         }
                     }
@@ -281,12 +288,14 @@ struct AuditReviewView: View {
                         ) {
                             Task { await triggerSubmission() }
                         }
+                        .accessibilityIdentifier("review.retry")
                         ReonicSecondaryButton(
                             title: "Finish anyway",
                             systemImage: "checkmark.shield"
                         ) {
                             viewModel.isShowingForcePassSheet = true
                         }
+                        .accessibilityIdentifier("review.finishAnyway")
                     } else if result.outcome == .passed || !result.hasBlockingIssues {
                         ReonicPrimaryButton(
                             title: "Finish & Send Audit",
@@ -299,6 +308,7 @@ struct AuditReviewView: View {
                                 }
                             }
                         }
+                        .accessibilityIdentifier("review.finishSend")
                     } else {
                         ReonicPrimaryButton(
                             title: "Check again",
@@ -306,12 +316,14 @@ struct AuditReviewView: View {
                         ) {
                             Task { await triggerSubmission() }
                         }
+                        .accessibilityIdentifier("review.checkAgain")
                         ReonicSecondaryButton(
                             title: "Finish anyway",
                             systemImage: "checkmark.shield"
                         ) {
                             viewModel.isShowingForcePassSheet = true
                         }
+                        .accessibilityIdentifier("review.finishAnyway")
                     }
                 }
                 .padding(.horizontal, 16)

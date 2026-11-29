@@ -697,7 +697,10 @@ def _boot_simulator(dev_dir: str, device: SimulatorDevice, open_gui: bool) -> No
 
 def _swift_files(ios_dir: Path, config: dict[str, Any]) -> list[Path]:
     files: list[Path] = []
-    for folder in (config["app_target"], config["test_target"]):
+    folders = [config["app_target"], config["test_target"]]
+    if config.get("ui_test_target"):
+        folders.append(config["ui_test_target"])
+    for folder in folders:
         target_dir = ios_dir / folder
         if target_dir.is_dir():
             files.extend(sorted(target_dir.rglob("*.swift")))
@@ -1002,6 +1005,90 @@ def cmd_test(args: argparse.Namespace) -> int:
     return 0
 
 
+UI_TEST_PRIVACY_SERVICES = ("camera", "microphone", "photos")
+
+
+def ui_test_filter(ui_target: str, only_arg: str | None) -> str:
+    """Map `--only Foo` / `--only Foo/testBar` to an xcodebuild -only-testing spec."""
+    if not only_arg:
+        return ui_target
+    cleaned = only_arg.strip()
+    if cleaned.startswith(f"{ui_target}/"):
+        return cleaned
+    return f"{ui_target}/{cleaned}"
+
+
+def _grant_ui_test_privacy(dev_dir: str, device: SimulatorDevice, bundle_id: str) -> None:
+    env = xcode_env(dev_dir)
+    for service in UI_TEST_PRIVACY_SERVICES:
+        res = _exec(
+            ["xcrun", "simctl", "privacy", device.udid, "grant", service, bundle_id],
+            env=env,
+            capture=True,
+        )
+        if res.returncode != 0:
+            # Not fatal: the UI tests also install an interruption monitor for system alerts.
+            print(f"[uitest] Note: privacy grant {service} failed: {(res.stderr or res.stdout).strip()}")
+
+
+def cmd_uitest(args: argparse.Namespace) -> int:
+    dev_dir = require_xcode()
+    config = load_config(IOS_DIR)
+    ui_target = config.get("ui_test_target")
+    if not ui_target:
+        print("ERROR: project.config.json has no ui_test_target.", file=sys.stderr)
+        return 1
+    _ensure_synced(args.no_sync)
+
+    sims = list_simulators(dev_dir)
+    device = pick_simulator(sims, args.sim)
+    if not device:
+        print("ERROR: No available iPhone simulator found. Run `./ios/cli setup`.", file=sys.stderr)
+        return 1
+
+    _boot_simulator(dev_dir, device, open_gui=False)
+    _grant_ui_test_privacy(dev_dir, device, resolve_app_bundle_id(config, "Debug"))
+    print(f"[uitest] Target={ui_target} Sim={device.name} ({device.runtime})")
+
+    result_bundle = LOGS_DIR / "uitest.xcresult"
+    if result_bundle.exists():
+        shutil.rmtree(result_bundle)
+    xb_args = [
+        "-project",
+        f"{config['project_name']}.xcodeproj",
+        "-scheme",
+        ui_target,
+        "-destination",
+        f"platform=iOS Simulator,id={device.udid}",
+        "-derivedDataPath",
+        str(DERIVED_DATA_DIR),
+        "-resultBundlePath",
+        str(result_bundle),
+        "-parallel-testing-enabled",
+        "NO",
+        f"-only-testing:{ui_test_filter(ui_target, args.only)}",
+        "test",
+    ]
+    code, output, log_path = _run_xcodebuild(dev_dir, xb_args, log_name="uitest.log", verbose=args.verbose)
+
+    summary_lines = [
+        line.strip()
+        for line in output.splitlines()
+        if any(k in line for k in ("Test Case", "Executed ", "TEST SUCCEEDED", "TEST FAILED"))
+    ]
+    if code != 0:
+        print("[uitest] FAILED")
+        _print_diagnostic_tail(output, log_path)
+        print(f"Result bundle (screenshots): {result_bundle}")
+        return code
+
+    for line in summary_lines:
+        print(f"  {line}")
+    print(f"Result bundle (screenshots): {result_bundle}")
+    print("[uitest] SUCCEEDED")
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     dev_dir = require_xcode()
     config = load_config(IOS_DIR)
@@ -1272,6 +1359,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_tst.add_argument("--no-sync", action="store_true", help="Skip regenerating SiteVisit.xcodeproj.")
     p_tst.add_argument("--verbose", action="store_true", help="Stream full test output.")
     p_tst.set_defaults(func=cmd_test)
+
+    p_ut = sub.add_parser("uitest", help="Sync project and run the XCUITest suite on iOS Simulator.")
+    p_ut.add_argument("--sim", help="Simulator name or UDID.")
+    p_ut.add_argument("--only", help="Run one UI test class or method (e.g. HomeUITests/testOpenVisit).")
+    p_ut.add_argument("--no-sync", action="store_true", help="Skip regenerating SiteVisit.xcodeproj.")
+    p_ut.add_argument("--verbose", action="store_true", help="Stream full test output.")
+    p_ut.set_defaults(func=cmd_uitest)
 
     p_run = sub.add_parser("run", help="Sync, build, boot Simulator, install, and launch SiteVisit.")
     p_run.add_argument("--sim", help="Simulator name or UDID.")

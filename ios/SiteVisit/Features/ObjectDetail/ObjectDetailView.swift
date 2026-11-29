@@ -37,11 +37,13 @@ struct ObjectDetailView: View {
                 .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("detail.back")
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(viewModel.visit.streetAddress)
+                .accessibilityIdentifier("detail.address")
                 .font(ReonicTheme.Typography.largeTitle)
                 .foregroundStyle(ReonicTheme.Colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -74,6 +76,8 @@ struct ObjectDetailView: View {
             }
         }
         .softCard(accent: ReonicTheme.Colors.warning)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("detail.watchOut")
     }
 
     @ViewBuilder
@@ -90,6 +94,7 @@ struct ObjectDetailView: View {
                 "\(checklist.completedRequiredCount) of \(checklist.totalRequiredCount) done · works offline",
                 systemImage: "checkmark.circle.fill"
             )
+            .accessibilityIdentifier("detail.progress")
             .font(ReonicTheme.Typography.subhead)
             .foregroundStyle(ReonicTheme.Colors.success)
         } else if let error = viewModel.errorMessage {
@@ -115,6 +120,7 @@ struct ObjectDetailView: View {
                 isDisabled: !viewModel.canStartAudit,
                 action: onStartAudit
             )
+            .accessibilityIdentifier("detail.start")
             if let onOpenVoiceCopilot {
                 Button(action: onOpenVoiceCopilot) {
                     Image(systemName: "mic.fill")
@@ -125,6 +131,7 @@ struct ObjectDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Talk to assistant")
+                .accessibilityIdentifier("detail.mic")
             }
         }
         .padding(.horizontal, 20)
