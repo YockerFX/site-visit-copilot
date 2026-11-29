@@ -154,7 +154,8 @@ final class AppContainer {
             if let fresh = cachedChecklists[visitId] {
                 existing.applyRefreshedChecklist(fresh)
             }
-            existing.switchMode(to: initialMode)
+            // initialMode only applies to new sessions. Switching here ran inside MainTabView's body,
+            // so every re-render forced the mode back and "Switch to checklist" snapped to the walkthrough.
             return existing
         }
 

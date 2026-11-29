@@ -111,7 +111,8 @@ struct MainTabView: View {
                         await container.refreshSyncSnapshot()
                         path.wrappedValue.append(.auditReview(visitId: visitId))
                     }
-                }
+                },
+                initialMode: initialMode
             )
 
         case .auditReview(let visitId):

@@ -50,6 +50,20 @@ final class UITestLaunchTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
     }
 
+    func testExistingAuditSessionKeepsUserChosenMode() {
+        let container = AppContainer(
+            config: UITestLaunch.makeConfig(environment: [:]),
+            storage: LocalStorageStore(rootURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("AuditSessionModeTest-\(UUID().uuidString)"))
+        )
+        let first = container.auditSession(for: "demo-lindenweg", initialMode: .auto)
+        first.switchMode(to: .manual)
+        // Re-rendering the navigation destination asks for the session again with the route's mode.
+        let again = container.auditSession(for: "demo-lindenweg", initialMode: .auto)
+        XCTAssertTrue(first === again)
+        XCTAssertEqual(again.mode, .manual, "Checklist mode chosen by the user must not snap back to the walkthrough")
+    }
+
     func testLiveURLLeavesMockMode() {
         let config = UITestLaunch.makeConfig(environment: ["SITEVISIT_UITEST_LIVE_URL": "http://192.168.1.10:8000"])
         XCTAssertFalse(config.useMockBackend)
