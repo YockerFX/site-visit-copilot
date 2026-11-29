@@ -31,6 +31,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from google import genai
 from google.genai import types
 
+from app import config
 from app.config import MOCK_GEMINI, MODEL_DECISION
 
 log = logging.getLogger("gemini")
@@ -55,12 +56,61 @@ _ALLOWED_NOUL_CRITERIA_KEYS = frozenset({"true_description", "false_description"
 _DISALLOWED_UNICODE_CATEGORIES = frozenset({"Cc", "Cf"})
 _ATOMIC_REPLACE_RETRIES = 5
 
+_THINKING_LEVEL_MAP: dict[str, Any] = {
+    name.lower(): getattr(types.ThinkingLevel, name)
+    for name in ("MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH")
+    if hasattr(types, "ThinkingLevel") and hasattr(types.ThinkingLevel, name)
+}
+
+_MEDIA_RESOLUTION_NAMES: dict[str, str] = {
+    "LOW": "MEDIA_RESOLUTION_LOW",
+    "MEDIUM": "MEDIA_RESOLUTION_MEDIUM",
+    "HIGH": "MEDIA_RESOLUTION_HIGH",
+    "MEDIA_RESOLUTION_LOW": "MEDIA_RESOLUTION_LOW",
+    "MEDIA_RESOLUTION_MEDIUM": "MEDIA_RESOLUTION_MEDIUM",
+    "MEDIA_RESOLUTION_HIGH": "MEDIA_RESOLUTION_HIGH",
+}
+
 
 def _is_mock_mode() -> bool:
-    env_val = os.environ.get("MOCK_GEMINI")
-    if env_val is not None:
-        return env_val == "1"
+    if os.environ.get("MOCK_GEMINI") is not None:
+        return config.is_mock_gemini()
     return MOCK_GEMINI
+
+
+def _resolve_thinking_config(
+    model: str,
+    thinking_level: str | None,
+) -> types.ThinkingConfig | None:
+    """Resolve optional thinking level string into a `ThinkingConfig` for thinking-capable models."""
+    if not thinking_level:
+        return None
+    norm = thinking_level.strip().lower()
+    if not norm or norm in {"off", "none", "default"}:
+        return None
+    model_low = model.strip().lower()
+    if model_low.startswith(("gemini-1.", "gemini-2.0", "gemini-decision")):
+        return None
+    level_enum = _THINKING_LEVEL_MAP.get(norm)
+    if level_enum is None:
+        log.warning("gemini.thinking_level unsupported value=%s model=%s", norm, model)
+        return None
+    return types.ThinkingConfig(thinking_level=level_enum)
+
+
+def _resolve_media_resolution(media_resolution: str | None) -> Any | None:
+    """Resolve `"LOW" | "MEDIUM" | "HIGH"` into `types.MediaResolution.MEDIA_RESOLUTION_*` safely."""
+    if not media_resolution:
+        return None
+    norm = media_resolution.strip().upper()
+    attr_name = _MEDIA_RESOLUTION_NAMES.get(norm)
+    if not attr_name:
+        log.warning("gemini.media_resolution unsupported value=%s", norm)
+        return None
+    enum_cls = getattr(types, "MediaResolution", None)
+    if enum_cls is None:
+        return None
+    return getattr(enum_cls, attr_name, None)
 
 
 def _build_retry_options() -> types.HttpRetryOptions:
@@ -866,6 +916,8 @@ def generate_json(
     images: Sequence[bytes] = (),
     schema: Any = None,
     mime_types: Sequence[str] | None = None,
+    thinking_level: str | None = None,
+    media_resolution: str | None = None,
 ) -> dict[str, Any]:
     """Prompt + optional binary attachments (JPEG/PNG/WEBP/HEIC/PDF) -> JSON."""
     if mime_types is not None and len(mime_types) != len(images):
@@ -877,10 +929,12 @@ def generate_json(
         if mime_types is not None
         else [_infer_attachment_mime(img) for img in images]
     )
+    norm_level = (thinking_level or "").strip().lower()
+    norm_mr = (media_resolution or "").strip().upper()
 
     h = hashlib.sha256()
     schema_json = json.dumps(schema.model_json_schema() if schema else None, sort_keys=True)
-    for part in (model, prompt, schema_json):
+    for part in (model, prompt, schema_json, f"tl={norm_level}", f"mr={norm_mr}"):
         h.update(part.encode("utf-8"))
     for img, mime in zip(images, resolved_mimes, strict=True):
         h.update(mime.encode("utf-8"))
@@ -897,19 +951,30 @@ def generate_json(
         types.Part.from_bytes(data=img, mime_type=mime)
         for img, mime in zip(images, resolved_mimes, strict=True)
     ] + [prompt]
+
+    cfg_kwargs: dict[str, Any] = {
+        "response_mime_type": "application/json",
+        "response_schema": schema,
+    }
+    thinking_cfg = _resolve_thinking_config(model, thinking_level)
+    if thinking_cfg is not None:
+        cfg_kwargs["thinking_config"] = thinking_cfg
+    media_res_cfg = _resolve_media_resolution(media_resolution)
+    if media_res_cfg is not None:
+        cfg_kwargs["media_resolution"] = media_res_cfg
+
     t0 = time.perf_counter()
     resp = _get_client().models.generate_content(
         model=model,
         contents=contents,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=schema,
-        ),
+        config=types.GenerateContentConfig(**cfg_kwargs),
     )
     latency_ms = int((time.perf_counter() - t0) * 1000)
     log.info(
-        "gemini.generate_json model=%s prompt_sha256=%s attachments=%d mimes=%s latency_ms=%d",
+        "gemini.generate_json model=%s thinking=%s media_res=%s prompt_sha256=%s attachments=%d mimes=%s latency_ms=%d",
         model,
+        norm_level or "default",
+        norm_mr or "default",
         _short_hash(prompt),
         len(images),
         resolved_mimes,
@@ -927,3 +992,34 @@ def generate_json(
             type(data).__name__,
         )
     return data
+
+
+async def generate_json_async(
+    model: str,
+    prompt: str,
+    images: Sequence[bytes] = (),
+    schema: Any = None,
+    mime_types: Sequence[str] | None = None,
+    *,
+    thinking_level: str | None = None,
+    media_resolution: str | None = None,
+    semaphore: asyncio.Semaphore | None = None,
+) -> dict[str, Any]:
+    """Run `generate_json` in a worker thread with optional concurrency semaphore."""
+
+    async def _run() -> dict[str, Any]:
+        return await asyncio.to_thread(
+            generate_json,
+            model,
+            prompt,
+            images,
+            schema,
+            mime_types,
+            thinking_level=thinking_level,
+            media_resolution=media_resolution,
+        )
+
+    if semaphore is not None:
+        async with semaphore:
+            return await _run()
+    return await _run()

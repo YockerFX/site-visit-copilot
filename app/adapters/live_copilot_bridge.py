@@ -43,6 +43,16 @@ def _load_reonic_lookups() -> tuple[dict[str, str], dict[str, str]]:
         for slot in raw.get("image_slots", [])
         if slot.get("slot_key") and slot.get("part_id")
     }
+    # Aliases for Vision Duo's built-in DEFAULT_REONIC_SCHEMA and AI-layer slot IDs
+    slot_to_part.setdefault("photo_meter_cabinet_open", "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5")
+    slot_to_part.setdefault("meter_cabinet", "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5")
+    slot_to_part.setdefault("meter_cabinet_open", "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5")
+    slot_to_part.setdefault("photo_hak", "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0")
+    slot_to_part.setdefault("hak_photo", "d9ccf6b2-9ec7-43bb-b41a-c7a26471bcd0")
+    slot_to_part.setdefault("photo_roof_overview", "842e9534-7f80-452a-b4af-4f8159b44e9a")
+    slot_to_part.setdefault("roof_overview_1", "842e9534-7f80-452a-b4af-4f8159b44e9a")
+    slot_to_part.setdefault("photo_heating_room", "a154952f-5a94-4b6b-b528-904b8e5683f7")
+    slot_to_part.setdefault("heater_photo", "a154952f-5a94-4b6b-b528-904b8e5683f7")
     return item_to_key, slot_to_part
 
 

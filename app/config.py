@@ -80,22 +80,21 @@ def _parse_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in _TRUE_VALUES
 
 
-# Gemini model registry (Tier-3 hackathon account). Verify live access with: scripts/gemini_check.py
+# Gemini model registry (3-tier routing). Verify live access with: scripts/gemini_check.py
 MODEL_DECISION: str = os.environ.get("MODEL_DECISION", "gemini-decision-1")
+MODEL_VISION_FAST: str = os.environ.get("MODEL_VISION_FAST", "gemini-4-hydrogen")
+MODEL_VISION: str = os.environ.get("MODEL_VISION", MODEL_VISION_FAST)
 MODEL_OCR: str = os.environ.get("MODEL_OCR", "gemini-4-neon")
-MODEL_VISION: str = os.environ.get("MODEL_VISION", MODEL_OCR)
 MODEL_FAST: str = os.environ.get("MODEL_FAST", "gemini-3.8-flash")
 MODEL_LIVE: str = os.environ.get("MODEL_LIVE", "gemini-3.8-live")
+GEMINI_THINKING_LEVEL: str = os.environ.get("GEMINI_THINKING_LEVEL", "low")
 
-MOCK_GEMINI: bool = os.environ.get("MOCK_GEMINI") == "1"
+MOCK_GEMINI: bool = _parse_bool("MOCK_GEMINI", False)
 
 
 def is_mock_gemini() -> bool:
     """Return whether Gemini calls should stay mocked, re-read dynamically for tests."""
-    raw = os.environ.get("MOCK_GEMINI")
-    if raw is None:
-        return MOCK_GEMINI
-    return raw.strip().lower() in _TRUE_VALUES
+    return _parse_bool("MOCK_GEMINI", False)
 
 # Source of facts for photos and transcripts: "ai_layer" (our quote-grounded extraction runs in
 # addition to the deterministic D2 path) or "native" (D2 path only).
