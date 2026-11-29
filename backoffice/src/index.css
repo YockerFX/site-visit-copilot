@@ -1,34 +1,80 @@
 @import "tailwindcss";
 
+/*
+ * Reonic brand tokens (measured on reonic.com): monochrome first, colour only for meaning.
+ * Cards: white, 1px zinc-200 border, 10px radius, no shadows. Actions: off-black pills.
+ * --muted is zinc-500 nudged darker (#6B6B73) so it keeps >= 4.5:1 on #F4F4F5 as well as on white.
+ */
 @layer base {
   :root {
-    --reonic-blue: #1c71ef;
-    --reonic-blue-hover: #155fd0;
-    --reonic-blue-soft: #eef5ff;
-    --reonic-offwhite: #f7f5ef;
-    --reonic-offwhite-soft: #fbfaf7;
-    --reonic-offblack: #1b1d20;
-    --reonic-warm-dark: #2d1800;
-    --reonic-border: #e6e3dc;
-    --reonic-border-strong: #d5d1c8;
+    --page: #fdfdfb;
+    --surface: #ffffff;
+    --surface-2: #f4f4f5;
+    --fg: #1b1d20;
+    --body: #3f3f46;
+    --muted: #6b6b73;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --ring: #a1a1aa;
+    --primary: #1b1d20;
+    --primary-hover: #2e3136;
+    --primary-fg: #fdfdfb;
+    --destructive: #e5533f;
+    --destructive-text: #c2371f;
+    --success-text: #047857;
+    --warning-text: #92400e;
+    --info-text: #075985;
+    --radius: 10px;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
     font-family: "Geist", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-    background-color: var(--reonic-offwhite);
-    color: var(--reonic-offblack);
+    background-color: var(--page);
+    color: var(--fg);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  /* Visible keyboard focus everywhere; mouse clicks stay quiet. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  input:focus,
+  textarea:focus,
+  select:focus {
+    border-color: var(--ring);
+  }
+
+  ::selection {
+    background: #e4e4e7;
   }
 }
 
-/* Reonic rounded-[24px] surface card with warm hairline border */
+/* Card: white surface, hairline border, 10px radius, no shadow. */
 .shopify-card {
-  background: #ffffff;
-  border: 1px solid var(--reonic-border);
-  border-radius: 24px;
-  box-shadow: 0 1px 2px rgba(27, 29, 32, 0.03), 0 4px 16px rgba(27, 29, 32, 0.025);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
+/* Secondary action: zinc-100 pill. */
 .shopify-pill-btn {
   display: inline-flex;
   align-items: center;
@@ -37,48 +83,20 @@
   border-radius: 9999px;
   font-size: 13px;
   font-weight: 500;
-  background: #ffffff;
-  border: 1px solid var(--reonic-border);
-  color: var(--reonic-offblack);
-  box-shadow: 0 1px 2px rgba(27, 29, 32, 0.04);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  color: var(--body);
+  transition: background-color 140ms ease, color 140ms ease;
   cursor: pointer;
 }
 
 .shopify-pill-btn:hover {
-  background: var(--reonic-offwhite-soft);
-  border-color: var(--reonic-border-strong);
+  background: #e4e4e7;
+  color: var(--fg);
 }
 
-.shopify-pill-btn:active {
-  transform: scale(0.985);
-}
-
-/* Reonic primary action pill (#1C71EF) */
-.shopify-primary-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 15px;
-  border-radius: 9999px;
-  font-size: 13px;
-  font-weight: 550;
-  background: var(--reonic-blue);
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgba(28, 113, 239, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  transition: background-color 140ms ease, transform 100ms ease, box-shadow 140ms ease;
-  cursor: pointer;
-}
-
-.shopify-primary-pill:hover {
-  background: var(--reonic-blue-hover);
-  box-shadow: 0 2px 8px rgba(28, 113, 239, 0.28);
-}
-
-.shopify-primary-pill:active {
-  transform: scale(0.985);
-}
-
+/* Primary action: off-black pill with off-white text. */
+.shopify-primary-pill,
 .reonic-dark-pill {
   display: inline-flex;
   align-items: center;
@@ -86,18 +104,32 @@
   padding: 7px 15px;
   border-radius: 9999px;
   font-size: 13px;
-  font-weight: 550;
-  background: var(--reonic-offblack);
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgba(27, 29, 32, 0.18);
-  transition: background-color 140ms ease, transform 100ms ease;
+  font-weight: 500;
+  background: var(--primary);
+  color: var(--primary-fg);
+  transition: background-color 140ms ease;
   cursor: pointer;
 }
 
+.shopify-primary-pill:hover,
 .reonic-dark-pill:hover {
-  background: #2e3136;
+  background: var(--primary-hover);
+}
+
+.shopify-primary-pill:disabled,
+.reonic-dark-pill:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
