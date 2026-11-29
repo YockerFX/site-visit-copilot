@@ -8,6 +8,13 @@
   <b><a href="https://www.youtube.com/watch?v=DskG-PH8pS8&feature=youtu.be">Watch the 2-minute demo video</a></b>
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Aikido-1st%20place-EA580C?style=for-the-badge" alt="1st place, Aikido side challenge">
+  <img src="https://img.shields.io/badge/Google%20DeepMind-3rd%20place-1B1D20?style=for-the-badge&logo=google&logoColor=white" alt="3rd place, Google DeepMind side challenge">
+  <img src="https://img.shields.io/badge/Reonic%20track-top%20ranked-1B1D20?style=for-the-badge" alt="Top ranked in the Reonic track, per Reonic">
+</p>
+<p align="center"><sub>Big Berlin Hack 2026 · Reonic track · rankings as reported by the organizers</sub></p>
+
 # Reonic Site Visit Copilot — Field-to-Offer Data & Decision Pipeline
 
 An AI-native site-visit copilot and backoffice data pipeline built for **Big Berlin Hack 2026 (Reonic Track)**. Turns unstructured German residential PV & heat-pump site visits (photos, visual observations, and transcripts) into a verified, evidence-backed **Checklist Y** and a **zero-leakage Reonic Strict Export** using real Reonic UUIDs.
