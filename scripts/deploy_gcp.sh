@@ -65,7 +65,7 @@ backend() {
     --allow-unauthenticated \
     --execution-environment=gen2 \
     --add-volume=name=visits,type=cloud-storage,bucket="$BUCKET" \
-    --add-volume-mount=volume=visits,mount-path=/app/data/visits \
+    --add-volume-mount=volume=visits,mount-path=/app/data \
     --set-secrets="$(secret_flags)" \
     --set-env-vars="^@^CLICKHOUSE_MODE=${CLICKHOUSE_MODE:-fallback}@FACT_SOURCE=ai_layer@MOCK_GEMINI=0@MOCK_GRADIUM=${MOCK_GRADIUM:-0}@ALLOWED_ORIGINS=${origins:-http://localhost:5173}"
   echo "backend: $($G run services describe "$BACKEND" --region="$REGION" --format='value(status.url)')"
