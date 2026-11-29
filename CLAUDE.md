@@ -43,7 +43,7 @@ only truly expensive scenario this weekend.
 | `app/` | Backend: Python 3.12 (uv), FastAPI, google-genai | `uv run ruff check . && uv run pytest -q` |
 | `ios/` | Native iOS app: SwiftUI, iOS 17+, AVFoundation (camera, audio), Xcode | `xcodebuild -project ios/SiteVisit.xcodeproj -scheme SiteVisit -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build` (needs git-lfs for LiteRT-LM) |
 | `backoffice/` | React + Vite + TypeScript + Tailwind + shadcn/ui | `npm run lint && npm run build` |
-| `eval/` | Test visits (fixtures) + `eval.py` | `uv run python eval/eval.py --fast` |
+| `eval/`, `fixtures/` | Test visits + `app/pipeline/eval.py` | `MOCK_GEMINI=1 CLICKHOUSE_MODE=fallback uv run python -m app.pipeline.eval` (real Gemini: `bash scripts/e2e.sh`) |
 
 **External systems:** Gemini (core: vision, extraction, filling, cross-check, test image generation), ClickHouse Cloud (visit events, evidence, eval runs, live feed), Gradium (voice: STT for notes, TTS for copilot replies), Aikido (repo security scan). Optional: Tavily. One client module per service under `app/clients/`, each with a mock switch (`MOCK_<SERVICE>=1`). Keys live only in the backend `.env`; the iOS app and backoffice talk only to our backend.
 

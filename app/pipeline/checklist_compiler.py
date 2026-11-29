@@ -464,7 +464,7 @@ def _match_bilingual_canonical_key(
             return CanonicalKey.PV_SCAFFOLDING_POSSIBLE
     if any(tok in t for tok in ("dachneigung", "roof pitch")):
         return CanonicalKey.PV_ROOF_PITCH
-    if any(tok in t for tok in ("dachziegel", "ziegeltyp", "dacheindeckung", "roof tile")):
+    if any(tok in t for tok in ("dachziegel", "ziegeltyp", "dacheindeckung", "roof tile", "tile type")):
         if item_type == "Image":
             return CanonicalKey.PV_ROOF_TILE_PHOTO
         return CanonicalKey.PV_ROOF_TILE_TYPE

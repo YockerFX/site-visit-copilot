@@ -211,10 +211,10 @@ CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_
 
 Measured on our own synthetic visits; small sample, not a general accuracy claim.
 
-- **Test set is small.** 2 of our visits (`eval/visits/`, 25 scored facts, photos + full transcripts) plus 2 synthetic fixtures (`fixtures/visits/`). Latest A/B: 23/25 facts correct with our extraction, 0 hallucinated values; each fixture lists its expected failures under `known_failures`.
+- **Test set is small.** 2 of our visits (`eval/visits/`, 25 scored facts, photos + full transcripts) plus 3 synthetic fixtures (`fixtures/visits/`). Offline (mock Gemini): fixtures 01/02 score 100 % field accuracy, but they were used to tune the extractors. Fixture 03 was written afterwards with paraphrased wording: 2/7 items filled (29 %), 4 more carry the correct value but go to `needs_human` because they have a single transcript source, 1 is missed ("No, none" as the answer to a solar-thermal question); 0 hallucinated values, 0 false flags. Latest A/B: 23/25 facts correct with our extraction, 0 hallucinated values; each fixture lists its expected failures under `known_failures`.
 - **Latency.** Cold cloud calls take about 6-14 s per photo and about 27 s for a 77-segment transcript (Lindenweg: 132 s end to end). Analysis runs per upload, so in the field it overlaps with capture; numbers with a warm cache are not representative.
 - **Vague answers.** Relative or seasonal phrases ("before summer") are converted with the visit date and can land on the boundary between two timeline options.
-- **Flags.** The asbestos rule can show two cards for one roof (build-year prior and photo finding); a deterministic transcript rule can raise a listed-building conflict against the model's value. Both are visible to the planner, nothing is cleared automatically.
+- **Flags.** A deterministic transcript rule can raise a listed-building conflict against the model's value. Both are visible to the planner, nothing is cleared automatically.
 - **Safety keys are photo-only.** Asbestos, meter board, fuses, cover and main fuse are never taken from speech; without a photo they stay missing on purpose.
 - **Auth is one shared token** (`API_TOKEN`). Fine for a demo device, not for several users; there is no per-device rotation yet.
 - **Not deployed.** The backend runs locally (laptop or hotspot); there is no HTTPS hosting, CI, backup or monitoring yet.
