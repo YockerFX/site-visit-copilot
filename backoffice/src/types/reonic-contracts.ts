@@ -407,7 +407,7 @@ export interface EvalLeaderboardRow {
 }
 
 export interface EvalDashboardResponse {
-  source: 'clickhouse_live' | 'demo_fallback'
+  source: 'clickhouse_live' | 'backend_seed' | 'demo_fallback'
   evaluated_visits: number
   avg_field_accuracy: number
   avg_flag_recall: number

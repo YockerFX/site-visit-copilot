@@ -1,0 +1,18 @@
+{
+  "case_id": "03_paraphrased_gaps",
+  "expected_d3_tiers": [],
+  "flags": [
+    {
+      "reason": "d3_supposition",
+      "rule_code": "TALAERM-WA-40DB",
+      "min_severity": "warning",
+      "must_be_present": true
+    },
+    {
+      "reason": "conflict",
+      "rule_code": null,
+      "min_severity": "info",
+      "must_be_present": false
+    }
+  ]
+}

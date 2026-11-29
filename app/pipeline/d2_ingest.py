@@ -2100,7 +2100,7 @@ class D2Ingestor:
                         confidence=0.90,
                     )
                 elif re.search(
-                    r"\b(?:swaps the meter|meter (?:itself )?gets swapped|it gets changed|swaps that for a digital|meter change (?:is )?needed)\b",
+                    r"\b(?:swaps the meter|meter (?:itself )?gets swapped|it gets changed|swaps that for a digital|(?<!no )meter change (?:is )?needed)\b",
                     low,
                 ):
                     _emit(

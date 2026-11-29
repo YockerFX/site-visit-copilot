@@ -348,9 +348,13 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
     setLoading(true)
     fetchEvalDashboard()
       .then((live) => {
-        if (!cancelled) setData({ ...live, source: 'clickhouse_live' })
+        // Without ClickHouse the backend serves its bundled seed rows; label them as such.
+        const engine = (live as { engine_mode?: string }).engine_mode
+        if (!cancelled)
+          setData({ ...live, source: engine === 'fallback_json' ? 'backend_seed' : 'clickhouse_live' })
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        console.warn('eval dashboard fallback to demo fixture', err instanceof Error ? err.message : err)
         if (!cancelled) setData(DEMO_EVAL_DASHBOARD)
       })
       .finally(() => {
@@ -387,7 +391,7 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
               <p className="flex items-center gap-1.5 text-[12px] text-[#616161]">
                 <Database className="h-3 w-3 text-[#1C71EF]" />
                 <span>
-                  {data.source === 'clickhouse_live' ? 'Live GET /api/eval' : 'Demo-Fixture'} · D3
+                  {data.source === 'clickhouse_live' ? 'Live GET /api/eval (ClickHouse)' : data.source === 'backend_seed' ? 'Backend Seed-Daten (ohne ClickHouse)' : 'Demo-Fixture'} · D3
                   p50 {data.d3_p50_latency_ms.toFixed(1)} ms
                 </span>
                 {loading && <Loader2 className="h-3 w-3 animate-spin" />}

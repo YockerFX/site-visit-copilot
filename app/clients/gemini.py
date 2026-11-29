@@ -655,7 +655,9 @@ def _mock_decision_response(
         instructions_key = json.dumps(
             q_spec["instructions"], sort_keys=True, ensure_ascii=False, separators=(",", ":")
         )
-        q_hash = hashlib.sha256(f"{seed_digest}:{q_id}:{instructions_key}".encode()).digest()
+        # Seeded on the question only (not the whole decision input), so unrelated pipeline changes
+        # do not reroll every mock answer and offline eval numbers stay comparable across commits.
+        q_hash = hashlib.sha256(f"{q_id}:{instructions_key}".encode()).digest()
 
         if q_type == "choice":
             # criteria is guaranteed dict[str, str] with 2..255 keys already sorted by UTF-8 bytes.
