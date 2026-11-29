@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from app.forms import load_fact_keys, load_form
 from app.pipeline import ai_layer_bridge as bridge
 from app.pipeline.orchestrator import VisitPipeline
 from app.pipeline.transcript import TranscriptObservation
-from app.pipeline.validate import PhotoObservation
+from app.pipeline.validate import PhotoObservation, _prepare_vision_image
 
 
 def jpeg() -> bytes:
@@ -427,3 +428,131 @@ def test_orchestrator_passes_visit_created_date_to_transcript_extraction(tmp_pat
     pipeline.sync_events(v.visit_id, SyncBatchRequest(events=[env]))
     assert len(seen_prompts) == 1
     assert "Visit date: 2026-03-15." in seen_prompts[0]
+
+
+def test_prepare_vision_image_downscales_large_photos_and_preserves_small_bytes():
+    small = sharp_jpeg()
+    assert _prepare_vision_image(small) == small
+    assert _prepare_vision_image(b"not-an-image") == b"not-an-image"
+
+    big_img = Image.new("RGB", (2400, 1800), (140, 140, 140))
+    buf = io.BytesIO()
+    big_img.save(buf, format="JPEG", quality=95)
+    raw_big = buf.getvalue()
+
+    prepared = _prepare_vision_image(raw_big, max_edge=1024, quality=80)
+    with Image.open(io.BytesIO(prepared)) as out_img:
+        assert max(out_img.size) == 1024
+        assert out_img.size == (1024, 768)
+
+
+def test_store_photos_batch_runs_ai_concurrently_and_recomputes_once(tmp_path, monkeypatch):
+    pipeline = make_pipeline(tmp_path, monkeypatch)
+    monkeypatch.setenv("FACT_SOURCE", "ai_layer")
+
+    def batch_call(model, prompt, images, schema):
+        assert schema is PhotoObservation
+        if 'slot "meter_cabinet_open"' in prompt:
+            return {
+                "slot_id": "meter_cabinet_open",
+                "quality_issues": [],
+                "observations": [obs("meter_cabinet.fuse_type", "screw_fuse")],
+            }
+        return {
+            "slot_id": "roof_covering_closeup",
+            "quality_issues": [],
+            "observations": [obs("roof.asbestos_suspect", "true")],
+        }
+
+    pipeline.ai_call = batch_call
+    v = new_visit(pipeline)
+    rev_before = v.visit_revision
+
+    payloads = pipeline.store_photos_batch(
+        v.visit_id,
+        [
+            (sharp_jpeg(), "roof.jpg", "roof_covering_closeup", "idem-b1"),
+            (sharp_jpeg(), "meter.jpg", "meter_cabinet_open", "idem-b2"),
+        ],
+    )
+    assert len(payloads) == 2
+    after = pipeline.get_checklist_y(v.visit_id)
+    assert after.visit_revision == rev_before + 1
+    keys = {f.canonical_key for f in after.canonical_facts}
+    assert {"roof.asbestos_suspect", "electrical.fuse_type"}.issubset(keys)
+
+
+def test_ingest_live_bundle_stores_base64_photos_and_projects_checklist(tmp_path, monkeypatch):
+    pipeline = make_pipeline(tmp_path, monkeypatch)
+    monkeypatch.setenv("FACT_SOURCE", "native")
+    v = new_visit(pipeline)
+    b64_img = base64.b64encode(sharp_jpeg()).decode("ascii")
+
+    bundle = {
+        "session": {"id": 7, "scope": "pv+hp"},
+        "photos": [
+            {
+                "photo_id": "vd_photo_1",
+                "slot_id": "meter_cabinet",
+                "filename": "meter_live.jpg",
+                "sharpness": 180.0,
+                "is_blurry": False,
+                "image_base64": f"data:image/jpeg;base64,{b64_img}",
+            }
+        ],
+        "observations": [
+            {
+                "item_id": "meter_cabinet_replacement_needed",
+                "value": "Yes",
+                "confidence": "high",
+                "photo_id": "vd_photo_1",
+            }
+        ],
+        "flags": [
+            {
+                "kind": "hazard",
+                "title": "Old screw-fuse wooden meter board",
+                "photo_id": "vd_photo_1",
+            }
+        ],
+        "transcript": [
+            {
+                "role": "user",
+                "speaker": "Homeowner",
+                "speaker_role": "homeowner",
+                "text": "We want the system installed as soon as possible.",
+                "time_seconds": 14.0,
+            }
+        ],
+    }
+
+    resp = pipeline.ingest_live_bundle(v.visit_id, bundle)
+    assert resp.recomputed is True
+    assert len(resp.accepted_event_ids) == 4
+
+    # Server issues a UUID photo_id rather than trusting client-supplied forced_photo_id.
+    state = pipeline._get_state(v.visit_id)
+    assert "vd_photo_1" not in state.photos
+    assert len(state.photos) == 1
+    server_photo_id = next(iter(state.photos))
+    assert server_photo_id.startswith("photo-")
+
+    raw_bytes, mime_type, filename = pipeline.get_photo_bytes(v.visit_id, server_photo_id)
+    assert mime_type == "image/jpeg" and filename == "meter_live.jpg" and len(raw_bytes) > 0
+
+    y = pipeline.get_checklist_y(v.visit_id)
+    meter_photo_slot = next(
+        part
+        for blk in y.blocks
+        for seg in blk.segments
+        for item in seg.items
+        for part in item.parts
+        if part.part_id == "fc1b7bf0-dd6a-4ac6-9c5e-d78966699ce5"
+    )
+    assert server_photo_id in meter_photo_slot.attachment_ids
+    assert any(f.canonical_key == "pv.target_timeline" for f in y.canonical_facts)
+
+    # Re-sending the exact same bundle is idempotent.
+    replay = pipeline.ingest_live_bundle(v.visit_id, bundle)
+    assert replay.accepted_event_ids == []
+    assert len(replay.deduped_event_ids) == 4

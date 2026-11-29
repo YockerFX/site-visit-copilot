@@ -19,7 +19,7 @@ class _Subscriber:
     """Active per-visit subscriber queue paired with its owning asyncio event loop."""
 
     loop: asyncio.AbstractEventLoop
-    queue: asyncio.Queue[tuple[str, SSEEventPayload]]
+    queue: asyncio.Queue[tuple[str, SSEEventPayload] | None]
 
 
 class InMemoryEventBus:
@@ -52,10 +52,10 @@ class InMemoryEventBus:
 
     @staticmethod
     def _enqueue_nowait(
-        queue: asyncio.Queue[tuple[str, SSEEventPayload]],
-        item: tuple[str, SSEEventPayload],
+        queue: asyncio.Queue[tuple[str, SSEEventPayload] | None],
+        item: tuple[str, SSEEventPayload] | None,
     ) -> None:
-        """Push an event without blocking, evicting the oldest queued entry if full."""
+        """Push an event or close sentinel without blocking, evicting oldest if full."""
         if queue.full():
             try:
                 queue.get_nowait()
@@ -159,14 +159,35 @@ class InMemoryEventBus:
             return len(self._subscribers.get(visit_id, ()))
 
     def clear(self, visit_id: str | None = None) -> None:
-        """Clear replay buffers (for a single visit or all visits)."""
+        """Clear replay buffers and close active subscriber queues (for one or all visits)."""
+        subs_to_close: list[_Subscriber] = []
         with self._lock:
             if visit_id is None:
                 self._replay_by_visit.clear()
                 self._seq_by_visit.clear()
+                for subs in self._subscribers.values():
+                    subs_to_close.extend(subs)
+                self._subscribers.clear()
             else:
                 self._replay_by_visit.pop(visit_id, None)
                 self._seq_by_visit.pop(visit_id, None)
+                subs_to_close.extend(self._subscribers.pop(visit_id, ()))
+
+        try:
+            running_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            running_loop = None
+
+        for sub in subs_to_close:
+            if sub.loop.is_closed():
+                continue
+            if running_loop is sub.loop:
+                self._enqueue_nowait(sub.queue, None)
+            else:
+                try:
+                    sub.loop.call_soon_threadsafe(self._enqueue_nowait, sub.queue, None)
+                except RuntimeError:
+                    continue
 
     async def subscribe_with_ids(
         self,
@@ -176,7 +197,7 @@ class InMemoryEventBus:
     ) -> AsyncIterator[tuple[str, SSEEventPayload]]:
         """Yield ``(event_id, SSEEventPayload)`` pairs with optional ``Last-Event-ID`` catch-up."""
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[tuple[str, SSEEventPayload]] = asyncio.Queue(
+        queue: asyncio.Queue[tuple[str, SSEEventPayload] | None] = asyncio.Queue(
             maxsize=self._queue_maxsize
         )
         sub = _Subscriber(loop=loop, queue=queue)
@@ -196,7 +217,10 @@ class InMemoryEventBus:
                 yield eid, ev
 
             while True:
-                eid, ev = await queue.get()
+                item = await queue.get()
+                if item is None:
+                    break
+                eid, ev = item
                 try:
                     seq = int(eid)
                     if seq <= last_yielded_seq:

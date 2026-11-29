@@ -314,6 +314,7 @@ class CompiledDecisionBatch(BaseModel):
     silent_by_default: bool = False
     questions: list[CompiledDecisionQuestion] = Field(default_factory=list)
     insights: list[D3InsightCard] = Field(default_factory=list)
+    street_twin: dict[str, Any] | None = None
     server_elapsed_ms: float = Field(ge=0.0)
     engine_mode: Literal["cloud", "local", "fallback_json"] | str = "fallback_json"
 

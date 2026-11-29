@@ -76,6 +76,33 @@ def post_photo(base: str, visit_id: str, photo: Path, slot: str) -> Any:
     )
 
 
+def post_photos_batch(base: str, visit_id: str, photos: list[tuple[Path, str]]) -> Any:
+    """Upload multiple photos in a single parallel HTTP batch request (inherits Bearer auth)."""
+    boundary = uuid.uuid4().hex
+    parts: list[bytes] = []
+    for photo, slot in photos:
+        parts.append(
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="hint_part_ids"\r\n\r\n{slot}\r\n'.encode()
+        )
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="files"; filename="{photo.name}"\r\n'
+                "Content-Type: image/jpeg\r\n\r\n"
+            ).encode()
+            + photo.read_bytes()
+            + b"\r\n"
+        )
+    parts.append(f"--{boundary}--\r\n".encode())
+    return _request(
+        "POST",
+        f"{base}/api/visits/{visit_id}/photos/batch",
+        b"".join(parts),
+        f"multipart/form-data; boundary={boundary}",
+    )
+
+
 def flag_codes(view: dict) -> dict[str, list[dict]]:
     # one rule code can appear several times (e.g. the build-year prior and the photo finding)
     out: dict[str, list[dict]] = {}
@@ -116,11 +143,11 @@ def main() -> int:
         "visit_label": expected.get("visit_id", args.visit.name),
     })
     vid = view["visit_id"]
-    print(f"\n1. visit {vid} created; uploading {len(expected['photos'])} photos")
-    for name, slot in expected["photos"].items():
-        t = time.perf_counter()
-        post_photo(base, vid, args.visit / "photos" / name, slot)
-        print(f"   {name:42s} -> {slot:24s} {time.perf_counter() - t:5.1f}s")
+    batch_items = [(args.visit / "photos" / name, slot) for name, slot in expected["photos"].items()]
+    print(f"\n1. visit {vid} created; uploading {len(batch_items)} photos in parallel batch")
+    t = time.perf_counter()
+    post_photos_batch(base, vid, batch_items)
+    print(f"   batch ({len(batch_items)} photos) {time.perf_counter() - t:5.1f}s")
 
     payload = dict(transcript, source="external_stt")
     t = time.perf_counter()

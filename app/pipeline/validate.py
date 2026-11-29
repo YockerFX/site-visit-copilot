@@ -2,15 +2,18 @@
 (drafts are never shown to it, to avoid anchoring); drafts are compared afterwards in code.
 Model output is untrusted data and is checked against the fact key catalog at the boundary."""
 
+import inspect
+import io
 import logging
 import math
 from collections.abc import Callable
 from pathlib import Path
 
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 
+from app import config
 from app.clients.gemini import generate_json
-from app.config import MODEL_VISION
 from app.forms import load_fact_keys, load_form
 from app.models import Evidence, Fact, PhotoInfo, PhotoQuality, Scalar
 from app.vocab import describe_key, parse_value, same_value
@@ -19,6 +22,47 @@ log = logging.getLogger("validate")
 
 QUALITY_ISSUES = ("blur", "reflection", "finger", "dark", "cropped")
 OTHER = "other"
+
+_OCR_SLOTS: frozenset[str] = frozenset(
+    {
+        "heater_nameplate",
+        "main_fuse_label",
+        "meter_closeup",
+        "meter_cabinet_open",
+    }
+)
+_HIGH_RES_SLOTS: frozenset[str] = frozenset(
+    {
+        "heater_nameplate",
+        "main_fuse_label",
+        "meter_closeup",
+        "meter_cabinet_open",
+        "roof_covering_closeup",
+        "roof_edge_closeup",
+    }
+)
+_ESCALATION_SLOTS: frozenset[str] = frozenset(
+    {
+        "heater_nameplate",
+        "main_fuse_label",
+        "meter_closeup",
+        "meter_cabinet_open",
+        "roof_covering_closeup",
+    }
+)
+_CONFORMAL_HAZARD_KEYS: frozenset[str] = frozenset(
+    {
+        "roof.asbestos_suspect",
+        "meter_cabinet.wood_board",
+        "meter_cabinet.screw_fuses",
+        "meter_cabinet.apz_present",
+        "meter_cabinet.board_material",
+        "meter_cabinet.fuse_type",
+        "meter_cabinet.has_comm_space",
+    }
+)
+_CONFORMAL_AMBIGUITY_LOW = 0.35
+_CONFORMAL_AMBIGUITY_HIGH = 0.84
 
 
 class Obs(BaseModel):
@@ -113,32 +157,62 @@ def _clean_bbox(bbox: list[int] | None) -> list[int] | None:
     return list(bbox) if ymin < ymax and xmin < xmax else None
 
 
-def validate_photo(
+def _prepare_vision_image(
     photo: bytes,
-    filename: str,
-    slot_id: str | None,
-    drafts: list[Fact],
     *,
-    call: Callable[..., dict] = generate_json,
-    model: str = MODEL_VISION,
-) -> ValidationResult:
-    slots = _photo_slots()
-    catalog = load_fact_keys()["keys"]
-    if slot_id not in slots:
-        slot_id = None  # client-supplied id is untrusted: fall back to triage
-    prompt = _build_prompt(slot_id, slots, catalog)
-    raw = PhotoObservation.model_validate(call(model, prompt, [photo], PhotoObservation))
+    max_edge: int = 1280,
+    quality: int = 85,
+) -> bytes:
+    """Downscale oversized images using LANCZOS; leave small or non-image payloads unchanged."""
+    if not photo:
+        return photo
+    try:
+        with Image.open(io.BytesIO(photo)) as raw_img:
+            img = ImageOps.exif_transpose(raw_img)
+            w, h = img.size
+            if max(w, h) <= max_edge:
+                return photo
+            rgb = img.convert("RGB")
+            rgb.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=quality, optimize=True)
+            return buf.getvalue()
+    except (OSError, ValueError, UnidentifiedImageError):
+        return photo
 
-    # a known client slot is final: the model only reports quality and observations for it
-    if slot_id is not None:
-        final_slot = slot_id
-    else:
-        final_slot = raw.slot_id if raw.slot_id in slots else OTHER
-    asked = set(slots[final_slot]["fact_keys"]) if final_slot != OTHER else set()
 
+def _invoke_vision_call(
+    fn: Callable[..., dict],
+    model: str,
+    prompt: str,
+    images: list[bytes],
+    schema: type[PhotoObservation],
+    *,
+    thinking_level: str | None,
+    media_resolution: str | None,
+) -> dict:
+    """Pass thinking_level/media_resolution when supported by `fn`, preserving 4-arg test doubles."""
+    kwargs: dict[str, object] = {}
+    try:
+        params = inspect.signature(fn).parameters
+        has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        if thinking_level is not None and (has_varkw or "thinking_level" in params):
+            kwargs["thinking_level"] = thinking_level
+        if media_resolution is not None and (has_varkw or "media_resolution" in params):
+            kwargs["media_resolution"] = media_resolution
+    except (TypeError, ValueError):
+        pass
+    return fn(model, prompt, images, schema, **kwargs)
+
+
+def _extract_valid_observations(
+    observations: list[Obs],
+    asked: set[str],
+    catalog: dict,
+) -> tuple[dict[str, tuple[Obs, Scalar]], int]:
     dropped = 0
     best: dict[str, tuple[Obs, Scalar]] = {}
-    for obs in raw.observations:
+    for obs in observations:
         spec = catalog.get(obs.key) if obs.key in asked else None
         ok, value = parse_value(spec, obs.value, obs.number) if spec else (False, None)
         if not ok:
@@ -151,6 +225,134 @@ def validate_photo(
             best[obs.key] = (obs, value)
         else:
             dropped += 1
+    return best, dropped
+
+
+def _needs_tier2_escalation(
+    final_slot: str,
+    quality_ok: bool,
+    best: dict[str, tuple[Obs, Scalar]],
+    raw_observations: list[Obs],
+    asked: set[str],
+) -> bool:
+    if final_slot not in _ESCALATION_SLOTS:
+        return False
+    if quality_ok and not best:
+        return True
+    for key, (obs, _val) in best.items():
+        if key in _CONFORMAL_HAZARD_KEYS and _CONFORMAL_AMBIGUITY_LOW <= _clamp01(obs.confidence) <= _CONFORMAL_AMBIGUITY_HIGH:
+            return True
+    for obs in raw_observations:
+        if (
+            obs.key in _CONFORMAL_HAZARD_KEYS
+            and obs.key in asked
+            and _CONFORMAL_AMBIGUITY_LOW <= _clamp01(obs.confidence) <= _CONFORMAL_AMBIGUITY_HIGH
+        ):
+            return True
+    return False
+
+
+def validate_photo(
+    photo: bytes,
+    filename: str,
+    slot_id: str | None,
+    drafts: list[Fact],
+    *,
+    call: Callable[..., dict] | None = None,
+    model: str | None = None,
+) -> ValidationResult:
+    slots = _photo_slots()
+    catalog = load_fact_keys()["keys"]
+    if slot_id not in slots:
+        slot_id = None  # client-supplied id is untrusted: fall back to triage
+
+    resolved_model = model or config.MODEL_VISION
+    effective_call = generate_json if call is None else call
+    max_edge = 1600 if slot_id in _OCR_SLOTS else 1280
+    media_res = "HIGH" if slot_id in _HIGH_RES_SLOTS else "MEDIUM"
+    prepared_photo = _prepare_vision_image(photo, max_edge=max_edge)
+
+    prompt = _build_prompt(slot_id, slots, catalog)
+    raw = PhotoObservation.model_validate(
+        _invoke_vision_call(
+            effective_call,
+            resolved_model,
+            prompt,
+            [prepared_photo],
+            PhotoObservation,
+            thinking_level="low",
+            media_resolution=media_res,
+        )
+    )
+
+    # a known client slot is final: the model only reports quality and observations for it
+    if slot_id is not None:
+        final_slot = slot_id
+        asked = set(slots[final_slot]["fact_keys"])
+    elif raw.slot_id in slots:
+        final_slot = raw.slot_id
+        asked = set(slots[final_slot]["fact_keys"])
+    elif raw.slot_id == OTHER:
+        final_slot = OTHER
+        # Keep grounded observations for valid photo-capturable keys in the form catalog.
+        asked = {k for k, spec in catalog.items() if spec.get("capture") != "transcript"}
+    else:
+        final_slot = OTHER
+        asked = set()
+
+    best, dropped = _extract_valid_observations(raw.observations, asked, catalog)
+    fact_models: dict[str, str] = {key: resolved_model for key in best}
+
+    issues = [i for i in dict.fromkeys(raw.quality_issues) if i in QUALITY_ISSUES]
+    quality_ok = not issues
+
+    # Tier-2 conformal escalation to MODEL_OCR (gemini-4-neon) on live calls when a dense or
+    # high-stakes photo returns empty observations or an ambiguous statutory hazard confidence.
+    if (
+        not config.is_mock_gemini()
+        and call is None
+        and resolved_model != config.MODEL_OCR
+        and _needs_tier2_escalation(final_slot, quality_ok, best, raw.observations, asked)
+    ):
+        try:
+            esc_photo = (
+                prepared_photo
+                if max_edge >= 1600
+                else _prepare_vision_image(photo, max_edge=1600)
+            )
+            esc_raw = PhotoObservation.model_validate(
+                _invoke_vision_call(
+                    effective_call,
+                    config.MODEL_OCR,
+                    prompt,
+                    [esc_photo],
+                    PhotoObservation,
+                    thinking_level="high",
+                    media_resolution="HIGH",
+                )
+            )
+            esc_best, _esc_dropped = _extract_valid_observations(
+                esc_raw.observations, asked, catalog
+            )
+            for key, (esc_obs, esc_val) in esc_best.items():
+                prev = best.get(key)
+                if prev is None or _clamp01(esc_obs.confidence) >= _clamp01(prev[0].confidence):
+                    best[key] = (esc_obs, esc_val)
+                    fact_models[key] = config.MODEL_OCR
+            log.info(
+                "validate tier2_escalated file=%s slot=%s model=%s esc_facts=%d",
+                filename,
+                final_slot,
+                config.MODEL_OCR,
+                len(esc_best),
+            )
+        except Exception as exc:  # noqa: BLE001 — preserve Tier-1 validation result if Tier-2 escalation fails
+            log.warning(
+                "validate tier2_escalation_failed file=%s slot=%s error=%s",
+                filename,
+                final_slot,
+                type(exc).__name__,
+            )
 
     stem = Path(filename).stem
     facts: list[Fact] = []
@@ -163,17 +365,16 @@ def validate_photo(
                 unit=catalog[key].get("unit"),
                 item_ids=[key],
                 source="cloud",
-                model=model,
+                model=fact_models.get(key, resolved_model),
                 validated=True,
                 confidence=_clamp01(obs.confidence),
                 evidence=[Evidence(type="photo", file=filename, bbox=_clean_bbox(obs.bbox), text=obs.text)],
             )
         )
 
-    issues = [i for i in dict.fromkeys(raw.quality_issues) if i in QUALITY_ISSUES]
     info = PhotoInfo(
         category=final_slot,
-        quality=PhotoQuality(ok=not issues, issues=issues),
+        quality=PhotoQuality(ok=quality_ok, issues=issues),
         slots=[] if final_slot == OTHER else [final_slot],
     )
 

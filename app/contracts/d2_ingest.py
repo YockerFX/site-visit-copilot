@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 from app.contracts.common import (
     CONTRACT_VERSION,
@@ -105,6 +105,15 @@ class ChatMessagePayload(BaseModel):
     sent_at: datetime = Field(default_factory=utc_now)
 
 
+_EVENT_KIND_PAYLOAD_TYPES: dict[str, type[BaseModel]] = {
+    "photo_capture": PhotoCapturePayload,
+    "vision_observation": VisionObservationPayload,
+    "transcript_chunk": TranscriptChunkPayload,
+    "voice_note": VoiceNotePayload,
+    "chat_message": ChatMessagePayload,
+}
+
+
 class D2EventEnvelope(BaseModel):
     """Idempotent offline-first D2 capture envelope ingested by POST /api/visits/{id}/sync."""
 
@@ -128,6 +137,17 @@ class D2EventEnvelope(BaseModel):
         | VoiceNotePayload
         | ChatMessagePayload
     )
+
+    @model_validator(mode="after")
+    def _validate_payload_matches_event_kind(self) -> D2EventEnvelope:
+        expected_cls = _EVENT_KIND_PAYLOAD_TYPES.get(self.event_kind)
+        if expected_cls is None or not isinstance(self.payload, expected_cls):
+            expected_name = expected_cls.__name__ if expected_cls is not None else "unknown"
+            raise ValueError(
+                f"event_kind={self.event_kind!r} requires payload of type {expected_name}, "
+                f"got {type(self.payload).__name__}"
+            )
+        return self
 
 
 class CopilotNextAction(BaseModel):

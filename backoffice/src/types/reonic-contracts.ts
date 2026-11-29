@@ -408,6 +408,7 @@ export interface D3PreviewResponse {
   vnb_name?: string | null
   silent_by_default: boolean
   d3_insights: D3InsightCard[]
+  street_twin?: Record<string, unknown> | null
 }
 
 export interface SyncPackResponse {
@@ -505,6 +506,7 @@ export interface RawBackendEvalResponse {
   calibration?: RawBackendEvalCalibration
   calibration_bins?: RawBackendEvalCalibrationBin[]
   leaderboard?: RawBackendEvalLeaderboardRow[]
+  calibrated_thresholds?: EvalDashboardResponse['calibrated_thresholds']
   updated_at?: string
 }
 
@@ -522,5 +524,13 @@ export interface EvalDashboardResponse {
   d3_p50_latency_ms: number | null
   calibration_bins: EvalCalibrationBin[]
   leaderboard: EvalLeaderboardRow[]
+  calibrated_thresholds?: {
+    tau_fill_standard: number
+    tau_fill_grid: number
+    source: string
+    total_samples: number
+    target_precision?: number
+  } | null
+  engine_mode?: string
   updated_at: string
 }

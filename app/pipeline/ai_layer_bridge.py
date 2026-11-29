@@ -20,8 +20,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from app.clients.gemini import generate_json
-from app.config import MODEL_VISION
+from app import config
 from app.contracts.d2_ingest import VisionObservationPayload
 from app.models import Fact
 from app.pipeline.d2_ingest import distance_meters_to_bucket
@@ -57,7 +56,7 @@ AI_SLOT_TO_REONIC_PART_IDS: dict[str, tuple[str, ...]] = {
     "heater_nameplate": ("02baa8c8-cfca-40e3-a872-f7e2c1b1221e",),
     "hot_water_tank_photo": ("a154952f-5a94-4b6b-b528-904b8e5683f7",),
     "hp_spot_photo": ("1d850399-40ad-4972-ac1e-cdada9ff973c",),
-    "house_front": (),  # general exterior reference, no dedicated Reonic upload slot
+    "house_front": ("806a352f-7026-44bc-9101-d8dc8f9bd449",),  # exterior front view -> scaffolding/building slot
 }
 
 # Reverse lookup so Reonic ImagePart UUIDs sent as `hint_part_id` on POST /photos
@@ -502,13 +501,16 @@ def analyze_photo(
     photo_id: str,
     slot_id: str | None = None,
     *,
-    call: Callable[..., dict] = generate_json,
-    model: str = MODEL_VISION,
+    call: Callable[..., dict] | None = None,
+    model: str | None = None,
 ) -> tuple[list[FactCandidate], VisionObservationPayload]:
     """Run cloud photo validation + local Laplacian sharpness check and return both
     canonical FactCandidates and a VisionObservationPayload with Reonic ImagePart routing."""
     resolved_slot = resolve_ai_slot_id(slot_id)
-    result = validate_photo(photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call, model=model)
+    resolved_model = model or config.MODEL_VISION
+    result = validate_photo(
+        photo_bytes, f"{photo_id}.jpg", resolved_slot, [], call=call, model=resolved_model
+    )
     issues = list(dict.fromkeys(result.photo.quality.issues))
     flags = [_PHOTO_QUALITY_FLAGS[i] for i in issues if i in _PHOTO_QUALITY_FLAGS]
     flags = list(dict.fromkeys(flags))
@@ -576,9 +578,14 @@ def analyze_photo(
     retake = bool((not result.photo.quality.ok) or door_closed or quality_scores["sharpness"] < 0.35)
     confidence = round(max((c.confidence for c in out), default=0.85), 4)
 
+    reported_model = (
+        config.MODEL_OCR
+        if any(f.model == config.MODEL_OCR for f in result.facts)
+        else resolved_model
+    )
     observation = VisionObservationPayload(
         photo_id=photo_id,
-        model_used=model,
+        model_used=reported_model,
         detected_slot_part_ids=detected_part_ids,
         extracted_facts=extracted_facts,
         quality_scores=quality_scores,
@@ -596,7 +603,7 @@ def facts_from_photo(
     photo_id: str,
     slot_id: str | None = None,
     *,
-    call: Callable[..., dict] = generate_json,
+    call: Callable[..., dict] | None = None,
 ) -> list[FactCandidate]:
     """Run the verified cloud photo validation and return canonical fact candidates."""
     candidates, _observation = analyze_photo(photo_bytes, photo_id, slot_id, call=call)
@@ -621,7 +628,7 @@ def _segment_time(seg: dict) -> float | None:
 def facts_from_transcript(
     transcript: dict,
     *,
-    call: Callable[..., dict] = generate_json,
+    call: Callable[..., dict] | None = None,
     source_id: str | None = None,
     source_type: str = "transcript",
     visit_date: date | None = None,

@@ -335,6 +335,7 @@ interface RawD3PreviewResponse {
   postal_code?: string
   vnb_name?: string | null
   silent_by_default?: boolean
+  street_twin?: Record<string, unknown> | null
 }
 
 export async function previewD3Analysis(intake: D1Intake): Promise<D3PreviewResponse> {
@@ -354,6 +355,7 @@ export async function previewD3Analysis(intake: D1Intake): Promise<D3PreviewResp
         ? raw.silent_by_default
         : insights.length === 0,
     d3_insights: insights,
+    street_twin: raw.street_twin ?? null,
   }
 }
 
@@ -531,6 +533,8 @@ export function normalizeEvalDashboard(raw: RawBackendEvalResponse): EvalDashboa
     d3_p50_latency_ms: d3P50LatencyMs,
     calibration_bins: calibrationBins,
     leaderboard,
+    calibrated_thresholds: raw.calibrated_thresholds ?? null,
+    engine_mode: raw.engine_mode,
     updated_at: raw.updated_at ?? new Date().toISOString(),
   }
 }

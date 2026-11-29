@@ -27,9 +27,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
 import time
+import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -56,10 +58,13 @@ from app.pipeline.rules_dag import (
     match_checkbox_part_ids,
     match_radio_part_id,
 )
+from app.security import is_pii_key, redact_pii_text
 
 if TYPE_CHECKING:
     from app.adapters.clickhouse_store import ClickHouseStore
     from app.pipeline.facts import CanonicalFactStore, FactCandidate
+
+log = logging.getLogger("adjudicator")
 
 # Decision-1 batching and key hygiene limits.
 MAX_QUESTIONS_PER_CALL = 300
@@ -114,6 +119,17 @@ _STATUTORY_NON_CLEARABLE_PREFIXES: tuple[str, ...] = (
     "VDE4100-OPENDOOR",
     "VDE4100-TNC",
     "DIN378-R290",
+)
+
+# High-stakes / cross-modal conflict keys that must stay NEEDS_HUMAN + CONFLICT for human review.
+_CONFLICT_PRESERVE_KEYS: frozenset[str] = frozenset(
+    {
+        "hp.hot_water_supply",
+        "hot_water.tank_present",
+        "electrical.meter_cabinet_replacement",
+        "pv.roof_asbestos_suspect",
+        "roof.asbestos_suspect",
+    }
 )
 
 _PHOTO_QUALITY_PART_KEYS: tuple[tuple[str, str], ...] = (
@@ -233,6 +249,18 @@ def _sanitize_prefixed_key(prefix: str, raw: str, used: set[str]) -> str:
         counter += 1
     used.add(candidate)
     return candidate
+
+
+def _sanitize_option_desc(raw: str, max_len: int = 240) -> str:
+    """Strip control characters, newlines, and tabs from untrusted option values for descriptions."""
+    chars: list[str] = []
+    for ch in raw:
+        if unicodedata.category(ch) in {"Cc", "Cf"} or ch.isspace():
+            chars.append(" ")
+        else:
+            chars.append(ch)
+    cleaned = " ".join("".join(chars).split()).strip()
+    return cleaned[:max_len]
 
 
 def _normalize_choice_criteria(options: Sequence[str]) -> list[str]:
@@ -433,6 +461,26 @@ class Decision1Adjudicator:
     def __init__(self, ch_store: ClickHouseStore | ClickHouseStoreProtocol) -> None:
         self.ch_store = ch_store
 
+    def _resolve_thresholds(self) -> tuple[float, float]:
+        """Resolve dynamic conformal fill thresholds from ClickHouse with safe lower clamps."""
+        tau_std = TAU_FILL_STANDARD
+        tau_grid = TAU_FILL_GRID_COMPLIANCE
+        getter = getattr(self.ch_store, "get_calibrated_thresholds", None)
+        if callable(getter):
+            try:
+                res = getter()
+                if isinstance(res, Mapping):
+                    if res.get("tau_fill_standard") is not None:
+                        tau_std = float(res["tau_fill_standard"])
+                    if res.get("tau_fill_grid") is not None:
+                        tau_grid = float(res["tau_fill_grid"])
+            except Exception:  # noqa: BLE001 — fall back to static thresholds if ClickHouse calibration query fails
+                tau_std = TAU_FILL_STANDARD
+                tau_grid = TAU_FILL_GRID_COMPLIANCE
+        tau_std = round(max(0.80, min(1.0, tau_std)), 4)
+        tau_grid = round(max(0.88, min(1.0, tau_grid)), 4)
+        return tau_std, tau_grid
+
     def _log_batch_events(
         self,
         *,
@@ -440,6 +488,7 @@ class Decision1Adjudicator:
         stage: str,
         resp: Mapping[str, Any],
         questions: Mapping[str, Mapping[str, Any]],
+        key_by_qid: Mapping[str, str] | None = None,
     ) -> int:
         """Log every question in a `gemini-decision-1` call to ClickHouse for ECE & Cost Saved."""
         call_id = str(uuid.uuid4())
@@ -461,6 +510,12 @@ class Decision1Adjudicator:
                 pred_label, pred_prob = _extract_answer_label_and_prob(q_type, ans)
             else:
                 pred_label, pred_prob = "unknown", 0.5
+            # Zero-PII gate: never send raw homeowner PII or contact text to ClickHouse telemetry.
+            canonical_key = (key_by_qid or {}).get(q_id, "")
+            if is_pii_key(q_id) or (canonical_key and is_pii_key(canonical_key)):
+                safe_label = "[REDACTED]"
+            else:
+                safe_label = redact_pii_text(str(pred_label))
             is_first = idx == 0
             self.ch_store.log_decision_event(
                 call_id=call_id,
@@ -469,7 +524,7 @@ class Decision1Adjudicator:
                 stage=stage,
                 question_id=q_id,
                 question_type=q_type,
-                predicted_label=pred_label,
+                predicted_label=safe_label,
                 predicted_prob=pred_prob,
                 is_first_in_call=is_first,
                 call_latency_ms=latency_ms,
@@ -529,8 +584,8 @@ class Decision1Adjudicator:
             if len(questions) >= MAX_QUESTIONS_PER_CALL:
                 break
 
-            option_to_value: dict[str, str] = {}
-            raw_options: list[str] = []
+            unique_vals: list[str] = []
+            seen_low: set[str] = set()
             for cand in _active_candidates(rec):
                 c_val = getattr(cand, "value", None)
                 if c_val is None:
@@ -538,21 +593,25 @@ class Decision1Adjudicator:
                 val_str = str(c_val).strip()
                 if not val_str:
                     continue
-                opt_label = val_str[:48]
-                if opt_label.lower() not in {o.lower() for o in raw_options}:
-                    raw_options.append(opt_label)
-                    option_to_value[opt_label] = val_str
+                low = val_str.lower()
+                if low not in seen_low:
+                    seen_low.add(low)
+                    unique_vals.append(val_str)
 
-            if len(raw_options) < 2:
+            if len(unique_vals) < 2:
                 continue
-            choices = _normalize_choice_criteria(raw_options)
+            unique_vals.sort(key=str.lower)
+            option_to_value: dict[str, str] = {}
+            choice_criteria: dict[str, str] = {}
+            for opt_idx, val_str in enumerate(unique_vals[:254]):
+                opt_key = f"opt_{opt_idx}"
+                safe_desc = _sanitize_option_desc(val_str)
+                option_to_value[opt_key] = val_str
+                choice_criteria[opt_key] = f"Site evidence best supports value: {safe_desc}"
+            choice_criteria["other"] = "None of the conflicting values can be safely confirmed."
             choice_criteria = {
-                opt: (
-                    "None of the conflicting values can be safely confirmed."
-                    if opt.lower() == "other"
-                    else f"Site evidence best supports value: {opt}"
-                )
-                for opt in sorted(choices, key=lambda k: k.encode("utf-8"))
+                opt_k: choice_criteria[opt_k]
+                for opt_k in sorted(choice_criteria, key=lambda s: s.encode("utf-8"))
             }
             q_key = _sanitize_prefixed_key("mc_", f"{mc_idx}", used_keys)
             mc_idx += 1
@@ -661,31 +720,49 @@ class Decision1Adjudicator:
         pass1_mock = False
         pass2_mock = False
 
-        # --- Pass 1: Compiled ClickHouse D3 Decision-1 Questions ---
+        # --- Pass 1: Compiled ClickHouse D3 Decision-1 Questions (only when photos are attached) ---
         pass1_questions, pass1_map = self._prepare_pass1_questions(d3_batch)
-        if pass1_questions:
+        pass1_key_by_qid = {
+            q_key: q_spec.canonical_key
+            for q_key, q_spec in pass1_map.items()
+            if q_spec.canonical_key
+        }
+        if pass1_questions and include_photo_bytes:
             t0 = time.perf_counter()
-            for chunk in _chunk_questions(pass1_questions):
-                resp = decide(decision_input, chunk, model=resolved_model)
-                pass1_mock = pass1_mock or bool(resp.get("mock", False))
-                for q_id, ans in (resp.get("answers") or {}).items():
-                    if isinstance(ans, Mapping):
-                        raw_answers[q_id] = dict(ans)
-                events_logged += self._log_batch_events(
-                    visit_id=visit_id,
-                    stage="pass1_d3_checks",
-                    resp=resp,
-                    questions=chunk,
+            try:
+                for chunk in _chunk_questions(pass1_questions):
+                    resp = decide(decision_input, chunk, model=resolved_model)
+                    pass1_mock = pass1_mock or bool(resp.get("mock", False))
+                    for q_id, ans in (resp.get("answers") or {}).items():
+                        if isinstance(ans, Mapping):
+                            raw_answers[q_id] = dict(ans)
+                    events_logged += self._log_batch_events(
+                        visit_id=visit_id,
+                        stage="pass1_d3_checks",
+                        resp=resp,
+                        questions=chunk,
+                        key_by_qid=pass1_key_by_qid,
+                    )
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass1_d3",
+                        status="ok",
+                        elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=f"questions={len(pass1_questions)} mock={pass1_mock}",
+                    )
                 )
-            traces.append(
-                PipelineStageTrace(
-                    stage="decision1_pass1_d3",
-                    status="ok",
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
-                    model_used=resolved_model,
-                    detail=f"questions={len(pass1_questions)} mock={pass1_mock}",
+            except Exception as exc:  # noqa: BLE001 — degrade to deterministic rules instead of HTTP 500 on Gemini outage
+                log.warning("adjudicator pass1_fallback error=%s", type(exc).__name__)
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass1_d3",
+                        status="fallback",
+                        elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=f"error={type(exc).__name__}",
+                    )
                 )
-            )
         else:
             traces.append(
                 PipelineStageTrace(
@@ -693,7 +770,11 @@ class Decision1Adjudicator:
                     status="skipped",
                     elapsed_ms=0.0,
                     model_used=resolved_model,
-                    detail="no_compiled_d3_questions",
+                    detail=(
+                        "no_photo_bytes_attached"
+                        if pass1_questions and not include_photo_bytes
+                        else "no_compiled_d3_questions"
+                    ),
                 )
             )
 
@@ -702,32 +783,49 @@ class Decision1Adjudicator:
             records=records,
             d3_batch=d3_batch,
         )
+        pass2_key_by_qid: dict[str, str] = {
+            **{q_key: c_key for q_key, (c_key, _opts) in mc_map.items()},
+            **m_map,
+        }
         if pass2_questions:
             t1 = time.perf_counter()
-            for chunk in _chunk_questions(pass2_questions):
-                resp = decide(decision_input, chunk, model=resolved_model)
-                pass2_mock = pass2_mock or bool(resp.get("mock", False))
-                for q_id, ans in (resp.get("answers") or {}).items():
-                    if isinstance(ans, Mapping):
-                        raw_answers[q_id] = dict(ans)
-                events_logged += self._log_batch_events(
-                    visit_id=visit_id,
-                    stage="pass2_adjudication",
-                    resp=resp,
-                    questions=chunk,
+            try:
+                for chunk in _chunk_questions(pass2_questions):
+                    resp = decide(decision_input, chunk, model=resolved_model)
+                    pass2_mock = pass2_mock or bool(resp.get("mock", False))
+                    for q_id, ans in (resp.get("answers") or {}).items():
+                        if isinstance(ans, Mapping):
+                            raw_answers[q_id] = dict(ans)
+                    events_logged += self._log_batch_events(
+                        visit_id=visit_id,
+                        stage="pass2_adjudication",
+                        resp=resp,
+                        questions=chunk,
+                        key_by_qid=pass2_key_by_qid,
+                    )
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass2_adjudication",
+                        status="ok",
+                        elapsed_ms=round((time.perf_counter() - t1) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=(
+                            f"questions={len(pass2_questions)} mc={len(mc_map)} "
+                            f"dr={len(dr_map)} m={len(m_map)} mock={pass2_mock}"
+                        ),
+                    )
                 )
-            traces.append(
-                PipelineStageTrace(
-                    stage="decision1_pass2_adjudication",
-                    status="ok",
-                    elapsed_ms=round((time.perf_counter() - t1) * 1000.0, 3),
-                    model_used=resolved_model,
-                    detail=(
-                        f"questions={len(pass2_questions)} mc={len(mc_map)} "
-                        f"dr={len(dr_map)} m={len(m_map)} mock={pass2_mock}"
-                    ),
+            except Exception as exc:  # noqa: BLE001 — degrade to deterministic rules instead of HTTP 500 on Gemini outage
+                log.warning("adjudicator pass2_fallback error=%s", type(exc).__name__)
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass2_adjudication",
+                        status="fallback",
+                        elapsed_ms=round((time.perf_counter() - t1) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=f"error={type(exc).__name__}",
+                    )
                 )
-            )
         else:
             traces.append(
                 PipelineStageTrace(
@@ -792,29 +890,62 @@ class Decision1Adjudicator:
         pass2_mock = False
 
         pass1_questions, pass1_map = self._prepare_pass1_questions(d3_batch)
-        if pass1_questions:
+        pass1_key_by_qid = {
+            q_key: q_spec.canonical_key
+            for q_key, q_spec in pass1_map.items()
+            if q_spec.canonical_key
+        }
+        if pass1_questions and include_photo_bytes:
             t0 = time.perf_counter()
-            for chunk in _chunk_questions(pass1_questions):
-                resp = await decide_async(
-                    decision_input, chunk, model=resolved_model, semaphore=semaphore
+            try:
+                for chunk in _chunk_questions(pass1_questions):
+                    resp = await decide_async(
+                        decision_input, chunk, model=resolved_model, semaphore=semaphore
+                    )
+                    pass1_mock = pass1_mock or bool(resp.get("mock", False))
+                    for q_id, ans in (resp.get("answers") or {}).items():
+                        if isinstance(ans, Mapping):
+                            raw_answers[q_id] = dict(ans)
+                    events_logged += await asyncio.to_thread(
+                        self._log_batch_events,
+                        visit_id=visit_id,
+                        stage="pass1_d3_checks",
+                        resp=resp,
+                        questions=chunk,
+                        key_by_qid=pass1_key_by_qid,
+                    )
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass1_d3",
+                        status="ok",
+                        elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=f"questions={len(pass1_questions)} mock={pass1_mock}",
+                    )
                 )
-                pass1_mock = pass1_mock or bool(resp.get("mock", False))
-                for q_id, ans in (resp.get("answers") or {}).items():
-                    if isinstance(ans, Mapping):
-                        raw_answers[q_id] = dict(ans)
-                events_logged += self._log_batch_events(
-                    visit_id=visit_id,
-                    stage="pass1_d3_checks",
-                    resp=resp,
-                    questions=chunk,
+            except Exception as exc:  # noqa: BLE001 — degrade to deterministic rules instead of HTTP 500 on Gemini outage
+                log.warning("adjudicator pass1_async_fallback error=%s", type(exc).__name__)
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass1_d3",
+                        status="fallback",
+                        elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=f"error={type(exc).__name__}",
+                    )
                 )
+        else:
             traces.append(
                 PipelineStageTrace(
                     stage="decision1_pass1_d3",
-                    status="ok",
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                    status="skipped",
+                    elapsed_ms=0.0,
                     model_used=resolved_model,
-                    detail=f"questions={len(pass1_questions)} mock={pass1_mock}",
+                    detail=(
+                        "no_photo_bytes_attached"
+                        if pass1_questions and not include_photo_bytes
+                        else "no_compiled_d3_questions"
+                    ),
                 )
             )
 
@@ -822,32 +953,60 @@ class Decision1Adjudicator:
             records=records,
             d3_batch=d3_batch,
         )
+        pass2_key_by_qid: dict[str, str] = {
+            **{q_key: c_key for q_key, (c_key, _opts) in mc_map.items()},
+            **m_map,
+        }
         if pass2_questions:
             t1 = time.perf_counter()
-            for chunk in _chunk_questions(pass2_questions):
-                resp = await decide_async(
-                    decision_input, chunk, model=resolved_model, semaphore=semaphore
+            try:
+                for chunk in _chunk_questions(pass2_questions):
+                    resp = await decide_async(
+                        decision_input, chunk, model=resolved_model, semaphore=semaphore
+                    )
+                    pass2_mock = pass2_mock or bool(resp.get("mock", False))
+                    for q_id, ans in (resp.get("answers") or {}).items():
+                        if isinstance(ans, Mapping):
+                            raw_answers[q_id] = dict(ans)
+                    events_logged += await asyncio.to_thread(
+                        self._log_batch_events,
+                        visit_id=visit_id,
+                        stage="pass2_adjudication",
+                        resp=resp,
+                        questions=chunk,
+                        key_by_qid=pass2_key_by_qid,
+                    )
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass2_adjudication",
+                        status="ok",
+                        elapsed_ms=round((time.perf_counter() - t1) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=(
+                            f"questions={len(pass2_questions)} mc={len(mc_map)} "
+                            f"dr={len(dr_map)} m={len(m_map)} mock={pass2_mock}"
+                        ),
+                    )
                 )
-                pass2_mock = pass2_mock or bool(resp.get("mock", False))
-                for q_id, ans in (resp.get("answers") or {}).items():
-                    if isinstance(ans, Mapping):
-                        raw_answers[q_id] = dict(ans)
-                events_logged += self._log_batch_events(
-                    visit_id=visit_id,
-                    stage="pass2_adjudication",
-                    resp=resp,
-                    questions=chunk,
+            except Exception as exc:  # noqa: BLE001 — degrade to deterministic rules instead of HTTP 500 on Gemini outage
+                log.warning("adjudicator pass2_async_fallback error=%s", type(exc).__name__)
+                traces.append(
+                    PipelineStageTrace(
+                        stage="decision1_pass2_adjudication",
+                        status="fallback",
+                        elapsed_ms=round((time.perf_counter() - t1) * 1000.0, 3),
+                        model_used=resolved_model,
+                        detail=f"error={type(exc).__name__}",
+                    )
                 )
+        else:
             traces.append(
                 PipelineStageTrace(
                     stage="decision1_pass2_adjudication",
-                    status="ok",
-                    elapsed_ms=round((time.perf_counter() - t1) * 1000.0, 3),
+                    status="skipped",
+                    elapsed_ms=0.0,
                     model_used=resolved_model,
-                    detail=(
-                        f"questions={len(pass2_questions)} mc={len(mc_map)} "
-                        f"dr={len(dr_map)} m={len(m_map)} mock={pass2_mock}"
-                    ),
+                    detail="no_conflicts_or_suppositions",
                 )
             )
 
@@ -935,9 +1094,19 @@ class Decision1Adjudicator:
                 ans = raw_answers.get(q_key)
                 if ans is None:
                     continue
-                if q_spec.q_type == "noul" and float(ans.get("noul", 0.0)) >= 0.85:
+                is_door = q_spec.rule_code == "VDE4100-OPENDOOR"
+                noul_val = float(ans.get("noul", 0.0))
+                instr_low = (q_spec.instructions or "").lower()
+                # Updated seed_d3_clickhouse asks "door closed or interior obscured" (noul >= 0.85 -> DOOR_CLOSED).
+                # Guard against legacy "door is open" wording (noul <= 0.15 -> DOOR_CLOSED).
+                door_inverted_legacy = (
+                    is_door
+                    and "door is open" in instr_low
+                    and not any(tok in instr_low for tok in ("closed", "obscured", "obstructed"))
+                )
+                hazard_prob = (1.0 - noul_val) if door_inverted_legacy else noul_val
+                if q_spec.q_type == "noul" and hazard_prob >= 0.85:
                     target_item = q_spec.target_item_ids[0] if q_spec.target_item_ids else None
-                    is_door = q_spec.rule_code == "VDE4100-OPENDOOR"
                     extra_flags.append(
                         FlagView(
                             flag_id=f"flag_{visit_id}_dec1_{q_spec.rule_code.lower()}",
@@ -947,7 +1116,7 @@ class Decision1Adjudicator:
                             title=f"Decision-1 safety check triggered ({q_spec.rule_code})",
                             detail=(
                                 f"gemini-decision-1 detected positive evidence for {q_spec.rule_code} "
-                                f"(p={float(ans.get('noul', 0.0)):.2f}). Verify on site."
+                                f"(p={hazard_prob:.2f}). Verify on site."
                             ),
                             item_id=target_item,
                             rule_code=q_spec.rule_code,
@@ -1003,6 +1172,7 @@ class Decision1Adjudicator:
                     door_closed_parts.add(part_id)
 
         # Build per-item decisions with deterministic fusion + hard code invariants.
+        tau_std, tau_grid = self._resolve_thresholds()
         item_decisions: dict[str, ItemDecision] = {}
         for item_id, meta in compiled.items_by_id.items():
             decision = self._decide_single_item(
@@ -1017,6 +1187,8 @@ class Decision1Adjudicator:
                 human_signed_item_ids=human_signed_item_ids,
                 m_prob_by_key=m_prob_by_key,
                 mc_choice_by_key=mc_choice_by_key,
+                tau_std=tau_std,
+                tau_grid=tau_grid,
             )
             # Final hard-invariant gatekeeper (zero exceptions).
             decision = self._enforce_hard_invariants(
@@ -1035,7 +1207,10 @@ class Decision1Adjudicator:
                 status="ok",
                 elapsed_ms=round((time.perf_counter() - t_fuse) * 1000.0, 3),
                 model_used="deterministic",
-                detail=f"items={len(item_decisions)} events_logged={events_logged}",
+                detail=(
+                    f"items={len(item_decisions)} events_logged={events_logged} "
+                    f"tau_std={tau_std:.3f} tau_grid={tau_grid:.3f}"
+                ),
             )
         )
 
@@ -1061,6 +1236,8 @@ class Decision1Adjudicator:
         human_signed_item_ids: set[str],
         m_prob_by_key: dict[str, float],
         mc_choice_by_key: dict[str, tuple[str, float]],
+        tau_std: float = TAU_FILL_STANDARD,
+        tau_grid: float = TAU_FILL_GRID_COMPLIANCE,
     ) -> ItemDecision:
         item_id = meta.item_id
         canonical_key = meta.canonical_key
@@ -1133,6 +1310,8 @@ class Decision1Adjudicator:
                 attachments_by_part=attachments_by_part,
                 retake_parts=retake_parts,
                 door_closed_parts=door_closed_parts,
+                tau_std=tau_std,
+                tau_grid=tau_grid,
             )
 
         # Special handling for grid.photo_quality_check Checkbox from D2Ingestor sub-keys
@@ -1142,6 +1321,7 @@ class Decision1Adjudicator:
                 fact_store=fact_store,
                 records=records,
                 rule_reasons=rule_reasons,
+                tau_std=tau_std,
             )
             if pq_decision is not None:
                 return pq_decision
@@ -1229,10 +1409,17 @@ class Decision1Adjudicator:
 
         if rec_status == "conflict":
             mc_override = mc_choice_by_key.get(canonical_key)
-            if mc_override is not None and mc_override[1] >= TAU_CONFLICT_OVERRIDE:
+            can_auto_resolve = (
+                mc_override is not None
+                and mc_override[1] >= TAU_CONFLICT_OVERRIDE
+                and item_id not in rules_result.safety_locked_item_ids
+                and canonical_key not in _CONFLICT_PRESERVE_KEYS
+            )
+            if can_auto_resolve and mc_override is not None:
                 resolved_val, override_prob = mc_override
                 winning_rule = "decision1_conflict_resolved"
                 fused_conf = round(min(0.99, override_prob), 4)
+                reasons = [r for r in reasons if r != ReviewReason.CONFLICT]
             else:
                 if ReviewReason.CONFLICT not in reasons:
                     reasons.insert(0, ReviewReason.CONFLICT)
@@ -1307,7 +1494,7 @@ class Decision1Adjudicator:
         elif meta.item_type == "Checkbox":
             checked_part_ids = match_checkbox_part_ids(meta, resolved_val)
 
-        tau = threshold_for_canonical_key(canonical_key)
+        tau = tau_grid if (canonical_key and canonical_key in HIGH_THRESHOLD_KEYS) else tau_std
         if fused_conf >= tau and not reasons:
             return ItemDecision(
                 item_id=item_id,
@@ -1347,6 +1534,8 @@ class Decision1Adjudicator:
         attachments_by_part: dict[str, list[str]],
         retake_parts: set[str],
         door_closed_parts: set[str],
+        tau_std: float = TAU_FILL_STANDARD,
+        tau_grid: float = TAU_FILL_GRID_COMPLIANCE,
     ) -> ItemDecision:
         item_attachments: dict[str, list[str]] = {}
         reasons = list(dict.fromkeys(rule_reasons))
@@ -1423,7 +1612,11 @@ class Decision1Adjudicator:
         all_required_covered = all(
             bool(item_attachments.get(pid)) for pid in (required_parts or [p.part_id for p in meta.parts])
         )
-        tau = threshold_for_canonical_key(meta.canonical_key)
+        tau = (
+            tau_grid
+            if (meta.canonical_key and meta.canonical_key in HIGH_THRESHOLD_KEYS)
+            else tau_std
+        )
         if (
             all_required_covered
             and not reasons
@@ -1475,6 +1668,7 @@ class Decision1Adjudicator:
         fact_store: Any,
         records: dict[str, Any],
         rule_reasons: list[ReviewReason],
+        tau_std: float = TAU_FILL_STANDARD,
     ) -> ItemDecision | None:
         checked_parts: list[str] = []
         fact_ids: list[str] = []
@@ -1514,7 +1708,7 @@ class Decision1Adjudicator:
         fact_ids = list(dict.fromkeys(fact_ids))
         fused_conf = fuse_evidence_confidence(features)
         reasons = list(dict.fromkeys(rule_reasons))
-        if checked_parts and fact_ids and fused_conf >= TAU_FILL_STANDARD and not reasons:
+        if checked_parts and fact_ids and fused_conf >= tau_std and not reasons:
             return ItemDecision(
                 item_id=meta.item_id,
                 canonical_key=meta.canonical_key,

@@ -433,8 +433,7 @@ def test_gradium_voice_and_live_ws_wire_into_ai_layer_pipeline(monkeypatch, tmp_
 
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["ai_layer"] is True
-    assert health.json()["voice_engine"] == "gradium-sdk"
+    assert health.json() == {"status": "ok", "ok": True}
 
     created = client.post(
         "/api/visits",

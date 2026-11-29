@@ -8,7 +8,7 @@ An AI-native site-visit copilot and backoffice data pipeline built for **Big Ber
 
 1. [Architecture Overview](#1-architecture-overview)
 2. [Best Build on ClickHouse Showcase](#2-best-build-on-clickhouse-showcase)
-3. [Best Use of Gemini (`gemini-decision-1`) Showcase](#3-best-use-of-gemini-gemini-decision-1-showcase)
+3. [Best Use of Google DeepMind & Gemini Showcase](#3-best-use-of-google-deepmind--gemini-showcase)
 4. [Aikido Security & Privacy Hardening](#4-aikido-security--privacy-hardening)
 5. [Open-Data Provenance & Licensing](#5-open-data-provenance--licensing)
 6. [FastAPI Server Architecture & Route Reference](#6-fastapi-server-architecture--route-reference)
@@ -55,38 +55,47 @@ The four judged pipeline steps are separate modules under `app/pipeline/`, coord
 
 ## 2. Best Build on ClickHouse Showcase
 
-ClickHouse is not a passive log sink here — it is the **active runtime decision engine** driving pre-visit risk priors, live Bayesian learning, and model calibration.
+ClickHouse is not a passive log sink here — it is the **active runtime decision engine** driving pre-visit risk priors, anonymized street-level neighbor intelligence, live Bayesian learning, and conformal threshold calibration.
 
-### Schema: 7 Primary-Key Sorted `MergeTree` Tables + 3 Live Materialized Views
+### Schema: 7 PK-Sorted `MergeTree` Reference Tables + `verified_house_twins` + 3 Live Materialized Views
 
-| Table / Materialized View | Role | Key Structure |
+| Table / Materialized View | Role | Key Structure & Storage |
 | :--- | :--- | :--- |
 | `ref_plz_de` | German 5-digit PLZ centroids + INSPIRE 1 km `gitter_id_1km` | `ORDER BY plz` |
-| `ref_zensus2022_1km` | Destatis Zensus 2022 1 km² building era & heating-fuel shares | `ORDER BY (gitter_id_1km, plz)` |
+| `ref_zensus2022_1km` | Destatis Zensus 2022 1 km2 building era & heating-fuel shares | `ORDER BY (gitter_id_1km, plz)` |
 | `ref_plz_mastr_context` | BNetzA MaStR PV/battery density + regional VNB mapping | `ORDER BY plz` |
 | `ref_vnb_tab_profiles` | 19 German DSO/VNB TAB-2023 profiles (APZ strictness, §14a Modul 1/2) | `ORDER BY vnb_mastr_id` |
 | `ref_era_building_priors` | IWU TABULA/EPISCOPE German residential era priors (10 buckets) | `ORDER BY era_bucket` |
-| `ref_statutory_rules_de` | 22 German statutory & technical rules (VDE-AR-N 4100, §14a EnWG, TRGS 519, TA Lärm, DIN EN 378) | `ORDER BY rule_code` |
-| `ref_hp_acoustic_archetypes` | Heat-pump sound power archetypes (`L_WA`) for dual-zone TA Lärm calculation | `ORDER BY archetype_id` |
-| `visit_events` → **`mv_regional_risk_posterior`** | **Live Empirical-Bayes Flywheel:** `SummingMergeTree` updates PLZ × era × rule posteriors on every planner confirm/dismiss (`PATCH /api/visits/{id}/flags/{flag_id}`) | `ORDER BY (plz, era_bucket, rule_code)` |
-| `decision_events` + `decision_outcomes` → **`mv_decision_calibration`** | **Live 10-Bin ECE & Cost-Saved Telemetry:** tracks predicted probability vs. ground-truth accuracy across 10 confidence bins + USD saved vs. generative baseline | `ORDER BY (model_name, confidence_bin)` |
-| `eval_runs` → **`mv_eval_leaderboard`** | **Eval Run Leaderboard:** compares field accuracy, critical flag recall, false flags, hallucinations, and latency across model/prompt versions | `ORDER BY (suite_id, model_version)` |
+| `ref_statutory_rules_de` | 22 German statutory & technical rules (VDE-AR-N 4100, §14a EnWG, TRGS 519, TA Laerm, DIN EN 378) | `ORDER BY rule_code` |
+| `ref_hp_acoustic_archetypes` | Heat-pump sound power archetypes (`L_WA`) for dual-zone TA Laerm calculation | `ORDER BY archetype_id` |
+| `verified_house_twins` | **500 m Street Twin (`geoDistance <= 500 m`):** k-anonymity `>= 3` neighbors, 3-decimal privacy-rounded coordinates (~100 m grid), surfaces neighborhood meter-swap / asbestos / roof-tile priors | `ORDER BY (plz, era_bucket, event_ts)`, `TTL event_ts + 90 DAY`, `CODEC(ZSTD(3))` |
+| `visit_events` -> `mv_regional_risk_posterior` -> **`regional_risk_posterior`** | **Live Empirical-Bayes Flywheel:** `SummingMergeTree` with signed `confirmed_delta` / `dismissed_delta` updates and direct MV reads (`SELECT ... FROM regional_risk_posterior`) on every planner confirm/dismiss (`PATCH /api/visits/{id}/flags/{flag_id}`) | `ORDER BY (plz, era_bucket, rule_code)`; `visit_events` column `TTL + 30 DAY` on `evidence_ref`, `summary`, `payload_json` with `CODEC(ZSTD(3))` |
+| `decision_events` + `decision_outcomes` -> `mv_decision_calibration` -> **`decision_calibration_bins`** | **Float64 10-Bin ECE, Cost-Saved & Dynamic Conformal `tau_fill` Auto-Tuner:** tracks predicted probability vs. live human/gold outcomes across 10 Float64 bins, computes USD saved vs. all-LLM baseline, and feeds `get_calibrated_thresholds()` (clamped `>= 0.80` standard / `>= 0.88` grid compliance) | `ORDER BY (model_name, confidence_bin)`; source tables `TTL + 90 DAY`, `CODEC(ZSTD(3))` |
+| `eval_runs` -> `mv_eval_leaderboard` -> **`eval_leaderboard_state`** | **Eval Run Leaderboard:** `AggregatingMergeTree` comparing field accuracy, critical flag recall, false positives, hallucinations, and latency across suites/models/prompt versions | `ORDER BY (suite_id, model_name, prompt_version)`; `eval_runs` `TTL + 90 DAY`, `CODEC(ZSTD(3))` |
 
-### Measured Performance & Resilience
-- **Single-CTE Pre-Visit Query (`query_d3_context`):** Reduced from 5 round-trips (`441.8 ms`) to **1 parameterized CTE query (`94–98 ms` WAN to ClickHouse Cloud `eu-central-1`; `<5 ms` local/fallback)**.
+### Measured Performance, GDPR Lifecycle & Scale Benchmarking
+- **Single-CTE Pre-Visit Query (`query_d3_context`):** Reduced from 5 round-trips (`441.8 ms`) to **1 parameterized CTE query (`94–98 ms` WAN to ClickHouse Cloud `eu-central-1`; `<5 ms` local/fallback)** combining PLZ, Zensus, MaStR, VNB, era priors, rules, Street Twin (`geoDistance <= 500 m`), and live `regional_risk_posterior` MV reads.
+- **GDPR TTLs & Compression:** Sensitive text columns (`evidence_ref`, `summary`, `payload_json`) auto-expire after **30 days** via ClickHouse column TTLs; operational telemetry tables (`verified_house_twins`, `decision_events`, `decision_outcomes`, `eval_runs`) expire after **90 days** with `CODEC(ZSTD(3))`.
+- **Scale Benchmarking (`--benchmark-events`):** [`scripts/seed_d3_clickhouse.py`](scripts/seed_d3_clickhouse.py) supports `--benchmark-events N` (`0` to `250000` synthetic rows) to stress-test `mv_regional_risk_posterior`, `mv_decision_calibration`, and `geoDistance` latency at scale.
 - **Zero-Downtime Circuit Breaker:** Automatic 15-second half-open circuit breaker + write-through `InMemorySeedFallback` (`data_seed/fallback_demo_plzs.json`, 53 KB) guarantees 100% demo uptime even if venue Wi-Fi drops.
 - **Bootstrap & Seed Scripts:** [`scripts/ch_bootstrap.py`](scripts/ch_bootstrap.py) provisions/wakes ClickHouse Cloud and [`scripts/seed_d3_clickhouse.py`](scripts/seed_d3_clickhouse.py) idempotently seeds all tables and MVs.
 
 ---
 
-## 3. Best Use of Gemini (`gemini-decision-1`) Showcase
+## 3. Best Use of Google DeepMind & Gemini Showcase
 
-Instead of spending hundreds of output tokens asking a generative LLM to hallucinate JSON rubrics, we compile every visit's statutory & checklist rubric into a **single batched `v1beta` `decisions.create` call** on **`gemini-decision-1`** (`google-genai >= 3.6.1`).
+We deploy a **4-Tier Edge-to-Cloud Google DeepMind Cascade** so every site-visit signal runs on the lowest-latency, lowest-cost model that satisfies statutory precision requirements:
 
-### Why `gemini-decision-1` Fits Site-Visit Auditing
-- **Zero Output Tokens (`output_tokens = 0`):** Single multimodal/text prefill pass returns calibrated probabilities (`noul`, `choice`, `score`) directly for up to 1,000 parallel questions billed once.
-- **Dynamic Question Compilation:** ClickHouse `D3` compiles 8–25 site-specific questions per visit (`q_id <= 64` chars, UTF-8 sorted choice options, `"other"` catch-all) instead of running a bloated static prompt.
-- **Calibrated Confidence Fusion:** Fuses `gemini-decision-1` probabilities with deterministic German physics/rules (TA Lärm distance attenuation `L_p = L_WA - 10·log10(4πr²) + 3 dB`, VDE-AR-N 4100 checks) and logs every call to ClickHouse `mv_decision_calibration`.
+| Tier | Model / Runtime | Role & Key Controls |
+| :--- | :--- | :--- |
+| **Edge (On-Device)** | **`Gemma 4 E2B`** (LiteRT-LM on iOS) | Instant offline basement triage & draft visual observations directly on iPhone (falls back to Apple Vision OCR on simulator / older devices); drafts are untrusted and capped at `<= 0.6` on HTTP `/sync`. |
+| **Tier 0 (Decision Engine)** | **`gemini-decision-1`** (`v1beta` `decisions.create`, `google-genai >= 3.6.1`) | **Zero-output-token (`output_tokens = 0`) batched adjudicator:** scores 8–25 ClickHouse D3-compiled rubric questions (`q_id <= 64` chars, UTF-8 sorted choices, `"other"` catch-all) in a single prefill pass (up to 1,000 parallel questions billed once). |
+| **Tier 1 (Fast Multimodal Vision)** | **`gemini-4-hydrogen`** (`MODEL_VISION_FAST`) | Primary cloud photo validation with `thinking_level="low"`, dynamic slot-aware `media_resolution`, parallel batch execution (`POST /api/visits/{id}/photos/batch`), and spatial `[ymin, xmin, ymax, xmax]` (0–1000) evidence bounding boxes. |
+| **Tier 2 (High-Stakes Conformal Escalation)** | **`gemini-4-neon`** (`MODEL_OCR`) | Automatically triggered on conformal ambiguity for high-stakes statutory hazards (asbestos, wooden meter boards, screw-in fuses) and dense OCR nameplates/meters using `thinking_level="high"` + `MEDIA_RESOLUTION_HIGH`. |
+
+### Why This Cascade Fits German PV & Heat-Pump Auditing
+- **Zero Output Tokens on Rubric Scoring:** `gemini-decision-1` replaces verbose JSON generation with calibrated `noul`/`choice`/`score` probabilities, cutting adjudication cost from ~\$0.045/call to ~\$0.00033/call.
+- **Deterministic Physics & Conformal Thresholds:** Fuses Gemini probabilities with deterministic German rules (TA Laerm distance attenuation `L_p = L_WA - 10*log10(4*pi*r^2) + 3 dB`, VDE-AR-N 4100 checks, TRGS 519 safety locks) and auto-tuned conformal `tau_fill` thresholds from ClickHouse `decision_calibration_bins`.
 
 ### `gemini-decision-1` Call Measurements (live runs during the hackathon)
 
@@ -103,14 +112,23 @@ These were measured against the live API with our key and are not reproducible o
 
 ## 4. Aikido Security & Privacy Hardening
 
-All backend code passes `ruff check .` with Bandit security rules (`extend-select = ["S"]`) at **0 findings** and `uv lock --check` with **0 AGPL dependencies**:
+All backend code passes `ruff check .` with Bandit security rules (`extend-select = ["S"]`) at **0 findings**, `aikido-local-scanner`, and `uv lock --check` with **0 AGPL dependencies**.
 
-- **Encrypted Local LLM Cache ([`app/clients/gemini.py`](app/clients/gemini.py)):** Optional Fernet (`cryptography`) encryption with `0o600` POSIX permissions for cached responses.
-- **Strict Upload & EXIF Guards ([`app/security.py`](app/security.py), [`app/pipeline/orchestrator.py`](app/pipeline/orchestrator.py)):** Extension allowlist, magic-byte MIME sniffing (rejects spoofed HTML/scripts & AppleDouble `._*` sidecars with HTTP `415`), path-traversal blocking, size caps (`413`), and Pillow EXIF GPS stripping on all uploaded site photos.
-- **Explicit CORS & Security Headers ([`app/security.py`](app/security.py)):** Explicit localhost/127.0.0.1 origins (wildcards `*` rejected at startup, `allow_credentials=False`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, CSP (with Swagger UI `/docs` exemption), and HSTS behind HTTPS proxies.
-- **PII-Redacted Write-Ahead Audit Log ([`app/adapters/visit_store.py`](app/adapters/visit_store.py)):** Crash-safe `events.jsonl` (flushed & fsynced) + atomic `snapshot.json` writes with automatic PII redaction (`customer_name`, `customer_dob`, `street_address`, `email`, `phone`) and per-visit `asyncio.Lock` serialization.
-- **100% Parameterized ClickHouse SQL:** Every ClickHouse query uses typed `{param:Type}` bindings — zero string interpolation.
-- **Aikido Zen Hook:** Automatic runtime instrumentation via `maybe_enable_aikido_zen()` in FastAPI lifespan when `AIKIDO_TOKEN` is configured.
+### Aikido Controls Matrix
+
+| Control Area | Enforcement Mechanism | Primary Files / Verification |
+| :--- | :--- | :--- |
+| **SAST & Runtime Protection** | 0 `ruff` Bandit `S` findings (`extend-select = ["S"]`), `.githooks/pre-commit` with `aikido-local-scanner`, and automatic runtime instrumentation via `maybe_enable_aikido_zen()` when `AIKIDO_TOKEN` is set | `pyproject.toml`, `app/main.py`, `.githooks/pre-commit` |
+| **Zero f-string SQL** | 100% parameterized ClickHouse queries (`{param:Type}` bindings only); zero string interpolation enforced by AST inspection tests | `app/adapters/clickhouse_store.py`, `tests/test_clickhouse_hardening.py` |
+| **Enforced ClickHouse Cloud TLS** | `CLICKHOUSE_SECURE=true` with certificate verification (`verify=True`) enforced for ClickHouse Cloud connections | `app/config.py`, `app/adapters/clickhouse_store.py` |
+| **Zero-PII ClickHouse Telemetry Gate** | Pseudonymous `visit_id`s only; `is_pii_key()` + `redact_pii_text()` / `redact_pii_dict()` scrub names, DOBs, street addresses, emails, and phone numbers before any ClickHouse write or audit log entry | `app/security.py`, `app/adapters/clickhouse_store.py`, `app/adapters/visit_store.py` |
+| **End-to-End GDPR Right-to-Erasure** | `DELETE /api/visits/{id}` erases visit files on disk, `VisitStore` snapshots/WAL, `ChecklistRegistry` entries, and per-visit ClickHouse telemetry (`delete_visit_data()`) while preserving anonymous regional posteriors | `app/api/routes.py`, `app/uploads.py`, `app/adapters/clickhouse_store.py` |
+| **GDPR ClickHouse TTLs** | 30-day column TTL on `visit_events` text payloads (`evidence_ref`, `summary`, `payload_json`) + 90-day table TTLs on `verified_house_twins`, `decision_events`, `decision_outcomes`, `eval_runs` with `CODEC(ZSTD(3))` | `scripts/seed_d3_clickhouse.py` |
+| **Encrypted Local Gemini Cache** | Fernet (`cryptography`) encryption at rest (`0o700` dir, `0o600` files; key derived from `CACHE_KEY` or `GEMINI_API_KEY`) with SHA-256 cache keys and zero prompt text in logs | `app/clients/gemini.py` |
+| **Fail-Closed Photo Upload & EXIF/HEIC Guard** | Extension allowlist, magic-byte MIME sniffing (rejects spoofed HTML/scripts & AppleDouble `._*` sidecars with HTTP `415`), path-traversal blocking, size caps (`413`), Pillow decompression-bomb guard, and fail-closed EXIF GPS strip + HEIC-to-JPEG re-encoding | `app/uploads.py`, `app/security.py` |
+| **Trust-Boundary Confidence Cap & Photo ID Verification** | HTTP `/sync` caps untrusted client vision observations at `confidence <= 0.6` (below autofill), strips client `storage_uri`, and verifies `source_photo_id` against server-issued photo IDs | `app/api/routes.py`, `app/pipeline/orchestrator.py` |
+| **Voice Upload Magic-Byte Check** | Strict `.wav` (`RIFF` / `WAVE`) magic-byte header validation and size bounds (`MAX_AUDIO_UPLOAD_BYTES`) before Gradium STT ingestion | `app/api/routes.py`, `app/uploads.py` |
+| **Auth, CORS, Headers & Supply Chain** | Constant-time (`hmac.compare_digest`) Bearer `API_TOKEN` on `/api/*`, explicit CORS origins (wildcards rejected, `allow_credentials=False`), CSP/HSTS/`nosniff`/`DENY` headers, SHA-pinned CI actions, `pip-audit` + `npm audit`, and weekly Dependabot | `app/auth.py`, `app/security.py`, `.github/workflows/security.yml`, `.github/dependabot.yml` |
 
 ---
 
@@ -140,6 +158,8 @@ Full source citations and license audits live in [`data_seed/PROVENANCE.md`](dat
 | `POST` | `/api/visits` | Create visit from `D1Intake`, run `<5 ms` ClickHouse `D3`, persist (`Idempotency-Key` supported) |
 | `POST` | `/api/visits/batch` | Batch-create up to 50 visits with `D3` compilation |
 | `POST` | `/api/visits/{id}/photos` | Upload site photo / PDF (`multipart/form-data`, `defer_recompute=true` supported, magic-byte check, EXIF GPS strip) |
+| `POST` | `/api/visits/{id}/photos/batch` | Upload and analyze multiple site photos in a single parallel batch request |
+| `POST` | `/api/visits/{id}/live-bundle` | Ingest a combined live capture bundle (photos + transcript/observations) in one round-trip |
 | `GET` | `/api/visits/{id}/photos/{photo_id}` | Serve stored photo/PDF evidence for click-to-evidence lightbox |
 | `POST` | `/api/visits/{id}/voice-note` | Upload walkthrough WAV/audio note -> Gradium STT -> pipeline facts + persisted audio asset |
 | `GET` | `/api/visits/{id}/audio/{audio_id}` | Stream persisted walkthrough audio note (`audio/wav`) |

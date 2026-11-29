@@ -477,13 +477,23 @@ export function EvalScorecardModal({ open, onClose }: EvalScorecardModalProps) {
 
           {/* 10-Bin Reliability / Calibration Visualization */}
           <div className="rounded-2xl border border-[#ECE9E1] bg-[#FBFAF7] p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <span className="font-semibold text-[#1B1D20]">
                 Konfidenz-Kalibrierung (10-Bin ECE · Empirisch vs. Konfidenz)
               </span>
-              <span className="text-[#71717A] tabular-nums">
-                Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total ?? 0}</strong>
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {data.calibrated_thresholds && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#DCEBFF] bg-[#EEF5FF] px-2.5 py-0.5 text-[11px] font-medium text-[#155FD0] tabular-nums">
+                    τ_fill: {data.calibrated_thresholds.tau_fill_standard.toFixed(2)} /{' '}
+                    {data.calibrated_thresholds.tau_fill_grid.toFixed(2)} ·{' '}
+                    {data.calibrated_thresholds.source}
+                    {data.engine_mode ? ` (${data.engine_mode})` : ''}
+                  </span>
+                )}
+                <span className="text-[#71717A] tabular-nums">
+                  Erfindungen (0-Beleg): <strong className="text-[#15803D]">{data.invented_answers_total ?? 0}</strong>
+                </span>
+              </div>
             </div>
             {calibrationBins.length === 0 ? (
               <p className="text-[12px] text-[#71717A]">
