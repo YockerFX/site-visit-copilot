@@ -44,6 +44,13 @@ final class AuditSessionViewModel {
     private(set) var isSpeechMuted: Bool
 
     var activeSlotForCamera: ChecklistSlot?
+    /// True only while the guided camera is on screen. Auto-snap is allowed only then.
+    private(set) var isCameraPresented = false
+    /// A taken photo waiting for "Use photo" or "Retake photo". Not saved yet.
+    private(set) var cameraReview: CameraReview?
+    /// Counts taken photos so the camera view can flash once per photo.
+    private(set) var cameraCaptureCount = 0
+    private(set) var isSavingCameraReview = false
     var pendingPreviewPhoto: PendingPhotoPreview?
     var inspectingPhoto: CapturedPhoto?
     var skipTargetSlot: ChecklistSlot?
@@ -62,11 +69,19 @@ final class AuditSessionViewModel {
 
     var cameraService: CameraService { _cameraService }
 
+    /// Automatic photos need a working on-device engine and camera access. Otherwise the camera is manual only.
+    var isAutoSnapAvailable: Bool {
+        visionService.isReady && !cameraAuthorizationDenied
+    }
+
+    var cameraStatusErrorMessage: String? { activeErrorMessage }
+
     private let checklistService: ChecklistService
     private let offlineQueue: OfflineQueueService
     private let _cameraService: CameraService
     private let audioRecorder: AudioRecorderService
     private let coordinator: AutoCaptureCoordinator
+    private let visionService: OnDeviceVisionService
     private let voiceTranscriptionServiceProvider: () -> VoiceTranscriptionService
     private let voiceLanguageProvider: () -> VoiceLanguage
     private let isOfflineProvider: () -> Bool
@@ -106,6 +121,7 @@ final class AuditSessionViewModel {
         self.offlineQueue = offlineQueue
         self._cameraService = cameraService
         self.audioRecorder = audioRecorder
+        self.visionService = visionService
         self.voiceTranscriptionServiceProvider = voiceTranscriptionServiceProvider
         self.voiceLanguageProvider = voiceLanguageProvider
         self.isOfflineProvider = isOfflineProvider
@@ -176,13 +192,190 @@ final class AuditSessionViewModel {
 
     func toggleAutoSnap() {
         autoSnapEnabled.toggle()
-        coordinator.setAutoSnapEnabled(autoSnapEnabled)
+        syncCoordinatorAutoSnap()
         if !autoSnapEnabled {
             aiBannerText = "Auto photo paused. Tap the shutter to take a photo."
             aiState = .scanning
         } else {
             aiBannerText = "Point the camera at the meter cabinet, heat pump, or roof"
             aiState = .scanning
+        }
+    }
+
+    /// The coordinator may snap only while the camera is visible, nothing waits for review and nothing is saving.
+    private func syncCoordinatorAutoSnap() {
+        let allowed = autoSnapEnabled
+            && isAutoSnapAvailable
+            && isCameraPresented
+            && cameraReview == nil
+            && !isSavingCameraReview
+        coordinator.setAutoSnapEnabled(allowed)
+    }
+
+    // MARK: - Guided camera
+
+    func cameraDidAppear() async {
+        isCameraPresented = true
+        cameraReview = nil
+        activeErrorMessage = nil
+        aiState = .scanning
+        syncCoordinatorAutoSnap()
+        await startCameraPipeline()
+        // Closed while the camera was still starting: do not leave it running.
+        if !isCameraPresented {
+            stopCameraPipeline()
+            return
+        }
+        syncCoordinatorAutoSnap()
+    }
+
+    func cameraDidClose() {
+        isCameraPresented = false
+        cameraReview = nil
+        activeErrorMessage = nil
+        syncCoordinatorAutoSnap()
+        stopCameraPipeline()
+    }
+
+    func retryCameraAfterFailure() async {
+        activeErrorMessage = nil
+        aiState = .scanning
+        await startCameraPipeline()
+        syncCoordinatorAutoSnap()
+    }
+
+    /// Manual shutter: takes the photo and shows it for review. Nothing is saved until "Use photo".
+    func captureForReview(slotId: String?) async {
+        guard isCameraPresented, cameraReview == nil, !isSavingCameraReview else { return }
+        stopSpeech()
+        activeErrorMessage = nil
+        do {
+            let jpegData = try await _cameraService.captureStillPhoto()
+            guard isCameraPresented, cameraReview == nil else { return }
+            let category = slotId.flatMap { id in
+                checklist.allSlots.first(where: { $0.id == id })?.targetCategory
+            }
+            stageCameraReview(
+                jpegData: jpegData,
+                slotId: slotId,
+                origin: .manual,
+                category: category,
+                subjectLabel: nil,
+                sharpness: 120.0,
+                facts: []
+            )
+        } catch {
+            activeErrorMessage = error.localizedDescription
+        }
+    }
+
+    /// Simulator only: stands in for the coordinator's capture event so the review flow can be tried without a camera.
+    func simulateAutoSnapForReview(slot: ChecklistSlot?) {
+        guard isCameraPresented, cameraReview == nil, !isSavingCameraReview else { return }
+        let category = slot?.targetCategory ?? .meterCabinet
+        stageCameraReview(
+            jpegData: MockCameraService.makeStubJPEG(label: category.shortLabel.uppercased()),
+            slotId: slot?.id,
+            origin: .auto,
+            category: category,
+            subjectLabel: nil,
+            sharpness: 140.0,
+            facts: [OnDeviceDraftFact(key: "meter_cabinet.meter_type", value: "Ferraris", confidence: 0.8)]
+        )
+    }
+
+    private func stageCameraReview(
+        jpegData: Data,
+        slotId: String?,
+        origin: CameraReview.Origin,
+        category: EquipmentCategory?,
+        subjectLabel: String?,
+        sharpness: Double,
+        facts: [OnDeviceDraftFact]
+    ) {
+        let key = slotId ?? "_unassigned"
+        let attempt = (slotCaptureAttempts[key] ?? 0) + 1
+        slotCaptureAttempts[key] = attempt
+        // Without a live camera (simulator stub, unit tests) the picture is a placeholder, so judging it would be noise.
+        let hasLiveCamera = _cameraService.previewSession != nil
+        let decision = hasLiveCamera
+            ? PostShotQualityEvaluator.evaluate(jpegData: jpegData, attempt: attempt)
+            : PostShotQualityEvaluator.decide(sharpness: max(sharpness, 120.0), meanLuma: 128, attempt: attempt)
+        cameraReview = CameraReview(
+            jpegData: jpegData,
+            slotId: slotId,
+            origin: origin,
+            category: category,
+            subjectLabel: subjectLabel,
+            sharpness: sharpness,
+            facts: facts,
+            decision: decision
+        )
+        cameraCaptureCount += 1
+        syncCoordinatorAutoSnap()
+        hapticImpact(.medium)
+        if !decision.passed {
+            hapticNotification(.warning)
+            if let message = decision.message {
+                speakTransition(message)
+            }
+        }
+    }
+
+    /// Saves the reviewed photo once. Returns false when there was nothing to save or it is not allowed yet.
+    @discardableResult
+    func acceptCameraReview(keepAnyway: Bool = false) async -> Bool {
+        guard !isSavingCameraReview, let review = cameraReview else { return false }
+        guard review.passedQuality || (keepAnyway && review.canKeepAnyway) else { return false }
+        isSavingCameraReview = true
+        cameraReview = nil
+        syncCoordinatorAutoSnap()
+        defer {
+            isSavingCameraReview = false
+            syncCoordinatorAutoSnap()
+        }
+
+        slotCaptureAttempts[review.slotId ?? "_unassigned"] = 0
+        var savedSlotId: String? = review.slotId
+        switch review.origin {
+        case .manual:
+            await captureManualPhoto(jpegData: review.jpegData, for: review.slotId, sharpness: review.decision.sharpness)
+        case .auto:
+            let before = capturedPhotos.count
+            await handleAutoCapturedPhoto(
+                jpegData: review.jpegData,
+                slotId: review.slotId,
+                subjectLabel: review.subjectLabel,
+                category: review.category ?? .other,
+                sharpness: review.sharpness,
+                facts: review.facts
+            )
+            savedSlotId = capturedPhotos.count > before ? capturedPhotos.last?.slotId : nil
+        }
+        completeStepFeedback(forSlotId: savedSlotId)
+        showPhotoSavedConfirmation(forSlotId: savedSlotId)
+        return true
+    }
+
+    func retakeFromCameraReview() {
+        guard let review = cameraReview else { return }
+        if review.passedQuality {
+            slotCaptureAttempts[review.slotId ?? "_unassigned"] = 0
+        }
+        cameraReview = nil
+        aiState = .scanning
+        coordinator.start(at: ProcessInfo.processInfo.systemUptime)
+        syncCoordinatorAutoSnap()
+    }
+
+    private func showPhotoSavedConfirmation(forSlotId slotId: String?) {
+        let title = slotId.flatMap { id in checklist.allSlots.first(where: { $0.id == id })?.displayTitle }
+        let message = title.map { "Photo saved: \($0)" } ?? "Photo saved"
+        lastStepConfirmationMessage = message
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard let self, self.lastStepConfirmationMessage == message else { return }
+            self.lastStepConfirmationMessage = nil
         }
     }
 
@@ -570,7 +763,11 @@ final class AuditSessionViewModel {
 
     func handleAppDidBecomeActive() async {
         await loadPersistedSession()
-        await startCameraPipeline()
+        // The camera runs only while the guided camera is on screen.
+        if isCameraPresented {
+            await startCameraPipeline()
+            syncCoordinatorAutoSnap()
+        }
     }
 
     func handleAudioSessionInterruption(type: AVAudioSession.InterruptionType) async {
@@ -717,11 +914,17 @@ final class AuditSessionViewModel {
         case .debugStatus(let line):
             debugStatusLine = line
         case .captured(let jpegData, let slotId, let subjectLabel, let category, let sharpness, let facts):
-            await handleAutoCapturedPhoto(
+            // Only a visible camera may take photos, and only one at a time: the photo waits for "Use photo".
+            guard isCameraPresented, cameraReview == nil, !isSavingCameraReview, autoSnapEnabled else {
+                debugStatusLine = "auto photo ignored (camera not ready)"
+                return
+            }
+            stageCameraReview(
                 jpegData: jpegData,
                 slotId: slotId,
-                subjectLabel: subjectLabel,
+                origin: .auto,
                 category: category,
+                subjectLabel: subjectLabel,
                 sharpness: sharpness,
                 facts: facts
             )

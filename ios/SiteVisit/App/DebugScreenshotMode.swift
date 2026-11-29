@@ -18,7 +18,9 @@ enum DebugScreenshotMode {
 struct DebugCaptureTarget: Identifiable {
     let mode: CaptureMode
     let visitId: String
+    /// Opens the photo review demo instead of a capture screen.
+    var isPhotoReview = false
 
-    var id: String { "\(mode.rawValue)-\(visitId)" }
+    var id: String { "\(mode.rawValue)-\(visitId)-\(isPhotoReview)" }
 }
 #endif

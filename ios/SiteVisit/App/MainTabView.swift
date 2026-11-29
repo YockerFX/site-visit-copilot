@@ -236,6 +236,15 @@ struct MainTabView: View {
             homePath = [.objectDetail(visit)]
         case "step":
             homePath = [.activeAudit(visitId: visit.id, initialMode: .auto, focusSlotId: "meter_cabinet_open")]
+        case "camera":
+            // Opens the step screen, then the guided camera on top of it (simulator: calm placeholder).
+            homePath = [.activeAudit(visitId: visit.id, initialMode: .auto, focusSlotId: "meter_cabinet_open")]
+            let session = container.auditSession(for: visit.id, initialMode: .auto)
+            try? await Task.sleep(for: .milliseconds(1500))
+            session.activeSlotForCamera = session.checklist.allSlots.first { $0.id == "meter_cabinet_open" }
+                ?? session.checklist.allSlots.first { $0.kind == .photo }
+        case "photoreview":
+            debugCaptureTarget = DebugCaptureTarget(mode: .auto, visitId: visit.id, isPhotoReview: true)
         case "auto":
             debugCaptureTarget = DebugCaptureTarget(mode: .auto, visitId: visit.id)
         case "manual":
@@ -254,11 +263,15 @@ struct MainTabView: View {
     private func debugCaptureView(for target: DebugCaptureTarget) -> some View {
         let session = container.auditSession(for: target.visitId, initialMode: target.mode)
         Group {
-            switch target.mode {
-            case .auto:
-                AutoCaptureView(viewModel: session, onOpenQuickNote: {}, onSubmitAudit: {})
-            case .manual:
-                ManualChecklistView(viewModel: session, focusSlotId: nil, onSubmitAudit: {})
+            if target.isPhotoReview {
+                DebugPhotoReviewDemo()
+            } else {
+                switch target.mode {
+                case .auto:
+                    AutoCaptureView(viewModel: session, onOpenQuickNote: {}, onSubmitAudit: {})
+                case .manual:
+                    ManualChecklistView(viewModel: session, focusSlotId: nil, onSubmitAudit: {})
+                }
             }
         }
         .task {
