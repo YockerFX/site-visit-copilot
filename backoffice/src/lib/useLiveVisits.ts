@@ -7,12 +7,14 @@ import {
   fetchChecklistY,
   fetchPhotoRequests,
   fetchVisits,
-  getApiToken,
+  clearSession,
+  getSession,
   isBackendConfigured,
+  logout,
   onAuthRequired,
-  setApiToken,
-  AUTH_ERROR_MESSAGE,
+  SESSION_EXPIRED_MESSAGE,
 } from '@/lib/api'
+import type { Session } from '@/lib/api'
 import {
   adaptAuditEvents,
   adaptChecklistY,
@@ -47,28 +49,48 @@ interface Options {
  */
 export function useLiveVisits({ activeVisitId, setActiveVisitId, setVisits }: Options) {
   const live = isBackendConfigured()
-  const [authOpen, setAuthOpen] = useState(live && !getApiToken())
+  const [session, setSession] = useState<Session | null>(() => (live ? getSession() : null))
   const [authMessage, setAuthMessage] = useState<string | null>(null)
-  const [tokenVersion, setTokenVersion] = useState(0)
+  const authOpen = live && !session
   const [loading, setLoading] = useState(live)
   const [error, setError] = useState<string | null>(null)
   const refreshRef = useRef<() => Promise<void>>(async () => {})
 
-  useEffect(
-    () =>
-      onAuthRequired(() => {
-        setAuthMessage(AUTH_ERROR_MESSAGE)
-        setAuthOpen(true)
-      }),
-    [],
+  const resetData = useCallback(() => {
+    setVisits([])
+    setActiveVisitId('')
+  }, [setVisits, setActiveVisitId])
+
+  const endSession = useCallback(
+    (message: string | null) => {
+      clearSession()
+      setSession(null)
+      setAuthMessage(message)
+      resetData()
+    },
+    [resetData],
   )
 
-  const submitToken = useCallback((token: string) => {
-    setApiToken(token)
+  useEffect(() => onAuthRequired(() => endSession(SESSION_EXPIRED_MESSAGE)), [endSession])
+
+  // The token is dead at expires_at; go back to the login without waiting for a 401.
+  useEffect(() => {
+    if (!session) return
+    const ms = Date.parse(session.expires_at) - Date.now()
+    const timer = window.setTimeout(() => endSession(SESSION_EXPIRED_MESSAGE), Math.min(Math.max(ms, 0), 2 ** 31 - 1))
+    return () => window.clearTimeout(timer)
+  }, [session, endSession])
+
+  const handleLoggedIn = useCallback((next: Session) => {
     setAuthMessage(null)
-    setAuthOpen(false)
-    setTokenVersion((v) => v + 1)
+    setLoading(true)
+    setSession(next)
   }, [])
+
+  const signOut = useCallback(async () => {
+    await logout()
+    endSession(null)
+  }, [endSession])
 
   useEffect(() => {
     if (!live || authOpen) return
@@ -113,7 +135,7 @@ export function useLiveVisits({ activeVisitId, setActiveVisitId, setVisits }: Op
         await loadActive()
         if (!stopped) setError(null)
       } catch (err) {
-        // 401 is surfaced through the token dialog; everything else stays visible in the banner.
+        // 401 is surfaced through the login screen; everything else stays visible in the banner.
         if (!stopped) setError(err instanceof Error ? err.message : 'Unbekannter Fehler')
       } finally {
         inFlight = false
@@ -145,11 +167,11 @@ export function useLiveVisits({ activeVisitId, setActiveVisitId, setVisits }: Op
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [live, authOpen, tokenVersion, activeVisitId, setVisits, setActiveVisitId])
+  }, [live, authOpen, session, activeVisitId, setVisits, setActiveVisitId])
 
   const refreshNow = useCallback(() => {
     void refreshRef.current()
   }, [])
 
-  return { live, authOpen, authMessage, submitToken, openAuth: () => setAuthOpen(true), loading, error, refreshNow }
+  return { live, authOpen, authMessage, session, handleLoggedIn, signOut, loading, error, refreshNow }
 }

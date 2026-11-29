@@ -90,7 +90,12 @@
   cursor: pointer;
 }
 
-.shopify-pill-btn:hover {
+.shopify-pill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shopify-pill-btn:hover:not(:disabled) {
   background: #e4e4e7;
   color: var(--fg);
 }

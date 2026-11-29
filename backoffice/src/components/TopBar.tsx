@@ -13,8 +13,11 @@ import {
   BarChart3,
   Check,
   Pencil,
+  LogOut,
 } from 'lucide-react'
 import type { VisitRecord } from '@/types/visit'
+import { roleLabel } from '@/lib/api'
+import type { SessionUser } from '@/lib/api'
 
 interface TopBarProps {
   visit: VisitRecord
@@ -30,6 +33,9 @@ interface TopBarProps {
   onOpenEvalModal: () => void
   onCreateOfferDraft: () => void
   onResetDemo: () => void
+  user?: SessionUser | null
+  canEdit: boolean
+  onSignOut: () => void
 }
 
 export function TopBar({
@@ -46,6 +52,9 @@ export function TopBar({
   onOpenEvalModal,
   onCreateOfferDraft,
   onResetDemo,
+  user,
+  canEdit,
+  onSignOut,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -109,6 +118,8 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleEditMode}
+            disabled={!canEdit}
+            title={canEdit ? undefined : 'Nur Planer dürfen Felder bearbeiten.'}
             className={
               editMode
                 ? 'shopify-primary-pill'
@@ -216,6 +227,19 @@ export function TopBar({
               </div>
             )}
           </div>
+
+          {user && (
+            <div className="flex items-center gap-2 border-l border-[#E4E4E7] pl-3">
+              <span className="hidden text-[13px] leading-tight text-[#3F3F46] md:block">
+                <span className="font-semibold text-[#1B1D20]">{user.display_name}</span>
+                <span className="text-[#6B6B73]"> · {roleLabel(user.role)}</span>
+              </span>
+              <button type="button" onClick={onSignOut} className="shopify-pill-btn">
+                <LogOut className="h-3.5 w-3.5 text-[#3F3F46]" />
+                <span>Abmelden</span>
+              </button>
+            </div>
+          )}
 
           {/* Prev/Next visit chevrons matching Shopify top right */}
           <div className="hidden sm:inline-flex items-center rounded-full border border-[#E4E4E7] bg-white">
