@@ -142,10 +142,17 @@ def main() -> int:
     check("facts extracted from photos", any(p.get("source_type") == "photo" for p in badges))
     check("facts extracted from transcript", any(p.get("source_type") == "transcript" for p in badges))
     check("photo evidence carries bbox", bool(with_bbox))
+    statuses: dict[str, int] = {}
+    for block in view.get("blocks", []):
+        for seg in block.get("segments", []):
+            for item in seg.get("items", []):
+                statuses[item.get("status", "?")] = statuses.get(item.get("status", "?"), 0) + 1
+    print(f"   item status: {dict(sorted(statuses.items()))}")
+    check("checklist has filled items", statuses.get("filled", 0) > 0)
 
     print("\n3. gaps and conflicts")
     codes = flag_codes(view)
-    print(f"   flags: {sorted(codes)}")
+    print(f"   flags: {sorted(c for c in codes if c)}")
     for f in codes.get("TRGS519-CORRUGATED", []):
         srcs = sorted({p.get("source_type") for p in f.get("provenance", [])})
         print(f"   asbestos flag evidence: {srcs}")
@@ -153,7 +160,8 @@ def main() -> int:
     check("asbestos flag", asb is not None)
     check("asbestos flag backed by a photo (not only the build-year prior)", has_photo_evidence(asb))
     check("old meter cabinet flag (wood/bakelite board)", "VDE4100-WOOD-BAKELITE" in codes)
-    check("hot-water photo vs conversation conflict", any("HOT-WATER" in c for c in codes))
+    check("hot-water photo vs conversation conflict", any(c and "HOT-WATER" in c for c in codes))
+    check("missing photo flagged (e.g. house connection box)", "MISSING-PHOTO" in codes)
 
     later = expected.get("later_photos") or {}
     if later:

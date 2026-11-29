@@ -34,5 +34,5 @@ def test_missing_photo_flags_and_no_duplicate_rule_codes(tmp_path, monkeypatch):
 
     missing = [f for f in after.flags if f.reason == "missing_photo"]
     assert missing, "required photo slots should be flagged once a photo exists"
-    codes = Counter(f.rule_code for f in after.flags if f.rule_code)
+    codes = Counter(f.rule_code for f in after.flags if f.rule_code and f.reason != "missing_photo")
     assert all(n == 1 for n in codes.values()), codes

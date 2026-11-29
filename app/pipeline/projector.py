@@ -1227,6 +1227,7 @@ class ChecklistProjector:
                                     title=f"Missing photo: {item.title}",
                                     detail=f"Required photo '{part.label}' not captured yet. Ask the consultant or homeowner for it.",
                                     item_id=item.item_id,
+                                    rule_code="MISSING-PHOTO",
                                 )
                             )
 
