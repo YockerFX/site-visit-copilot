@@ -34,6 +34,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
@@ -727,11 +728,23 @@ class Decision1Adjudicator:
             for q_key, q_spec in pass1_map.items()
             if q_spec.canonical_key
         }
+        pass2_questions, mc_map, dr_map, m_map = self._prepare_pass2_questions(
+            records=records,
+            d3_batch=d3_batch,
+        )
+        # Pass 2 questions come from the records, not from pass 1 answers, so every
+        # decision call of both passes runs concurrently; answers are consumed in order.
+        p1_chunks = list(_chunk_questions(pass1_questions)) if pass1_questions and include_photo_bytes else []
+        p2_chunks = list(_chunk_questions(pass2_questions)) if pass2_questions else []
+        pool = ThreadPoolExecutor(max_workers=max(1, min(4, len(p1_chunks) + len(p2_chunks))))
+        p1_futures = [pool.submit(decide, decision_input, c, model=resolved_model) for c in p1_chunks]
+        p2_futures = [pool.submit(decide, decision_input, c, model=resolved_model) for c in p2_chunks]
+
         if pass1_questions and include_photo_bytes:
             t0 = time.perf_counter()
             try:
-                for chunk in _chunk_questions(pass1_questions):
-                    resp = decide(decision_input, chunk, model=resolved_model)
+                for chunk, fut in zip(p1_chunks, p1_futures, strict=True):
+                    resp = fut.result()
                     pass1_mock = pass1_mock or bool(resp.get("mock", False))
                     for q_id, ans in (resp.get("answers") or {}).items():
                         if isinstance(ans, Mapping):
@@ -779,10 +792,6 @@ class Decision1Adjudicator:
             )
 
         # --- Pass 2: Single Batched Conflict + D3 Supposition + Evidence Support ---
-        pass2_questions, mc_map, dr_map, m_map = self._prepare_pass2_questions(
-            records=records,
-            d3_batch=d3_batch,
-        )
         pass2_key_by_qid: dict[str, str] = {
             **{q_key: c_key for q_key, (c_key, _opts) in mc_map.items()},
             **m_map,
@@ -790,8 +799,8 @@ class Decision1Adjudicator:
         if pass2_questions:
             t1 = time.perf_counter()
             try:
-                for chunk in _chunk_questions(pass2_questions):
-                    resp = decide(decision_input, chunk, model=resolved_model)
+                for chunk, fut in zip(p2_chunks, p2_futures, strict=True):
+                    resp = fut.result()
                     pass2_mock = pass2_mock or bool(resp.get("mock", False))
                     for q_id, ans in (resp.get("answers") or {}).items():
                         if isinstance(ans, Mapping):
@@ -836,6 +845,7 @@ class Decision1Adjudicator:
                     detail="no_conflicts_or_suppositions",
                 )
             )
+        pool.shutdown(wait=False)
 
         return self._finalize_adjudication(
             visit_id=visit_id,
