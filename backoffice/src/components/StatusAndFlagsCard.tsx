@@ -9,7 +9,6 @@ import {
   Circle,
   Loader2,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -276,13 +275,6 @@ export function StatusAndFlagsCard({
             {primaryFlags.map((flag) => {
               const photoEv = flag.evidence.find((e) => e.type === 'photo')
               const transcriptEv = flag.evidence.find((e) => e.type === 'transcript')
-              const isFlywheelLinked = Boolean(
-                flag.d3FactId ||
-                  flag.flywheelProvenance ||
-                  flag.id === DEMO_IDS.flagMeterCabinet ||
-                  flag.id === DEMO_IDS.flagAsbestos ||
-                  (flag.ruleCode && /^(VDE4100|TRGS519|TALAERM|ENWG14A)/i.test(flag.ruleCode)),
-              )
 
               return (
                 <li
@@ -324,12 +316,6 @@ export function StatusAndFlagsCard({
                         >
                           {flag.title}
                         </button>
-                        {isFlywheelLinked && (
-                          <span title="ClickHouse Bayesian Flywheel" className="inline-flex items-center gap-1 rounded-full bg-[#EEF5FF] px-2 py-0.5 text-[10px] font-semibold text-[#1C71EF]">
-                            <Sparkles className="h-2.5 w-2.5" />
-                            Lernt mit
-                          </span>
-                        )}
                       </div>
                       <p className="mt-0.5 text-[12.5px] text-[#71717A]">
                         {flag.recommendedAction}
