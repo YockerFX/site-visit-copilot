@@ -642,9 +642,10 @@ def _serialize_decision_response(
 
     if not answers:
         log.warning(
-            "gemini.decide empty_answers model=%s prompt_feedback=%s",
+            "gemini.decide empty_answers model=%s block_reason=%s",
             resolved_model,
-            feedback_dict,
+            # Only the block reason: prompt feedback can echo prompt fragments.
+            (feedback_dict or {}).get("block_reason"),
         )
 
     input_tokens = int(usage_dict.get("total_input_tokens") or 0)
