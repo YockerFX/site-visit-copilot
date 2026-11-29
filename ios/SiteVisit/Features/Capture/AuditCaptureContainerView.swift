@@ -36,8 +36,8 @@ struct AuditCaptureContainerView: View {
         .onDisappear {
             viewModel.stopCameraPipeline()
         }
-        .sheet(item: $viewModel.activeSlotForCamera) { slot in
-            SlotCameraSheet(viewModel: viewModel, slot: slot)
+        .fullScreenCover(item: $viewModel.activeSlotForCamera) { slot in
+            GuidedCameraView(slot: slot, viewModel: viewModel)
         }
         .sheet(item: $viewModel.inspectingPhoto) { photo in
             CapturedPhotoInspectorSheet(
@@ -95,120 +95,6 @@ struct AuditCaptureContainerView: View {
                     }
                     .accessibilityLabel(viewModel.isRecordingAudio ? "Stop recording" : "Record note")
                 }
-            }
-        }
-    }
-}
-
-// MARK: - Single-Slot Camera Sheet (Used when taking a photo for a specific Checklist slot)
-
-private struct SlotCameraSheet: View {
-    @Bindable var viewModel: AuditSessionViewModel
-    let slot: ChecklistSlot
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.black.ignoresSafeArea()
-
-                if let pending = viewModel.pendingPreviewPhoto,
-                   let image = UIImage(data: pending.data) {
-                    VStack(spacing: 0) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        HStack(spacing: 12) {
-                            ReonicSecondaryButton(title: "Retake", systemImage: "arrow.counterclockwise") {
-                                viewModel.discardPendingPhoto()
-                            }
-                            ReonicPrimaryButton(title: "Use Photo", systemImage: "checkmark") {
-                                Task {
-                                    await viewModel.confirmPendingPhoto()
-                                    dismiss()
-                                }
-                            }
-                        }
-                        .padding(16)
-                        .background(ReonicTheme.Colors.card)
-                    }
-                } else {
-                    cameraPreview
-
-                    VStack {
-                        Spacer()
-
-                        VStack(spacing: 16) {
-                            Text(slot.title)
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 20)
-
-                            Button {
-                                Task { await viewModel.triggerManualShutter(slotId: slot.id) }
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .strokeBorder(.white, lineWidth: 4)
-                                        .frame(width: 74, height: 74)
-                                    Circle()
-                                        .fill(.white)
-                                        .frame(width: 60, height: 60)
-                                }
-                            }
-                            .buttonStyle(ReonicTactileButtonStyle())
-                            .accessibilityLabel("Capture photo")
-                        }
-                        .padding(.bottom, 32)
-                    }
-                }
-            }
-            .navigationTitle(slot.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.black.opacity(0.6), for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        viewModel.discardPendingPhoto()
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        viewModel.toggleTorch()
-                    } label: {
-                        Image(systemName: viewModel.isTorchEnabled ? "bolt.fill" : "bolt.slash")
-                    }
-                }
-            }
-            .task {
-                await viewModel.cameraService.start()
-            }
-            .onDisappear {
-                if viewModel.mode == .manual {
-                    viewModel.stopCameraPipeline()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var cameraPreview: some View {
-        if let session = viewModel.cameraService.previewSession {
-            CameraPreviewLayerView(session: session)
-                .ignoresSafeArea()
-        } else {
-            VStack(spacing: 12) {
-                Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 52, weight: .light))
-                    .foregroundStyle(.white.opacity(0.6))
-                Text("Simulator Camera Preview")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.75))
             }
         }
     }
