@@ -209,6 +209,17 @@ npm install
 VITE_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
+### Accounts (backoffice login)
+`API_TOKEN` keeps working as the service/admin token. Named users (roles `consultant` < `planner` < `admin`) log in with `POST /api/auth/login` and get a stateless HMAC token (`v1.<payload>.<sig>`, 12 h by default). Logout is client-side (`POST /api/auth/logout` returns 204); revoke a user by `disable` or `reset-password` (bumps the epoch), everyone by rotating `SESSION_SECRET`.
+```bash
+# one-time: SESSION_SECRET (>= 32 chars) in .env, then create users (prompts twice, min 12 chars)
+uv run python -m app.auth_admin gen-secret
+uv run python -m app.auth_admin add sami --role planner --display-name "Sami"
+uv run python -m app.auth_admin list            # also: disable | enable | reset-password <user>
+uv run python -m app.auth_admin export          # AUTH_USERS JSON for Secret Manager (stdout only)
+```
+Users live in `AUTH_USERS` (JSON, wins) or `AUTH_USERS_FILE` (default `data/auth/users.json`, gitignored, mode 0600). Without `SESSION_SECRET` login answers 503 and only `API_TOKEN` works. Login is limited to 5 failures per user and 20 per client IP in 5 minutes (in memory, single instance). The role table is `ROLE_RULES` in `app/accounts.py`.
+
 ### 3. Tests, Linting, E2E & Eval Harness
 ```bash
 # Lint + Bandit SAST security checks
