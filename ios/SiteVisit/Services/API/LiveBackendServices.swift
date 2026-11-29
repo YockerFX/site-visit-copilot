@@ -73,9 +73,10 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         // Photo bytes go up first (the sync batch only carries metadata), so the backend can run
         // vision on them; the photo id doubles as idempotency key, so a retry does not duplicate.
         let uploadURL = APIEndpoints.uploadPhoto(baseURL: baseURL, visitId: visitId)
+        var serverPhotoIds: [String: String] = [:]
         for photo in photos {
             let data = try Data(contentsOf: photo.resolvedFileURL)
-            try await client.uploadJPEG(
+            serverPhotoIds[photo.id] = try await client.uploadJPEG(
                 uploadURL,
                 jpegData: data,
                 filename: "\(photo.id).jpg",
@@ -87,7 +88,11 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             checklist: checklist,
             photos: photos,
             audioNotes: audioNotes,
-            draftFacts: draftFacts
+            draftFacts: draftFacts.map { fact in
+                var mapped = fact
+                mapped.sourcePhotoId = fact.sourcePhotoId.flatMap { serverPhotoIds[$0] }
+                return mapped
+            }
         )
         let syncURL = APIEndpoints.syncBatch(baseURL: baseURL, visitId: visitId)
         let syncResponse = try await client.post(

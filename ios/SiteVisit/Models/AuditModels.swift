@@ -248,7 +248,7 @@ struct OnDeviceDraftFact: Identifiable, Hashable, Codable, Sendable {
     let key: String
     let value: String
     let confidence: Double
-    let sourcePhotoId: String?
+    var sourcePhotoId: String?
     let readableText: [String]
     let capturedAt: Date
     let isValidated: Bool
