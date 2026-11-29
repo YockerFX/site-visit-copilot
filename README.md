@@ -8,14 +8,9 @@
   <b><a href="https://www.youtube.com/watch?v=DskG-PH8pS8&feature=youtu.be">Watch the 2-minute demo video</a></b>
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="260"><img src="docs/pitch-assets/logos/aikido.png" alt="Aikido" height="48"><br><b>1st place</b><br><sub>Aikido side challenge</sub></td>
-    <td align="center" width="260"><img src="docs/pitch-assets/logos/google-deepmind.png" alt="Google DeepMind" height="48"><br><b>3rd place</b><br><sub>Google DeepMind side challenge</sub></td>
-    <td align="center" width="260"><img src="docs/pitch-assets/logos/reonic.png" alt="Reonic" height="48"><br><b>Top ranked</b><br><sub>Reonic track, per Reonic</sub></td>
-  </tr>
-</table>
-<p align="center"><sub>Big Berlin Hack 2026 · rankings as reported by the organizers</sub></p>
+<p align="center">
+  <img src="docs/pitch-assets/results.png" alt="Big Berlin Hack 2026 results: 1st place Aikido side challenge, 3rd place Google DeepMind side challenge, top ranked in the Reonic track (per Reonic)" width="90%">
+</p>
 
 # Reonic Site Visit Copilot — Field-to-Offer Data & Decision Pipeline
 
