@@ -135,7 +135,9 @@ struct ObjectDetailView: View {
                             .lineLimit(1)
                     }
 
-                    JobScopeLine(jobTypes: viewModel.visit.jobTypes)
+                    if !viewModel.visit.jobTypes.isEmpty {
+                        ReonicBadgeRow(items: viewModel.visit.jobTypes.map { ReonicBadgeItem(jobType: $0) })
+                    }
 
                     if let checklist = viewModel.checklist, !checklist.allSlots.isEmpty {
                         let done = checklist.completedAnyCount
@@ -179,6 +181,10 @@ struct ObjectDetailView: View {
                                         .font(.footnote)
                                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
                                         .lineLimit(2)
+                                    if let category = ReonicCategory.infer(from: "\(flag.title) \(flag.detail)") {
+                                        ReonicCategoryBadge(category)
+                                            .padding(.top, 2)
+                                    }
                                 }
 
                                 Spacer(minLength: 6)
@@ -238,6 +244,10 @@ struct ObjectDetailView: View {
                                 Text(hint.detail)
                                     .font(.footnote)
                                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                if let category = ReonicCategory.infer(from: "\(hint.title) \(hint.detail)") {
+                                    ReonicCategoryBadge(category)
+                                        .padding(.top, 2)
+                                }
                             }
                             .padding(.vertical, 3)
                         }
