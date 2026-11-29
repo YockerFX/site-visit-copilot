@@ -242,6 +242,8 @@ export interface HouseBrief {
 }
 
 export interface VisitRecord {
+  /** Planner changed local-only workspace fields; kept across server refetches. */
+  workspaceTouched?: boolean
   id: string
   orderNumber: string
   title: string

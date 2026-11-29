@@ -180,7 +180,7 @@ final class OnDeviceAITests: XCTestCase {
                 draftFacts: [],
                 readableText: ["Zähler"],
                 latencyMilliseconds: 30,
-                engineName: "Frame & Text Assist"
+                engineName: AppleVisionOCREngine.displayName
             )
         )
 

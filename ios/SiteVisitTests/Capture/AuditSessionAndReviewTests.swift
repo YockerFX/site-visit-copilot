@@ -270,6 +270,27 @@ final class AuditSessionAndReviewTests: XCTestCase {
         XCTAssertEqual(sentRecord?.reason, .other)
     }
 
+    func testNonBlockingIssuesDoNotHideStandardSubmit() async {
+        let sync = SpyAuditSyncService()
+        let vm = AuditReviewViewModel(visitId: "v-hint", syncService: sync, visitRepository: SpyVisitStatusRepo())
+        await sync.setResult(
+            VerificationResult(
+                visitId: "v-hint",
+                checkedAt: Date(),
+                outcome: .actionRequired,
+                summaryMessage: "1 blocking, 1 hint",
+                issues: [
+                    VerificationIssue(id: "conflict-1", kind: .conflict, severity: .warning, title: "Hot water", instruction: "Confirm", reasonDetail: nil, slotId: nil, zoneId: nil, itemId: nil, photoId: nil, blocking: true, isResolved: false),
+                    VerificationIssue(id: "hint-1", kind: .riskFlag, severity: .info, title: "Hint", instruction: "Check", reasonDetail: nil, slotId: nil, zoneId: nil, itemId: nil, photoId: nil, blocking: false, isResolved: false),
+                ]
+            )
+        )
+        await vm.runSubmission(checklist: makeTestChecklist(), photos: [], audioNotes: [], draftFacts: [])
+        XCTAssertEqual(vm.phase, .actionRequired)
+        vm.resolveIssueLocally(issueId: "conflict-1")
+        XCTAssertEqual(vm.phase, .passed, "only a non-blocking hint is left, so standard submit is offered")
+    }
+
     func testAutoCapturedTagSavedInDescriptionAndManualHasNoCategoryOrDescription() async throws {
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("sitevisit-desc-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tempRoot) }
@@ -314,5 +335,14 @@ final class AuditSessionAndReviewTests: XCTestCase {
         )
         XCTAssertEqual(batch.photos[0].description, "Old meter cabinet")
         XCTAssertNil(batch.photos[1].description)
+    }
+}
+
+@MainActor
+final class ReviewErrorMessageTests: XCTestCase {
+    func testOfflineErrorIsPlainSentence() {
+        let msg = AuditReviewViewModel.plainMessage(for: URLError(.notConnectedToInternet))
+        XCTAssertFalse(msg.contains("NSURLErrorDomain"))
+        XCTAssertTrue(msg.contains("saved on this iPhone"))
     }
 }

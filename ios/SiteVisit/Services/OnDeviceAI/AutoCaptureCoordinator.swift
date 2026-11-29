@@ -198,8 +198,7 @@ final class AutoCaptureCoordinator: @unchecked Sendable {
                 return .ignore("\(baseSummary) -> ignored (conf < \(minimumConfidence))")
             }
 
-            let isSilentOCR = result.engineName == "Frame & Text Assist"
-                || result.engineName.localizedCaseInsensitiveContains("OCR")
+            let isSilentOCR = result.engineName.hasPrefix(AppleVisionOCREngine.displayName)
 
             let pendingPhotoSlots = activeChecklist.allSlots.filter {
                 $0.kind == .photo && ($0.status == .pending || $0.status == .retakeNeeded)

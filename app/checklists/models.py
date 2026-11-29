@@ -296,6 +296,7 @@ class ItemUpdateRequest(BaseModel):
     status: ItemStatus | None = None
     note: str | None = None
     actor: Literal["consultant", "planner", "homeowner"] = "consultant"
+    actor_user: str | None = Field(default=None, max_length=64)  # set by the server from the session, never trusted from clients
     unlock: bool = False
 
 

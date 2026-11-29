@@ -579,6 +579,7 @@ class ItemPatchRequest(BaseModel):
 
     expected_item_revision: int = Field(ge=1)
     actor: Literal["consultant", "planner", "homeowner"] = "consultant"
+    actor_user: str | None = Field(default=None, max_length=64)  # set by the server from the session, never trusted from clients
     action: Literal["set_value", "mark_not_applicable", "clear", "unlock", "sign"]
     part_id: str | None = Field(default=None, max_length=128)
     text_value: str | None = Field(default=None, max_length=8000)
@@ -594,6 +595,7 @@ class FlagPatchRequest(BaseModel):
 
     status: Literal["confirmed", "dismissed", "resolved"]
     actor: Literal["consultant", "planner"] = "consultant"
+    actor_user: str | None = Field(default=None, max_length=64)  # set by the server from the session, never trusted from clients
     resolution_note: str | None = Field(default=None, max_length=2000)
     override_item_id: str | None = Field(default=None, max_length=128)
     override_part_id: str | None = Field(default=None, max_length=128)
@@ -607,6 +609,7 @@ class PhotoRequestCreate(BaseModel):
 
     item_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9:_-]+$")
     actor: Literal["planner", "consultant"] = "planner"
+    actor_user: str | None = Field(default=None, max_length=64)  # set by the server from the session, never trusted from clients
 
 
 class PhotoRequestView(BaseModel):

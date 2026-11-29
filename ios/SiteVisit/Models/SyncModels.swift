@@ -36,7 +36,7 @@ enum OnDeviceAIEnginePreference: String, Codable, CaseIterable, Identifiable, Ha
         switch self {
         case .off: return "Off"
         case .auto: return "Auto"
-        case .appleVisionOCR: return "Frame & Text Assist"
+        case .appleVisionOCR: return AppleVisionOCREngine.displayName
         case .gemmaLiteRT: return "Gemma 4 E2B (LiteRT-LM)"
         case .mock: return "Demo"
         }

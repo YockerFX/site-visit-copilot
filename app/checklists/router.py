@@ -15,6 +15,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
+from app.accounts import Principal, server_actor
+from app.auth import get_principal
 from app.checklists.autofill import autofill_checklist_from_transcript
 from app.checklists.models import (
     AddBlockRequest,
@@ -285,8 +287,15 @@ async def voice_note_to_checklist(
 
 
 @router.patch("/visits/{visit_id}/items/{item_id}", response_model=ChecklistVisit)
-def patch_visit_item(visit_id: str, item_id: str, body: ItemUpdateRequest) -> ChecklistVisit:
+def patch_visit_item(
+    visit_id: str,
+    item_id: str,
+    body: ItemUpdateRequest,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> ChecklistVisit:
     """Manual edit/override from the iOS app or backoffice (locks item against AI overwrites)."""
+    actor, actor_user = server_actor(principal, body.actor)
+    body = body.model_copy(update={"actor": actor, "actor_user": actor_user})
     try:
         return get_registry().update_item(visit_id, item_id, body)
     except ValueError as exc:

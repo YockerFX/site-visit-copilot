@@ -26,6 +26,8 @@ struct ForcePassSheetView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("forcePass.reason.\(reason.rawValue)")
+                        .accessibilityAddTraits(viewModel.selectedForcePassReason == reason ? .isSelected : [])
                     }
                 }
 
@@ -38,10 +40,12 @@ struct ForcePassSheetView: View {
                         axis: .vertical
                     )
                     .lineLimit(3...6)
+                    .accessibilityIdentifier("forcePass.note")
                 }
 
                 Section {
                     Toggle("I confirm these items were checked on site", isOn: $viewModel.forcePassConfirmed)
+                        .accessibilityIdentifier("forcePass.confirmToggle")
                 }
 
                 Section {
@@ -52,6 +56,7 @@ struct ForcePassSheetView: View {
                         isDisabled: !viewModel.canConfirmForcePass,
                         action: onConfirm
                     )
+                    .accessibilityIdentifier("forcePass.confirm")
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
                 }
@@ -61,6 +66,7 @@ struct ForcePassSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .accessibilityIdentifier("forcePass.back")
                 }
             }
         }

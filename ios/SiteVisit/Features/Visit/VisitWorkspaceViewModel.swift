@@ -386,14 +386,19 @@ final class VisitWorkspaceViewModel {
         }
     }
 
-    func speakText(_ text: String) async {
+    /// Returns the error shown to the user, or nil when playback started.
+    @discardableResult
+    func speakText(_ text: String) async -> String? {
         do {
             let api = try config.makeCopilotAPIClient()
             let wav = try await api.speak(text: text, language: config.language)
             lastReplyAudioData = wav
             try audioPlayer.play(wavData: wav)
+            return nil
         } catch {
-            errorMessage = "Text-to-speech failed: \(error.localizedDescription)"
+            let message = "Text-to-speech failed: \(error.localizedDescription)"
+            errorMessage = message
+            return message
         }
     }
 

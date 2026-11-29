@@ -17,6 +17,8 @@ import {
   HardDriveDownload,
 } from 'lucide-react'
 import type { VisitRecord } from '@/types/visit'
+import { useAuth } from '@/lib/auth'
+import { PLANNER_ONLY_HINT, roleLabel } from '@/lib/session'
 
 interface TopBarProps {
   visit: VisitRecord
@@ -54,6 +56,9 @@ export function TopBar({
   onResetDemo,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const { user, canPlan, logout } = useAuth()
+  const [loggingOut, setLoggingOut] = useState(false)
+  const gate = canPlan ? {} : { disabled: true, title: PLANNER_ONLY_HINT }
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -84,7 +89,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenVisitList}
-            className="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium text-[#3F3F46] transition-colors hover:bg-[#ECE9E1] cursor-pointer"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium text-[#3F3F46] transition-colors hover:bg-[#ECE9E1] cursor-pointer"
           >
             <img
               src="/favicon.svg"
@@ -111,7 +116,8 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenNewVisitModal}
-            className="shopify-pill-btn hidden md:inline-flex border-[#BFDBFE] bg-[#EEF5FF]/70 text-[#1C71EF] hover:bg-[#EEF5FF]"
+            className="shopify-pill-btn hidden whitespace-nowrap md:inline-flex border-[#BFDBFE] bg-[#EEF5FF]/70 text-[#1C71EF] hover:bg-[#EEF5FF] disabled:cursor-not-allowed disabled:opacity-45"
+            {...gate}
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Neuer Besuch (D1)</span>
@@ -120,7 +126,8 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenFollowUpModal}
-            className="shopify-pill-btn hidden sm:inline-flex"
+            className="shopify-pill-btn hidden sm:inline-flex disabled:cursor-not-allowed disabled:opacity-45"
+            {...gate}
           >
             <Send className="h-3.5 w-3.5 text-[#555555]" />
             <span>Nachforderung</span>
@@ -129,7 +136,8 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleEditMode}
-            className={editMode ? 'shopify-primary-pill' : 'shopify-pill-btn'}
+            className={`${editMode ? 'shopify-primary-pill' : 'shopify-pill-btn'} disabled:cursor-not-allowed disabled:opacity-45`}
+            {...gate}
           >
             {editMode ? (
               <>
@@ -172,7 +180,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onOpenNewVisitModal()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-[#1C71EF] hover:bg-[#EEF5FF] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-[#1C71EF] hover:bg-[#EEF5FF] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <Plus className="h-4 w-4" />
                   <span>Neuer Besuch (D1 Intake)</span>
@@ -184,7 +193,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onCreateOfferDraft()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <FileText className="h-4 w-4 text-[#555555]" />
                   <span>Angebots-Entwurf in Reonic</span>
@@ -196,7 +206,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onExportJson()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <Download className="h-4 w-4 text-[#555555]" />
                   <span>Strict Reonic UUID Export (JSON)</span>
@@ -220,7 +231,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onRerunPipeline()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <RefreshCw className="h-4 w-4 text-[#555555]" />
                   <span>KI-Pipeline neu ausführen</span>
@@ -236,7 +248,8 @@ export function TopBar({
                     setMenuOpen(false)
                     onOpenEvalModal()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-[#1A1A1A] hover:bg-[#F5F5F5] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  {...gate}
                 >
                   <BarChart3 className="h-4 w-4 text-[#555555]" />
                   <span>Eval-Scorecard & 10-Bin ECE</span>
@@ -256,6 +269,25 @@ export function TopBar({
               </div>
             )}
           </div>
+
+          {user && (
+            <div className="flex items-center gap-2 border-l border-[#E6E3DC] pl-3 text-[12.5px]">
+              <span className="hidden whitespace-nowrap font-medium text-[#3F3F46] md:inline">
+                {user.display_name} · {roleLabel(user.role)}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoggingOut(true)
+                  void logout()
+                }}
+                disabled={loggingOut}
+                className="shopify-pill-btn disabled:opacity-45"
+              >
+                Abmelden
+              </button>
+            </div>
+          )}
 
           {/* Prev/Next visit chevrons matching Shopify top right */}
           <div className="hidden sm:inline-flex items-center rounded-full border border-[#E2E2E2] bg-white shadow-xs">

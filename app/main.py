@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 import anyio
 from fastapi import FastAPI, Request
 
+from app import accounts
 from app.api.routes import register_exception_handlers, router
 from app.auth import configure_api_auth
 from app.checklists import router as checklists_router
@@ -101,6 +102,7 @@ def create_app(pipeline: VisitPipeline | None = None) -> FastAPI:
     configure_security(application)
     register_exception_handlers(application)
 
+    application.include_router(accounts.router)
     application.include_router(router)
     application.include_router(checklists_router)
     application.include_router(voice_router)

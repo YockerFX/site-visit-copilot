@@ -94,8 +94,13 @@ final class AppConfig {
     private(set) var hasStoredAPIToken: Bool = false
     private(set) var apiTokenSourceLabel: String = "Not set"
 
+    /// Bumped on every token save/clear. The token store (Keychain) is not observable, so views
+    /// reading `hasToken` (Voice AI setup banner, talk button) would otherwise never refresh.
+    private(set) var tokenRevision = 0
+
     var hasToken: Bool {
-        currentAPIToken()?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        _ = tokenRevision
+        return currentAPIToken()?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 
     var language: String {
@@ -276,6 +281,7 @@ final class AppConfig {
     }
 
     func refreshAPITokenStatus(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        tokenRevision += 1
         if let saved = tokenStore.readToken()?.trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty {
             hasStoredAPIToken = true
             apiTokenSourceLabel = "Saved in Keychain"

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncService, @unchecked Sendable {
     let client: APIClient
@@ -114,7 +115,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         for photo in photos {
             let fileURL = photo.resolvedFileURL
             guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
-            let data = try Data(contentsOf: fileURL)
+            let data = UploadImageScaler.jpeg(try Data(contentsOf: fileURL))
             let uploaded = try await client.uploadJPEG(
                 uploadURL,
                 jpegData: data,
@@ -270,5 +271,23 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
             body: payload,
             idempotencyKey: "submit-\(visitId)-\(UUID().uuidString)"
         )
+    }
+}
+
+/// Shrinks the upload copy (12 MP, 2-4 MB) for the hotspot; the full-size original stays on the
+/// iPhone as evidence. 2400 px keeps nameplates and meter numbers readable for the vision model.
+enum UploadImageScaler {
+    static func jpeg(_ data: Data, maxEdge: CGFloat = 2400, quality: CGFloat = 0.85) -> Data {
+        guard let image = UIImage(data: data) else { return data }
+        let longEdge = max(image.size.width, image.size.height)
+        guard longEdge > maxEdge else { return data }
+        let scale = maxEdge / longEdge
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: quality) ?? data
     }
 }

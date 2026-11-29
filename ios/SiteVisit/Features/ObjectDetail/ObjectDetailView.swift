@@ -27,6 +27,7 @@ struct ObjectDetailView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("detail.sections")
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(ReonicTheme.Colors.card)
@@ -135,7 +136,9 @@ struct ObjectDetailView: View {
                             .lineLimit(1)
                     }
 
-                    JobScopeLine(jobTypes: viewModel.visit.jobTypes)
+                    if !viewModel.visit.jobTypes.isEmpty {
+                        ReonicBadgeRow(items: viewModel.visit.jobTypes.map { ReonicBadgeItem(jobType: $0) })
+                    }
 
                     if let checklist = viewModel.checklist, !checklist.allSlots.isEmpty {
                         let done = checklist.completedAnyCount
@@ -147,6 +150,7 @@ struct ObjectDetailView: View {
                                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
                                 Spacer()
                                 Text("\(done) of \(total) filled")
+                                    .accessibilityIdentifier("detail.progress")
                                     .font(.footnote.weight(.medium).monospacedDigit())
                                     .foregroundStyle(ReonicTheme.Colors.textPrimary)
                             }
@@ -179,6 +183,10 @@ struct ObjectDetailView: View {
                                         .font(.footnote)
                                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
                                         .lineLimit(2)
+                                    if let category = ReonicCategory.infer(from: "\(flag.title) \(flag.detail)") {
+                                        ReonicCategoryBadge(category)
+                                            .padding(.top, 2)
+                                    }
                                 }
 
                                 Spacer(minLength: 6)
@@ -192,6 +200,7 @@ struct ObjectDetailView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("detail.flag.\(flag.id)")
                     }
                 }
             }
@@ -238,6 +247,10 @@ struct ObjectDetailView: View {
                                 Text(hint.detail)
                                     .font(.footnote)
                                     .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                                if let category = ReonicCategory.infer(from: "\(hint.title) \(hint.detail)") {
+                                    ReonicCategoryBadge(category)
+                                        .padding(.top, 2)
+                                }
                             }
                             .padding(.vertical, 3)
                         }
@@ -388,6 +401,7 @@ struct ObjectDetailView: View {
                 isDisabled: !viewModel.canStartAudit,
                 action: onStartWalkthrough
             )
+            .accessibilityIdentifier("detail.start")
 
             Button(action: onOpenReview) {
                 VStack(spacing: 2) {
@@ -409,6 +423,7 @@ struct ObjectDetailView: View {
             }
             .buttonStyle(ReonicTactileButtonStyle())
             .disabled(!viewModel.canStartAudit)
+            .accessibilityIdentifier("detail.review")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -471,6 +486,7 @@ private struct FlagDetailSheet: View {
                         dismiss()
                     } label: {
                         Label("Confirm Finding on Site", systemImage: "checkmark.circle.fill")
+                            .accessibilityIdentifier("flag.confirm")
                             .foregroundStyle(ReonicTheme.Colors.primaryBlue)
                     }
 

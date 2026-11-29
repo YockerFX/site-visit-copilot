@@ -132,6 +132,7 @@ struct AutoCaptureView: View {
                     .background(.ultraThinMaterial, in: Circle())
             }
             .accessibilityLabel("Close walkthrough")
+            .accessibilityIdentifier("walk.close")
 
             Spacer()
 
@@ -169,6 +170,7 @@ struct AutoCaptureView: View {
             }
             .buttonStyle(ReonicTactileButtonStyle())
             .accessibilityLabel(viewModel.isRecordingAudio ? "Pause walkthrough audio" : "Resume walkthrough audio")
+            .accessibilityIdentifier("walk.audio")
 
             Spacer()
 
@@ -183,6 +185,7 @@ struct AutoCaptureView: View {
                         .background(.ultraThinMaterial, in: Circle())
                 }
                 .accessibilityLabel("Toggle flash")
+                .accessibilityIdentifier("walk.flash")
 
                 Button(action: onOpenChecklist) {
                     Image(systemName: "checklist")
@@ -192,6 +195,7 @@ struct AutoCaptureView: View {
                         .background(.ultraThinMaterial, in: Circle())
                 }
                 .accessibilityLabel("Switch to checklist")
+                .accessibilityIdentifier("walk.checklist")
             }
         }
         .padding(.horizontal, 16)
@@ -211,6 +215,7 @@ struct AutoCaptureView: View {
             Button(viewModel.autoSnapEnabled ? "Auto" : "Manual") {
                 viewModel.toggleAutoSnap()
             }
+            .accessibilityIdentifier("walk.autoSnap")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
@@ -285,6 +290,7 @@ struct AutoCaptureView: View {
                     .frame(width: 76, height: 54)
                 }
                 .buttonStyle(ReonicTactileButtonStyle())
+                .accessibilityIdentifier("walk.note")
 
                 Spacer()
 
@@ -303,6 +309,7 @@ struct AutoCaptureView: View {
                 }
                 .buttonStyle(ReonicTactileButtonStyle())
                 .accessibilityLabel("Take photo")
+                .accessibilityIdentifier("walk.shutter")
 
                 Spacer()
 
@@ -323,6 +330,7 @@ struct AutoCaptureView: View {
                 }
                 .buttonStyle(ReonicTactileButtonStyle())
                 .disabled(!viewModel.canSubmit)
+                .accessibilityIdentifier("walk.finish")
             }
         }
     }

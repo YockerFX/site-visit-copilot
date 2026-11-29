@@ -44,6 +44,53 @@ enum ReonicTheme {
         static let dangerTint = Color(UIColor.systemRed).opacity(0.12)
         static let nowRed = Color(UIColor.systemRed)
         static let neutralTint = Color(UIColor.tertiarySystemFill)
+
+        // Category hues for ReonicCategoryBadge. Soft tint behind dark text (light mode) or light text (dark mode).
+        // Never a status colour: severity keeps success / warning / danger above.
+        static let categoryElectricalTint = ReonicTheme.CategoryPalette.electrical.tint
+        static let categoryElectricalForeground = ReonicTheme.CategoryPalette.electrical.foreground
+        static let categoryHeatingTint = ReonicTheme.CategoryPalette.heating.tint
+        static let categoryHeatingForeground = ReonicTheme.CategoryPalette.heating.foreground
+        static let categorySolarTint = ReonicTheme.CategoryPalette.solar.tint
+        static let categorySolarForeground = ReonicTheme.CategoryPalette.solar.foreground
+        static let categoryStorageTint = ReonicTheme.CategoryPalette.storage.tint
+        static let categoryStorageForeground = ReonicTheme.CategoryPalette.storage.foreground
+        static let categorySafetyTint = ReonicTheme.CategoryPalette.safety.tint
+        static let categorySafetyForeground = ReonicTheme.CategoryPalette.safety.foreground
+        static let categoryGeneralTint = ReonicTheme.CategoryPalette.general.tint
+        static let categoryGeneralForeground = ReonicTheme.CategoryPalette.general.foreground
+    }
+
+    /// Raw hex values behind the category colours, kept as numbers so unit tests can check text contrast.
+    enum CategoryPalette {
+        struct Swatch {
+            let lightHue: UInt
+            let lightText: UInt
+            let darkHue: UInt
+            let darkText: UInt
+
+            var tint: Color {
+                Color.dynamicTint(
+                    light: lightHue, lightOpacity: ReonicTheme.CategoryTint.lightOpacity,
+                    dark: darkHue, darkOpacity: ReonicTheme.CategoryTint.darkOpacity
+                )
+            }
+
+            var foreground: Color { Color.dynamic(lightText, darkText) }
+        }
+
+        static let electrical = Swatch(lightHue: 0xF59E0B, lightText: 0x78350F, darkHue: 0xF59E0B, darkText: 0xFCD34D)
+        static let heating = Swatch(lightHue: 0xD9622B, lightText: 0x7C2D12, darkHue: 0xD9622B, darkText: 0xFDBA74)
+        static let solar = Swatch(lightHue: 0x53BDEB, lightText: 0x0C4A6E, darkHue: 0x53BDEB, darkText: 0x7DD3FC)
+        static let storage = Swatch(lightHue: 0x10B981, lightText: 0x065F46, darkHue: 0x10B981, darkText: 0x6EE7B7)
+        static let safety = Swatch(lightHue: 0xE5533F, lightText: 0x8F2A1C, darkHue: 0xE5533F, darkText: 0xFCA5A5)
+        static let general = Swatch(lightHue: 0x71717A, lightText: 0x3F3F46, darkHue: 0x71717A, darkText: 0xD4D4D8)
+    }
+
+    enum CategoryTint {
+        /// Share of the hue drawn over the surface behind a badge (about 12% in light mode).
+        static let lightOpacity: Double = 0.12
+        static let darkOpacity: Double = 0.22
     }
 
     enum DomainColors {
@@ -113,6 +160,15 @@ extension Color {
         let green = Double((hex >> 8) & 0xFF) / 255.0
         let blue = Double(hex & 0xFF) / 255.0
         self.init(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
+    }
+
+    /// Same hue per appearance, with its own opacity (a tint that stays soft on both light and dark surfaces).
+    static func dynamicTint(light: UInt, lightOpacity: Double, dark: UInt, darkOpacity: Double) -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(Color(hex: dark, alpha: darkOpacity))
+                : UIColor(Color(hex: light, alpha: lightOpacity))
+        })
     }
 
     static func dynamic(_ light: UInt, _ dark: UInt) -> Color {

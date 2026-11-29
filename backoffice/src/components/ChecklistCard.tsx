@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PlannerOnly } from '@/components/PlannerOnly'
 import {
   AlertTriangle,
   Ban,
@@ -19,7 +20,12 @@ import {
 import { cn } from '@/lib/utils'
 import { ConflictSideBySide } from '@/components/ConflictSideBySide'
 import { isHakItem } from '@/lib/checklistYAdapter'
-import { conflictChoiceFor, type ConflictSide } from '@/lib/conflictChoice'
+import {
+  conflictChoiceFor,
+  evidenceSourceLabel,
+  isSpokenEvidence,
+  type ConflictSide,
+} from '@/lib/conflictChoice'
 import type { ItemPatchRequest, ReviewReason } from '@/types/reonic-contracts'
 import type { ChecklistBlock, ChecklistItem, EvidenceItem, ItemStatus } from '@/types/visit'
 
@@ -351,6 +357,7 @@ export function ChecklistCard({
                                       Beim Berater angefragt
                                     </span>
                                   ) : (
+                                    <PlannerOnly>
                                     <button
                                       type="button"
                                       onClick={() => onRequestPhoto(item)}
@@ -360,6 +367,7 @@ export function ChecklistCard({
                                       <Camera className="h-3 w-3" />
                                       <span>Beim Berater anfordern</span>
                                     </button>
+                                    </PlannerOnly>
                                   ))}
 
                                 {/* Quiet 1-click evidence button */}
@@ -378,7 +386,9 @@ export function ChecklistCard({
                                     title={
                                       primaryEv.type === 'photo'
                                         ? `Foto-Beleg öffnen (${primaryEv.file ?? 'Foto'})`
-                                        : `Gesprächszitat öffnen (${primaryEv.timestamp ?? 'Transkript'})`
+                                        : isSpokenEvidence(primaryEv)
+                                          ? `Gesprächszitat öffnen (${primaryEv.timestamp ?? 'Transkript'})`
+                                          : `Beleg öffnen (${evidenceSourceLabel(primaryEv)})`
                                     }
                                   >
                                     {primaryEv.type === 'photo' ? (
@@ -492,6 +502,7 @@ export function ChecklistCard({
                                   </div>
                                 )}
 
+                                <PlannerOnly block className="space-y-2.5">
                                 {/* Image item: show attachment slots & max_attachments */}
                                 {item.type === 'Image' && (
                                   <div className="space-y-1.5">
@@ -735,7 +746,11 @@ export function ChecklistCard({
                                   </div>
                                 )}
 
-                                {/* 1-click conflict resolution: photo | transcript side by side */}
+                                </PlannerOnly>
+
+                                {/* 1-click conflict resolution: photo | transcript side by side.
+                                    Outside PlannerOnly so consultants can still open the evidence;
+                                    the pick buttons gate themselves. */}
                                 {item.status === 'conflict' && (
                                   <ConflictSideBySide
                                     item={item}
@@ -754,6 +769,7 @@ export function ChecklistCard({
                                     }
                                   />
                                 )}
+                                <PlannerOnly block className="space-y-2.5">
                                 {item.status === 'conflict' && item.conflictOptions && (
                                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                                     {item.conflictOptions
@@ -823,6 +839,7 @@ export function ChecklistCard({
                                     )}
                                   </div>
                                 )}
+                                </PlannerOnly>
                               </div>
                             )}
                           </li>
