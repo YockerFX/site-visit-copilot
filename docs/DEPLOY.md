@@ -9,6 +9,8 @@ Two Cloud Run services in one region. Pick a European region (for example Frankf
 
 Project id and region are never committed (CLAUDE.md 5.1). They are passed as `GCP_PROJECT` and `GCP_REGION`; the script has no defaults for them.
 
+CI/CD with GitHub Actions: see [CICD.md](CICD.md).
+
 ## Prerequisites (once, on your Mac)
 
 ```bash
