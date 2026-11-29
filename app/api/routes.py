@@ -79,12 +79,8 @@ _MAX_CHECKLIST_ITEMS = 1000
 _MAX_CHECKLIST_PARTS = 5000
 _SAFE_CHECKLIST_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _UPLOAD_CHUNK_BYTES = 64 * 1024
-_DEFAULT_MAX_UPLOAD_MB = 15.0
 _DEFAULT_MAX_PHOTOS_PER_VISIT = 60
 
-
-def _max_upload_bytes() -> int:
-    return security.max_upload_bytes()
 
 def _max_photos_per_visit() -> int:
     raw = os.environ.get("MAX_PHOTOS_PER_VISIT", "").strip()
@@ -472,7 +468,7 @@ async def upload_photo(
                 "message": "Maximum number of photos per visit reached.",
             },
         )
-    raw_bytes = await _read_upload_bounded(file, _max_upload_bytes())
+    raw_bytes = await _read_upload_bounded(file, security.max_upload_bytes())
     filename = file.filename or ""
     async with _per_visit_lock(pipeline, visit_id):
         if not is_retry and pipeline.photo_count(visit_id) >= max_photos:

@@ -12,6 +12,7 @@ from app.security import (
     SECURITY_HEADERS,
     configure_security,
     get_allowed_origins,
+    max_upload_bytes,
     maybe_enable_aikido_zen,
     redact_pii_dict,
     safe_upload_path,
@@ -150,6 +151,18 @@ def test_validate_upload_bytes_enforces_size_limit():
     valid_jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 100
     with pytest.raises(ValueError, match="maximum allowed size"):
         validate_upload_bytes(valid_jpeg, "small.jpg", max_bytes=32)
+
+
+def test_max_upload_bytes_reads_env_and_ignores_invalid(monkeypatch):
+    monkeypatch.delenv("MAX_UPLOAD_MB", raising=False)
+    default = max_upload_bytes()
+    assert default > 0
+
+    monkeypatch.setenv("MAX_UPLOAD_MB", "1")
+    assert max_upload_bytes() == 1024 * 1024
+
+    monkeypatch.setenv("MAX_UPLOAD_MB", "not-a-number")
+    assert max_upload_bytes() == default
 
 
 def test_redact_pii_dict_scrubs_nested_fields():
