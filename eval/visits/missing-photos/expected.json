@@ -1,0 +1,116 @@
+{
+  "visit_id": "missing-photos",
+  "description": "1996 house, PV + battery + heat pump; consultant only photographed the roof overview. Every other required photo slot must be 'missing' and requested, nothing invented for cabinet, heating or HP spot.",
+  "intake": {
+    "project_scope": [
+      "pv",
+      "battery",
+      "heat_pump"
+    ]
+  },
+  "photos": {
+    "01_roof_overview.jpg": "roof_overview_1"
+  },
+  "later_photos": {},
+  "items": {
+    "building.year": {
+      "status": "filled",
+      "value": 1996
+    },
+    "building.listed": {
+      "status": "filled",
+      "value": "no"
+    },
+    "customer.owner": {
+      "status": "filled",
+      "value": "owner_resident"
+    },
+    "customer.timeline": {
+      "status": "filled",
+      "value": "2_3_months"
+    },
+    "customer.consumption_kwh": {
+      "status": "filled",
+      "value": 4200
+    },
+    "meter_cabinet.fuse_type": {
+      "status": "missing"
+    },
+    "meter_cabinet.board_material": {
+      "status": "missing"
+    },
+    "meter_cabinet.meter_type": {
+      "status": "missing"
+    },
+    "heating.type": {
+      "status": "missing"
+    },
+    "heating.age": {
+      "status": "missing"
+    },
+    "heat_pump.location_candidate": {
+      "status": "missing"
+    },
+    "photo.roof_overview_1": {
+      "status": "filled"
+    },
+    "photo.house_front": {
+      "status": "missing"
+    },
+    "photo.roof_covering_closeup": {
+      "status": "missing"
+    },
+    "photo.access_scaffolding_photo": {
+      "status": "missing"
+    },
+    "photo.hak_photo": {
+      "status": "missing"
+    },
+    "photo.main_fuse_label": {
+      "status": "missing"
+    },
+    "photo.meter_cabinet_open": {
+      "status": "missing"
+    },
+    "photo.meter_closeup": {
+      "status": "missing"
+    },
+    "photo.heater_photo": {
+      "status": "missing"
+    },
+    "photo.heater_nameplate": {
+      "status": "missing"
+    },
+    "photo.hp_spot_photo": {
+      "status": "missing"
+    }
+  },
+  "flags": [
+    {
+      "level": "medium",
+      "contains": "Missing required photo: meter_cabinet_open"
+    },
+    {
+      "level": "medium",
+      "contains": "Missing required photo: heater_photo"
+    },
+    {
+      "level": "medium",
+      "contains": "Missing required photo: hp_spot_photo"
+    },
+    {
+      "level": "medium",
+      "contains": "Missing required photo: hak_photo"
+    }
+  ],
+  "followups_include": [
+    "meter_cabinet_open",
+    "heater_photo",
+    "hp_spot_photo",
+    "hak_photo"
+  ],
+  "known_failures": [
+    "photo.hak_photo: the Reonic checklist has no house-connection-box photo item, so the pipeline raises no MISSING-PHOTO flag for it (same gap as demo-lindenweg)",
+    "customer.timeline / customer.consumption_kwh: German phrasing ('in zwei bis drei Monaten', '4.200 Kilowattstunden') is only extracted by the LLM path, not by the offline parser"
+  ]
+}
