@@ -468,6 +468,8 @@ class VisitPipeline:
         self.ai_call: Callable[..., dict] | None = None
 
         self._lock = threading.RLock()
+        # ponytail: photo ids whose AI step failed, filled outside the lock (set ops are atomic under the GIL).
+        self._analysis_failed: set[str] = set()
         self._checklists: dict[str, CompiledChecklist] = {}
         self._visits: dict[str, VisitState] = {}
 
@@ -1119,8 +1121,10 @@ class VisitPipeline:
                         "ai_layer photo fallback skipped (%s)",
                         type(fallback_exc).__name__,
                     )
+                    self._analysis_failed.add(photo_id)
                     return [], None
             log.warning("ai_layer photo step skipped (%s)", type(exc).__name__)
+            self._analysis_failed.add(photo_id)
             return [], None
 
     def _ai_transcript_candidates(
@@ -1299,6 +1303,9 @@ class VisitPipeline:
 
         with self._lock:
             state = self._get_state(visit_id)
+            if photo_id in self._analysis_failed:
+                self._analysis_failed.discard(photo_id)
+                state.analysis_failed_photos.add(photo_id)
             for cand in ai_candidates:
                 state.fact_store.add_candidate(cand)
             if ai_vision_obs is not None:
