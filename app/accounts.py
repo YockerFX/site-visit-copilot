@@ -282,7 +282,7 @@ def verify_session_token(token: str) -> Principal | None:
         return None
     if isinstance(exp, bool) or not isinstance(exp, int) or isinstance(ep, bool) or not isinstance(ep, int):
         return None
-    if exp <= _now():
+    if exp <= _now() or exp > _now() + 25 * 3600:
         return None
     user = load_users().get(sub)
     if user is None or user.disabled or user.role != role or user.epoch != ep:
@@ -320,12 +320,47 @@ class LoginRateLimiter:
     def fail(self, username: str, ip: str) -> None:
         now = _now()
         with self._lock:
+            self._record(username, ip, now)
+
+    def _record(self, username: str, ip: str, now: float) -> None:
+        for key in (f"u:{username}", f"i:{ip}"):
+            self._fails.setdefault(key, deque()).append(now)
+
+    def reserve(self, username: str, ip: str) -> float | None:
+        """Atomically check the limits and count this attempt before the slow password check.
+
+        Returns a ticket for release() on success, or None when the caller must answer 429.
+        Counting first closes the race where parallel requests all pass a separate check.
+        When the key table is full, new keys fail closed instead of going uncounted.
+        """
+        now = _now()
+        with self._lock:
             if len(self._fails) > _RATE_MAX_KEYS:
                 for key in list(self._fails):
                     self._count(key, now)
-            for key in (f"u:{username}", f"i:{ip}"):
-                if key in self._fails or len(self._fails) <= _RATE_MAX_KEYS:
-                    self._fails.setdefault(key, deque()).append(now)
+            if (
+                self._count(f"u:{username}", now) >= RATE_MAX_PER_USER
+                or self._count(f"i:{ip}", now) >= RATE_MAX_PER_IP
+            ):
+                return None
+            new_keys = sum(k not in self._fails for k in (f"u:{username}", f"i:{ip}"))
+            if len(self._fails) + new_keys > _RATE_MAX_KEYS:
+                return None
+            self._record(username, ip, now)
+            return now
+
+    def release(self, username: str, ip: str, ticket: float) -> None:
+        """Undo a reserved attempt after a successful login."""
+        with self._lock:
+            self._fails.pop(f"u:{username}", None)
+            bucket = self._fails.get(f"i:{ip}")
+            if bucket is not None:
+                try:
+                    bucket.remove(ticket)
+                except ValueError:
+                    pass
+                if not bucket:
+                    del self._fails[f"i:{ip}"]
 
     def clear_user(self, username: str) -> None:
         with self._lock:
@@ -425,7 +460,9 @@ def _client_ip(request: Request) -> str:
     # the right-most X-Forwarded-For entry: the one the trusted proxy appended, which a
     # client cannot spoof (left-most entries are client-controlled).
     if os.environ.get("TRUST_FORWARDED_FOR", "").strip() == "1":
-        forwarded = request.headers.get("X-Forwarded-For", "")
+        # getlist: a client can send its own extra header line; join all lines so the
+        # proxy-appended hop is still the right-most one
+        forwarded = ",".join(request.headers.getlist("X-Forwarded-For"))
         hops = [h.strip() for h in forwarded.split(",") if h.strip()]
         if hops:
             return hops[-1][:64]
@@ -439,16 +476,16 @@ def login(body: LoginBody, request: Request) -> Response:
         return _detail(503, "Accounts are not configured")
     username = body.username.strip().lower()
     ip = _client_ip(request)
-    if limiter.locked(username, ip):
+    ticket = limiter.reserve(username, ip)
+    if ticket is None:
         return _detail(429, "Too many attempts, try again later")
     user = load_users().get(username)
     salt, digest = (user.salt, user.hash) if user is not None else _dummy()
     password_ok = verify_password(body.password, salt, digest)
     if user is None or user.disabled or not password_ok:
-        limiter.fail(username, ip)
         log.info("Login failed.")
         return _detail(401, "Invalid username or password")
-    limiter.clear_user(username)
+    limiter.release(username, ip, ticket)
     token, exp = issue_token(user, secret)
     log.info("Login succeeded for %s.", user.username)
     return JSONResponse(

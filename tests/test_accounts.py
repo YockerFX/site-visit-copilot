@@ -600,3 +600,35 @@ def test_client_ip_ignores_forwarded_for_unless_trusted(monkeypatch):
     monkeypatch.setenv("TRUST_FORWARDED_FOR", "1")
     # the spoofable left-most hop is ignored, the proxy-appended right-most one wins
     assert _client_ip(Request(scope)) == "203.0.113.7"
+
+
+def test_limiter_reserve_counts_before_check_and_fails_closed_when_full(monkeypatch):
+    from app import accounts
+
+    lim = accounts.LoginRateLimiter()
+    tickets = [lim.reserve("plan", "1.1.1.1") for _ in range(accounts.RATE_MAX_PER_USER + 3)]
+    # reserved attempts count immediately, so parallel callers cannot overshoot the limit
+    assert sum(t is not None for t in tickets) == accounts.RATE_MAX_PER_USER
+    lim.reset()
+    t = lim.reserve("plan", "1.1.1.1")
+    lim.release("plan", "1.1.1.1", t)
+    assert lim._fails == {}
+    monkeypatch.setattr(accounts, "_RATE_MAX_KEYS", 4)
+    for i in range(2):
+        assert lim.reserve(f"user{i}", f"10.0.0.{i}") is not None
+    # table full: an unseen username/IP is refused instead of going uncounted
+    assert lim.reserve("victim", "10.9.9.9") is None
+
+
+def test_client_ip_joins_multiple_forwarded_lines(monkeypatch):
+    from starlette.requests import Request
+
+    from app.accounts import _client_ip
+
+    scope = {
+        "type": "http",
+        "headers": [(b"x-forwarded-for", b"9.9.9.1"), (b"x-forwarded-for", b"203.0.113.7")],
+        "client": ("10.0.0.1", 1234),
+    }
+    monkeypatch.setenv("TRUST_FORWARDED_FOR", "1")
+    assert _client_ip(Request(scope)) == "203.0.113.7"
