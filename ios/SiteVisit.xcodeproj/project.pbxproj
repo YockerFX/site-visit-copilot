@@ -13,8 +13,8 @@
 		67419F3FD1EF44BF8EF1831C /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2512794E1F9ECE828AF3A5A /* AppTab.swift */; };
 		514CC8AAC786110217C5D004 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A68469D6E08BA39A60C414 /* MainTabView.swift */; };
 		A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501298996E7B4838099F0955 /* SiteVisitApp.swift */; };
-		52A8685BC705F0B2AC6DA0DC /* ReonicCategoryBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8040183EAB6EEBB7528357A /* ReonicCategoryBadge.swift */; };
 		C4DDAAC64841A04019BF7BAD /* UITestLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93E0CBBA0216BF399F275F6 /* UITestLaunch.swift */; };
+		52A8685BC705F0B2AC6DA0DC /* ReonicCategoryBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8040183EAB6EEBB7528357A /* ReonicCategoryBadge.swift */; };
 		561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5288B4319D233E1CFA215B45 /* ReonicComponents.swift */; };
 		BBCED6653F67F98C80D821CB /* ReonicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DE401F217DF7439EB6F2F4 /* ReonicTheme.swift */; };
 		CEC319918330F4571C944DB3 /* AuditCaptureContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 189E364B2BE8BBC274B71D55 /* AuditCaptureContainerView.swift */; };
@@ -842,8 +842,8 @@
 				67419F3FD1EF44BF8EF1831C /* AppTab.swift in Sources */,
 				514CC8AAC786110217C5D004 /* MainTabView.swift in Sources */,
 				A214076E53F4B6891DA72348 /* SiteVisitApp.swift in Sources */,
-				52A8685BC705F0B2AC6DA0DC /* ReonicCategoryBadge.swift in Sources */,
 				C4DDAAC64841A04019BF7BAD /* UITestLaunch.swift in Sources */,
+				52A8685BC705F0B2AC6DA0DC /* ReonicCategoryBadge.swift in Sources */,
 				561E7090B1FB7E5B5A2306C5 /* ReonicComponents.swift in Sources */,
 				BBCED6653F67F98C80D821CB /* ReonicTheme.swift in Sources */,
 				CEC319918330F4571C944DB3 /* AuditCaptureContainerView.swift in Sources */,
