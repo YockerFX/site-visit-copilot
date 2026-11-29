@@ -10,25 +10,35 @@ struct AuditCaptureContainerView: View {
     @State private var isShowingChecklistOverview = false
     @State private var isShowingQuickNote = false
     @State private var quickNoteText = ""
+    @State private var isShowingAllItems = false
 
     var body: some View {
         VStack(spacing: 0) {
             persistentTopBar
 
             Group {
-                switch viewModel.mode {
-                case .auto:
-                    AutoCaptureView(
-                        viewModel: viewModel,
-                        onOpenQuickNote: { isShowingQuickNote = true },
-                        onSubmitAudit: onSubmitAudit
-                    )
-                case .manual:
-                    ManualChecklistView(
+                if !isShowingAllItems {
+                    GuidedCaptureView(
                         viewModel: viewModel,
                         focusSlotId: focusSlotId,
+                        onShowAllItems: { isShowingAllItems = true },
                         onSubmitAudit: onSubmitAudit
                     )
+                } else {
+                    switch viewModel.mode {
+                    case .auto:
+                        AutoCaptureView(
+                            viewModel: viewModel,
+                            onOpenQuickNote: { isShowingQuickNote = true },
+                            onSubmitAudit: onSubmitAudit
+                        )
+                    case .manual:
+                        ManualChecklistView(
+                            viewModel: viewModel,
+                            focusSlotId: focusSlotId,
+                            onSubmitAudit: onSubmitAudit
+                        )
+                    }
                 }
             }
         }
@@ -36,6 +46,11 @@ struct AuditCaptureContainerView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task {
+            if let focusSlotId,
+               let slot = viewModel.checklist.allSlots.first(where: { $0.id == focusSlotId }),
+               slot.kind != .photo {
+                isShowingAllItems = true
+            }
             await viewModel.loadPersistedSession()
             await viewModel.startCameraPipeline()
             if let focusSlotId,
@@ -84,43 +99,11 @@ struct AuditCaptureContainerView: View {
 
     private var persistentTopBar: some View {
         HStack(spacing: 10) {
-            Button {
-                onSaveAndExit()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.subheadline.weight(.bold))
-                    Text("Save & Exit")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .foregroundStyle(ReonicTheme.Colors.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
+            if isShowingAllItems {
+                allItemsTopBarContent
+            } else {
+                guidedTopBarContent
             }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 4)
-
-            modeSegmentedControl
-
-            Spacer(minLength: 4)
-
-            Button {
-                isShowingChecklistOverview = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "checklist")
-                        .font(.caption.weight(.bold))
-                    Text("\(viewModel.checklist.completedRequiredCount) / \(viewModel.checklist.totalRequiredCount)")
-                        .font(.subheadline.weight(.bold))
-                }
-                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -128,6 +111,83 @@ struct AuditCaptureContainerView: View {
         .overlay(alignment: .bottom) {
             Divider()
         }
+    }
+
+    @ViewBuilder
+    private var guidedTopBarContent: some View {
+        saveAndExitButton
+
+        Spacer(minLength: 4)
+
+        Button {
+            isShowingAllItems = true
+        } label: {
+            Label("All items", systemImage: "list.bullet")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var allItemsTopBarContent: some View {
+        Button {
+            isShowingAllItems = false
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.subheadline.weight(.bold))
+                Text("Guided")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back to guided capture")
+
+        Spacer(minLength: 4)
+
+        modeSegmentedControl
+
+        Spacer(minLength: 4)
+
+        Button {
+            isShowingChecklistOverview = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "checklist")
+                    .font(.caption.weight(.bold))
+                Text("\(viewModel.checklist.completedRequiredCount) / \(viewModel.checklist.totalRequiredCount)")
+                    .font(.subheadline.weight(.bold))
+            }
+            .foregroundStyle(ReonicTheme.Colors.accentIndigo)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(ReonicTheme.Colors.accentIndigoTint))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var saveAndExitButton: some View {
+        Button {
+            onSaveAndExit()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.subheadline.weight(.bold))
+                Text("Save & Exit")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(ReonicTheme.Colors.textPrimary)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ReonicTheme.Colors.neutralTint))
+        }
+        .buttonStyle(.plain)
     }
 
     private var modeSegmentedControl: some View {

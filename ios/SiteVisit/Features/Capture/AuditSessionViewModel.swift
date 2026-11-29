@@ -158,6 +158,19 @@ final class AuditSessionViewModel {
         }
     }
 
+    /// Guided capture skips the preview step: the photo lands in the slot Uwe was told to shoot.
+    @discardableResult
+    func captureIntoSlot(slotId: String) async -> Bool {
+        do {
+            let jpegData = try await _cameraService.captureStillPhoto()
+            await captureManualPhoto(jpegData: jpegData, for: slotId)
+            return checklist.allSlots.first(where: { $0.id == slotId })?.capturedPhotoIds.isEmpty == false
+        } catch {
+            activeErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func handleAutoCapturedPhoto(
         jpegData: Data,
         slotId: String? = nil,
