@@ -75,12 +75,8 @@ actor DefaultOfflineQueueService: OfflineQueueService {
         await ensureLoaded()
         try ImageHygiene.validateFilename(filename)
 
-        let sanitizedData: Data
-        if let cleaned = try? ImageHygiene.sanitizeJPEG(data: jpegData) {
-            sanitizedData = cleaned
-        } else {
-            sanitizedData = jpegData
-        }
+        // Fail closed: a photo whose EXIF/GPS cannot be stripped is never stored or uploaded (CLAUDE.md 5.1.4).
+        let sanitizedData = try ImageHygiene.sanitizeJPEG(data: jpegData)
 
         let clientId = UUID().uuidString
         let fileURL = try await store.writeMedia(data: sanitizedData, clientId: clientId, fileExtension: "jpg")
