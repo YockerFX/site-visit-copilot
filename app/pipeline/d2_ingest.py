@@ -1657,10 +1657,14 @@ class D2Ingestor:
                 or "denkmalschutz" in low
                 or "listed" in prev_text
                 or "heritage" in prev_text
+                or "denkmalschutz" in prev_text
             ):
-                if re.search(r"\b(?:not listed|no,?\s*no\.?\s*not listed|not heritage|no heritage)\b", low) or (
-                    ("listed" in prev_text or "heritage" in prev_text) and re.match(r"^no\b", low)
-                ):
+                prev_asks_listed = any(t in prev_text for t in ("listed", "heritage", "denkmalschutz"))
+                if re.search(
+                    r"\b(?:not listed|no,?\s*no\.?\s*not listed|not heritage|no heritage"
+                    r"|keine?n?\s+denkmalschutz|nicht\s+(?:unter\s+)?denkmal\w*|denkmalschutz ist\b.*\bkein thema)\b",
+                    low,
+                ) or (prev_asks_listed and re.match(r"^(?:no|nein)\b", low)):
                     _emit(
                         key="building.is_listed_heritage",
                         value="No",
@@ -1669,8 +1673,9 @@ class D2Ingestor:
                         role=role,
                         confidence=0.90,
                     )
-                elif re.search(r"\b(?:is listed|heritage[- ]protected|under heritage|denkmalschutz)\b", low) or (
-                    ("listed" in prev_text or "heritage" in prev_text) and re.match(r"^yes\b", low)
+                elif not low.rstrip().endswith("?") and (
+                    re.search(r"\b(?:is listed|heritage[- ]protected|under heritage|denkmalschutz)\b", low)
+                    or (prev_asks_listed and re.match(r"^(?:yes|ja)\b", low))
                 ):
                     _emit(
                         key="building.is_listed_heritage",

@@ -43,9 +43,6 @@ the eval prints every miss of the current run.
 
 Seen in `--fast` (2026-11-29):
 
-- `building.listed` is extracted as **Yes** from negated German sentences ("Nein, kein
-  Denkmalschutz", demo-lindenweg and missing-photos): the offline parser matches the keyword and
-  misses the negation. Wrong answer with transcript evidence.
 - `KFW458-UMFELD` raises a critical flag on `missing-photos` (1996 house) that no expected flag
   covers: counted as a false positive.
 - No MISSING-PHOTO flag for the house connection box (HAK): the Reonic checklist has no HAK photo
