@@ -132,6 +132,7 @@ function provenanceToEvidence(visitId: string, badges: ProvenanceBadge[]): Evide
       url: b.photo_id ? getVisitPhotoUrl(visitId, b.photo_id) : undefined,
       photoId: b.photo_id,
       timestamp: formatSeconds(b.time_seconds),
+      segment: Number(/:seg(\d+)$/.exec(b.source_id)?.[1] ?? NaN) || undefined,
       speaker: b.speaker ?? undefined,
       quote: b.quote ?? undefined,
       text: b.label,
@@ -217,14 +218,14 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
           blockId,
           segment: segment.name,
           label: item.title,
-          description: item.description,
+          description: plainText(item.description),
           type: item.item_type,
           options: item.item_type === 'Radio' ? item.parts.map((p) => p.label) : undefined,
           value: extractItemDisplayValue(item),
           status: mappedStatus,
           confidence: item.confidence ?? null,
           evidence,
-          note: item.description || undefined,
+          note: plainText(item.description) || undefined,
           source: item.locked_by_user ? 'user' : 'pipeline',
           lockedByUser: item.locked_by_user,
           canonicalKey: item.canonical_key ?? null,
@@ -251,7 +252,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
               label: part.label || item.title,
               blockName: block.name,
               required: part.required,
-              hint: item.description || segment.name,
+              hint: plainText(item.description) || segment.name,
             })
             for (const attId of part.attachment_ids) {
               if (!photoMap.has(attId)) {
@@ -269,7 +270,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
                       ? ['Neuaufnahme empfohlen']
                       : [],
                   },
-                  aiSummary: item.description || part.label,
+                  aiSummary: plainText(item.description) || part.label,
                   linkedItemIds: [item.item_id],
                   bbox: photoBboxById.get(attId) ?? null,
                 })
@@ -378,7 +379,7 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
 
   return {
     id: view.visit_id,
-    orderNumber: `V-${view.visit_id.slice(-4).toUpperCase()}`,
+    orderNumber: shortOrderNumber(view.visit_id),
     title: displayTitle,
     createdAtLabel: scheduledLabel || fallbackCreatedLabel,
     sourceLabel: `Live Backend · rev ${view.visit_revision}`,
@@ -480,4 +481,16 @@ export function mapChecklistYToVisitRecord(view: ChecklistYView): VisitRecord {
     postVisitAction: view.post_visit_action,
     homeownerFollowupDraft: view.homeowner_followup_draft,
   }
+}
+
+// Stable 4-digit label per visit id; slice(-4) collided for demo-lindenweg / demo-kastanienweg.
+function shortOrderNumber(visitId: string): string {
+  let h = 0
+  for (const ch of visitId) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return `V-${1000 + (h % 9000)}`
+}
+
+// Reonic template descriptions carry markdown/HTML (**, <mark>); React would show them raw.
+function plainText(text: string | null | undefined): string {
+  return (text ?? '').replace(/<[^>]*>/g, '').replace(/\*\*|__/g, '').trim()
 }

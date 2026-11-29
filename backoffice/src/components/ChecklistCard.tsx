@@ -20,7 +20,12 @@ import {
 import { cn } from '@/lib/utils'
 import { ConflictSideBySide } from '@/components/ConflictSideBySide'
 import { isHakItem } from '@/lib/checklistYAdapter'
-import { conflictChoiceFor, type ConflictSide } from '@/lib/conflictChoice'
+import {
+  conflictChoiceFor,
+  evidenceSourceLabel,
+  isSpokenEvidence,
+  type ConflictSide,
+} from '@/lib/conflictChoice'
 import type { ItemPatchRequest, ReviewReason } from '@/types/reonic-contracts'
 import type { ChecklistBlock, ChecklistItem, EvidenceItem, ItemStatus } from '@/types/visit'
 
@@ -381,7 +386,9 @@ export function ChecklistCard({
                                     title={
                                       primaryEv.type === 'photo'
                                         ? `Foto-Beleg öffnen (${primaryEv.file ?? 'Foto'})`
-                                        : `Gesprächszitat öffnen (${primaryEv.timestamp ?? 'Transkript'})`
+                                        : isSpokenEvidence(primaryEv)
+                                          ? `Gesprächszitat öffnen (${primaryEv.timestamp ?? 'Transkript'})`
+                                          : `Beleg öffnen (${evidenceSourceLabel(primaryEv)})`
                                     }
                                   >
                                     {primaryEv.type === 'photo' ? (

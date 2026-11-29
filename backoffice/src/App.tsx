@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { AlertCircle, Circle, Sparkles } from 'lucide-react'
 import { DEMO_IDS } from '@/data/demoIds'
-import { DEFERRED_HAK_PHOTO, INITIAL_VISITS, TEAM_OWNERS } from '@/data/demoVisits'
+import { DEFERRED_HAK_PHOTO, INITIAL_VISITS } from '@/data/demoVisits'
 import {
   ApiClientError,
   createPhotoRequest,
@@ -45,11 +45,9 @@ import { PhotoSlotsCard } from '@/components/PhotoSlotsCard'
 import { BlocksAndTimeline } from '@/components/BlocksAndTimeline'
 import { RightSidebar } from '@/components/RightSidebar'
 import { EvidenceModal } from '@/components/EvidenceModal'
-import { CopilotBar } from '@/components/CopilotBar'
 import { D1IntakeModal } from '@/components/D1IntakeModal'
 import {
   EvalScorecardModal,
-  FollowUpModal,
   HouseBriefModal,
   ReonicExportModal,
   VisitListDrawer,
@@ -69,8 +67,6 @@ import type {
   EvidenceItem,
   VisitFlag,
   VisitRecord,
-  VisitReviewStatus,
-  WorkflowStageId,
   WorkspaceRoleView,
 } from '@/types/visit'
 
@@ -212,6 +208,13 @@ function hydrateDemoVisits(): VisitRecord[] {
   })
 }
 
+// Timeline events created in this session (photo requests, retakes; ids "ev-") are client-side
+// only; keep them when a server refetch replaces the visit.
+function keepLocalWorkspace(curr: VisitRecord, fresh: VisitRecord): VisitRecord {
+  const localEvents = curr.timeline.filter((e) => e.id.startsWith('ev-'))
+  return { ...fresh, timeline: [...localEvents, ...fresh.timeline] }
+}
+
 function nowTimeString(): string {
   const now = new Date()
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -235,7 +238,6 @@ function App() {
 
   const [visitListOpen, setVisitListOpen] = useState(false)
   const [newVisitOpen, setNewVisitOpen] = useState(false)
-  const [followUpOpen, setFollowUpOpen] = useState(false)
   const [evalModalOpen, setEvalModalOpen] = useState(false)
   const [houseBriefOpen, setHouseBriefOpen] = useState(false)
   const [exportModalPayload, setExportModalPayload] = useState<ReonicStrictExport | null>(null)
@@ -414,7 +416,7 @@ function App() {
       fetchChecklistY(event.visit_id)
         .then((fresh) => {
           const mapped = mapChecklistYToVisitRecord(fresh)
-          updateVisitById(event.visit_id, () => mapped)
+          updateVisitById(event.visit_id, (curr) => keepLocalWorkspace(curr, mapped))
           if (event.message) notify(event.message)
         })
         .catch(() => {
@@ -493,7 +495,9 @@ function App() {
     if (!isBackendConfigured() || !target?.isLiveBackend) return
     fetchChecklistY(targetId)
       .then((fresh) => {
-        updateVisitById(targetId, () => mapChecklistYToVisitRecord(fresh))
+        updateVisitById(targetId, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
       })
       .catch((err: unknown) => {
         console.warn('live visit refresh failed', err instanceof Error ? err.message : err)
@@ -511,115 +515,8 @@ function App() {
     refreshLiveVisitIfConfigured(nextId)
   }
 
-  function handleChangeOwner(ownerId: string) {
-    const nextOwner = TEAM_OWNERS.find((o) => o.id === ownerId)
-    if (!nextOwner) return
-    const now = nowTimeString()
 
-    updateCurrentVisit((curr) => {
-      const nextStage: WorkflowStageId =
-        nextOwner.role === 'support'
-          ? 'cs_clarification'
-          : nextOwner.role === 'planner'
-            ? 'planner_review'
-            : nextOwner.role === 'sales'
-              ? 'offer_ready'
-              : curr.workflowStage
-      return {
-        ...curr,
-        currentOwnerId: ownerId,
-        workflowStage: nextStage,
-        lastActivityLabel: `${nextOwner.name} · ${now}`,
-        timeline: [
-          {
-            id: `ev-${Date.now()}`,
-            dateGroup: todayGroupLabel(),
-            time: now,
-            kind: 'action',
-            role: nextOwner.role,
-            author: 'Übergabe',
-            text: `Fall an ${nextOwner.name} (${nextOwner.roleLabel}) übergeben.`,
-          },
-          ...curr.timeline,
-        ],
-      }
-    })
-    notify(`Übergeben an ${nextOwner.name}`)
-  }
 
-  function handleChangeWorkflowStage(stage: WorkflowStageId) {
-    const stageNames: Record<WorkflowStageId, string> = {
-      onsite_capture: 'Vor-Ort',
-      ai_check: 'KI-Check',
-      cs_clarification: 'Klärung',
-      planner_review: 'Planung',
-      offer_ready: 'Angebot',
-    }
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      workflowStage: stage,
-      reviewStatus: stage === 'offer_ready' ? 'approved' : curr.reviewStatus,
-      lastActivityLabel: `${stageNames[stage]} · ${now}`,
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: stage === 'cs_clarification' ? 'support' : 'planner',
-          text: `Status auf „${stageNames[stage]}“ gesetzt.`,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(`Phase: ${stageNames[stage]}`)
-  }
-
-  function handleChangeReviewStatus(status: VisitReviewStatus) {
-    const labelMap: Record<VisitReviewStatus, string> = {
-      approved: 'Für Angebot freigegeben',
-      in_clarification: 'An Customer Support übergeben',
-      needs_review: 'Wieder auf offen gesetzt',
-    }
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      reviewStatus: status,
-      workflowStage:
-        status === 'approved'
-          ? 'offer_ready'
-          : status === 'in_clarification'
-            ? 'cs_clarification'
-            : 'planner_review',
-      currentOwnerId:
-        status === 'approved'
-          ? 'sales-jonas'
-          : status === 'in_clarification'
-            ? 'cs-lisa'
-            : 'planner-christoph',
-      nextActionSummary:
-        status === 'approved'
-          ? 'Technisch freigegeben — bereit für das Angebot in Reonic.'
-          : status === 'in_clarification'
-            ? 'Customer Support klärt offene Punkte mit dem Kunden.'
-            : 'Planung prüft offene Hinweise und gibt den Besuch frei.',
-      lastActivityLabel: `M. Weber · ${now}`,
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'planner',
-          author: 'M. Weber (Planung)',
-          text: `${labelMap[status]}.`,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(labelMap[status])
-  }
 
   // Contract-compliant item-scoped PATCH (expected_item_revision + Idempotency-Key + lock/unlock/sign/N/A)
   async function handlePatchItem(
@@ -644,7 +541,9 @@ function App() {
       try {
         await patchChecklistItem(visit.id, item.id, requestPayload)
         const fresh = await fetchChecklistY(visit.id)
-        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
         setApiBannerError(null)
         notify('Änderung gespeichert (Live Backend)')
         return
@@ -654,7 +553,9 @@ function App() {
             `Revisionskonflikt (409) bei „${item.label}“ — lade aktuellen Stand neu.`,
           )
           const fresh = await fetchChecklistY(visit.id).catch(() => null)
-          if (fresh) updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+          if (fresh) updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
           return
         }
         setApiBannerError(
@@ -951,7 +852,7 @@ function App() {
         const updatedFlag = res.flag
         const fresh = await fetchChecklistY(visit.id)
         const mappedFresh = mapChecklistYToVisitRecord(fresh)
-        updateVisitById(visit.id, () => mappedFresh)
+        updateVisitById(visit.id, (curr) => keepLocalWorkspace(curr, mappedFresh))
 
         // Trigger D3 flywheel highlight flash cleanly for both direct FlagView and wrapped responses.
         const flashedIds = new Set<string>()
@@ -1039,9 +940,16 @@ function App() {
   }
 
   function handleD3CardDisposition(card: D3InsightCard, outcome: 'confirmed' | 'dismissed') {
-    const linkedFlag = visit.flags.find(
-      (f) => f.d3FactId === card.d3_fact_id || card.linked_item_ids.includes(f.itemId),
-    )
+    // Backend flags carry no d3_fact_id but embed its slug (d3:VDE4100-APZ-RFZ -> ..._vde4100_apz_rfz_...).
+    // The item-id fallback only looks at open flags, else every meter-cabinet card hits the first flag.
+    const factSlug = card.d3_fact_id
+      .replace(/^d3:/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+    const linkedFlag =
+      visit.flags.find((f) => f.d3FactId === card.d3_fact_id) ??
+      (factSlug ? visit.flags.find((f) => f.id.includes(factSlug)) : undefined) ??
+      visit.flags.find((f) => !f.resolved && card.linked_item_ids.includes(f.itemId))
     if (linkedFlag) {
       void handlePatchFlagStatus(
         linkedFlag.id,
@@ -1086,7 +994,9 @@ function App() {
       const file = new File([blob], '08_hak_service_connection_box.jpg', { type: 'image/jpeg' })
       await uploadVisitPhoto(visit.id, file, DEMO_IDS.hakReonicPartId)
       const fresh = await fetchChecklistY(visit.id)
-      updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+      updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
       setApiBannerError(null)
       notify('HAK-Foto hochgeladen, Checkliste neu berechnet (Live Backend)')
     } catch (err) {
@@ -1178,7 +1088,9 @@ function App() {
       try {
         await uploadVisitPhoto(visit.id, file)
         const fresh = await fetchChecklistY(visit.id)
-        updateVisitById(visit.id, () => mapChecklistYToVisitRecord(fresh))
+        updateVisitById(visit.id, (curr) =>
+          keepLocalWorkspace(curr, mapChecklistYToVisitRecord(fresh)),
+        )
         notify(`Foto „${file.name}“ hochgeladen (EXIF bereinigt)`)
         return
       } catch (err) {
@@ -1222,36 +1134,13 @@ function App() {
     notify(`Foto „${file.name}“ hinzugefügt`)
   }
 
-  function handleLogCustomerOutreach(channel: 'sms' | 'email' | 'phone', message: string) {
-    const now = nowTimeString()
-    const channelLabel =
-      channel === 'sms' ? 'SMS-Link' : channel === 'email' ? 'E-Mail' : 'Telefonat'
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
-      customer: {
-        ...curr.customer,
-        lastContactedLabel: `${channelLabel} heute ${now}`,
-      },
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'support',
-          author: 'Lisa (CS)',
-          text: `${channelLabel} an ${curr.customer.name} dokumentiert.`,
-          detailLabel: 'Nachricht anzeigen',
-          detailContent: message,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(`${channelLabel} protokolliert`)
-  }
 
   function handleRequestRetake(flag: VisitFlag) {
+    const item = visit.items.find((i) => i.id === flag.itemId)
+    if (item) {
+      void handleRequestPhoto(item)
+      return
+    }
     const now = nowTimeString()
     updateCurrentVisit((curr) => ({
       ...curr,
@@ -1271,115 +1160,8 @@ function App() {
     notify('Neuaufnahme angefordert')
   }
 
-  function handleAddExtraBlock(blockId: string) {
-    const targetBlock = visit.availableExtraBlocks.find((b) => b.id === blockId)
-    if (!targetBlock) return
-    const now = nowTimeString()
 
-    const extraItems: ChecklistItem[] =
-      blockId === 'wallbox'
-        ? [
-            {
-              id: 'wallbox_power',
-              blockId: 'wallbox',
-              segment: 'Wallbox',
-              label: 'Gewünschte Ladeleistung',
-              type: 'Radio',
-              options: ['11 kW', '22 kW'],
-              value: null,
-              status: 'missing',
-              confidence: null,
-              source: 'pipeline',
-              itemRevision: 1,
-              visible: true,
-              syncState: 'synced',
-              evidence: [],
-            },
-          ]
-        : [
-            {
-              id: 'scaffold_street_permit',
-              blockId: 'scaffold_special',
-              segment: 'Gerüstbau',
-              label: 'Gehwegsperrung nötig?',
-              type: 'Radio',
-              options: ['Nein', 'Ja'],
-              value: null,
-              status: 'missing',
-              confidence: null,
-              source: 'pipeline',
-              itemRevision: 1,
-              visible: true,
-              syncState: 'synced',
-              evidence: [],
-            },
-          ]
 
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      blocks: [...curr.blocks, { ...targetBlock, active: true }],
-      availableExtraBlocks: curr.availableExtraBlocks.map((b) =>
-        b.id === blockId ? { ...b, active: true } : b,
-      ),
-      items: [...curr.items, ...extraItems],
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'planner',
-          text: `Block „${targetBlock.name}“ hinzugefügt.`,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(`Block „${targetBlock.name}“ hinzugefügt`)
-  }
-
-  function handleAddComment(text: string, role: 'planner' | 'support') {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'comment',
-          role,
-          author: role === 'planner' ? 'M. Weber' : 'Lisa (CS)',
-          text,
-        },
-        ...curr.timeline,
-      ],
-    }))
-  }
-
-  function handleSendFollowUp(recipient: 'uwe' | 'customer', message: string) {
-    const now = nowTimeString()
-    const targetLabel = recipient === 'uwe' ? 'Uwe (iOS App)' : visit.customer.name
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      reviewStatus: curr.reviewStatus === 'approved' ? 'approved' : 'in_clarification',
-      workflowStage: curr.reviewStatus === 'approved' ? 'offer_ready' : 'cs_clarification',
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'support',
-          author: 'Lisa (CS)',
-          text: `Nachforderung an ${targetLabel} gesendet.`,
-          detailLabel: 'Nachricht anzeigen',
-          detailContent: message,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify(`Nachforderung an ${targetLabel} gesendet`)
-  }
 
   async function handleExportJson() {
     let payload: ReonicStrictExport
@@ -1433,24 +1215,6 @@ function App() {
     }
   }
 
-  function handleCreateOfferDraft() {
-    const now = nowTimeString()
-    updateCurrentVisit((curr) => ({
-      ...curr,
-      timeline: [
-        {
-          id: `ev-${Date.now()}`,
-          dateGroup: todayGroupLabel(),
-          time: now,
-          kind: 'action',
-          role: 'sales',
-          text: `Angebots-Entwurf (${curr.customer.projectCode}) in Reonic vorbereitet.`,
-        },
-        ...curr.timeline,
-      ],
-    }))
-    notify('Angebots-Entwurf vorbereitet')
-  }
 
   function handleJumpToItem(itemId: string) {
     if (roleView === 'support') setRoleView('overview')
@@ -1487,17 +1251,15 @@ function App() {
         onOpenVisitList={() => setVisitListOpen(true)}
         onOpenNewVisitModal={() => setNewVisitOpen(true)}
         onNavigateVisit={handleNavigateVisit}
-        onOpenFollowUpModal={() => setFollowUpOpen(true)}
         onExportJson={() => void handleExportJson()}
         onDownloadSyncPack={() => void handleDownloadSyncPack()}
-        onRerunPipeline={() =>
-          triggerIncrementalPipeline(['triage', 'facts', 'fill', 'crosscheck'], () =>
-            notify('Pipeline aktualisiert'),
-          )
-        }
         onOpenEvalModal={() => setEvalModalOpen(true)}
-        onCreateOfferDraft={handleCreateOfferDraft}
         onResetDemo={() => {
+          // Live mode: reload from the backend; never swap the real visits for static demo data.
+          if (isBackendConfigured()) {
+            window.location.reload()
+            return
+          }
           setVisits(hydrateDemoVisits())
           setActiveVisitId(INITIAL_VISITS[0].id)
           setEditMode(false)
@@ -1595,9 +1357,6 @@ function App() {
               visit={visit}
               hasHakPhoto={hasHakPhoto}
               isRerunning={isRerunning}
-              onChangeReviewStatus={handleChangeReviewStatus}
-              onChangeOwner={handleChangeOwner}
-              onChangeWorkflowStage={handleChangeWorkflowStage}
               onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
               onSimulateHakPhoto={handleSimulateHakPhoto}
               onRequestRetake={handleRequestRetake}
@@ -1626,11 +1385,6 @@ function App() {
               <CustomerSupportPanel
                 visit={visit}
                 hasHakPhoto={hasHakPhoto}
-                onLogCustomerOutreach={handleLogCustomerOutreach}
-                onHandoffToPlanner={() => {
-                  handleChangeOwner('planner-christoph')
-                  setRoleView('overview')
-                }}
                 onSimulateHakPhoto={handleSimulateHakPhoto}
                 onNotify={notify}
               />
@@ -1663,30 +1417,12 @@ function App() {
             />
 
             <BlocksAndTimeline
-              availableExtraBlocks={visit.availableExtraBlocks}
               timeline={visit.timeline}
-              onAddExtraBlock={handleAddExtraBlock}
-              onAddComment={handleAddComment}
             />
           </div>
 
           <RightSidebar
             visit={visit}
-            onUpdateNotes={(notes) => {
-              updateCurrentVisit((curr) => ({ ...curr, notes }))
-              notify('Notiz gespeichert')
-            }}
-            onAddTag={(tag) => {
-              updateCurrentVisit((curr) =>
-                curr.tags.includes(tag) ? curr : { ...curr, tags: [...curr.tags, tag] },
-              )
-            }}
-            onRemoveTag={(tag) => {
-              updateCurrentVisit((curr) => ({
-                ...curr,
-                tags: curr.tags.filter((t) => t !== tag),
-              }))
-            }}
             onExportJson={() => void handleExportJson()}
             onOpenHouseBrief={() => setHouseBriefOpen(true)}
             onNotify={notify}
@@ -1694,12 +1430,6 @@ function App() {
         </div>
       </main>
 
-      <CopilotBar
-        visit={visit}
-        onOpenEvalModal={() => setEvalModalOpen(true)}
-        onOpenFollowUpModal={() => setFollowUpOpen(true)}
-        onResolveHotWaterWithPhoto={handleResolveHotWaterWithPhoto}
-      />
 
       {toast && (
         <div
@@ -1738,12 +1468,6 @@ function App() {
         onCreateVisit={handleCreateVisitFromD1}
       />
 
-      <FollowUpModal
-        open={followUpOpen}
-        visit={visit}
-        onSend={handleSendFollowUp}
-        onClose={() => setFollowUpOpen(false)}
-      />
 
       <EvalScorecardModal open={evalModalOpen} onClose={() => setEvalModalOpen(false)} />
 
