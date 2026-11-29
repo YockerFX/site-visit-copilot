@@ -2,7 +2,7 @@
 
 > **Owner:** Matteo Mio (`app/contracts/eval_fixture.py` + `app/pipeline/eval.py` + `app/security.py`)
 > **Consumer:** **Chris** (4 Golden Synthetic Demo Visits + Aikido "Most Secure Build" + Pitch Visuals)
-> **Validators in Python:** [`app/contracts/eval_fixture.py`](../app/contracts/eval_fixture.py) (`EvalVisitManifest`, `ExpectedChecklistFixture`, `ExpectedFlagsFixture`, `GoldCalibrationFixture`)
+> **Validators in Python:** [`app/contracts/eval_fixture.py`](../../app/contracts/eval_fixture.py) (`EvalVisitManifest`, `ExpectedChecklistFixture`, `ExpectedFlagsFixture`, `GoldCalibrationFixture`)
 
 ---
 
@@ -145,7 +145,7 @@ uv run python -m app.pipeline.eval --fixtures fixtures/visits --gold fixtures/go
 
 ## 4. Aikido Security Compliance Checklist ("Most Secure Build" — 0 Findings Target)
 
-- [ ] **Lockfile & CVEs:** Always run `uv lock --check`, `uv sync --frozen`, and `uvx pip-audit` (enforced in [`.github/workflows/security.yml`](../.github/workflows/security.yml)). Never use unpinned `requirements.txt` or AGPL packages (we cut `open-mastr` specifically to avoid AGPLv3+).
+- [ ] **Lockfile & CVEs:** Always run `uv lock --check`, `uv sync --frozen`, and `uvx pip-audit` (enforced in [`.github/workflows/security.yml`](../../.github/workflows/security.yml)). Never use unpinned `requirements.txt` or AGPL packages (we cut `open-mastr` specifically to avoid AGPLv3+).
 - [ ] **SAST (`ruff` + Bandit `S` rules):** Run `uv run ruff check .` before every push. Zero `shell=True`, zero `eval`/`exec`, zero `yaml.load()`, 100% parameterized ClickHouse SQL (`{param:Type}` — zero f-strings in SQL).
 - [ ] **Upload & Header Hardening (`app/security.py`):** Magic-byte + extension verification (`15 MiB` images/PDF, `25 MiB` audio), UUID-only upload filenames, rejects `._*` AppleDouble sidecars, explicit CORS (`ALLOWED_ORIGINS`, never `*`), and `Permissions-Policy: camera=(self), microphone=(self), geolocation=()`.
 - [ ] **Secrets Hygiene:** Verify `git ls-files` never tracks `.env`, `local.env`, or `data_reonic_big_hack/`. Keep placeholders only in `.env.example` (no realistic high-entropy fake keys!). Install pre-commit hook via `./scripts/install-aikido-hook.sh`.

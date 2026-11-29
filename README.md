@@ -203,7 +203,7 @@ CLICKHOUSE_MODE=fallback MOCK_GEMINI=0 uv run --env-file .env python -m eval.ab_
 - **`app/clients/gemini.py`** — `gemini-decision-1` (`v1beta`) & `gemini-3.8-flash` client with encrypted cache
 - **`backoffice/`** — React/Vite/Tailwind/shadcn Backoffice Review UI
 - **`data_seed/` & `fixtures/`** — Open-data fallback seeds, provenance docs, golden visits & 32-fact gold calibration
-- **`docs/`** — [`FRONTEND_HANDOFF.md`](docs/FRONTEND_HANDOFF.md), [`CHRIS_FIXTURE_HANDOFF.md`](docs/CHRIS_FIXTURE_HANDOFF.md), [`DECISIONS.md`](docs/DECISIONS.md)
+- **`docs/`** — [index](docs/README.md), [`DECISIONS.md`](docs/DECISIONS.md), [`WORKFLOW.md`](docs/WORKFLOW.md); superseded handoff notes in [`docs/archive/`](docs/archive/)
 
 ---
 
