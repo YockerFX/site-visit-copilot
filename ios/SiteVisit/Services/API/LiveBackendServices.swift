@@ -180,6 +180,7 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         let processed = try await client.postEmptyBody(
             processURL,
             idempotencyKey: "process-\(visitId)-\(UUID().uuidString)",
+            timeoutInterval: 180,
             as: ProcessVisitResponseDTO.self
         )
         DebugLog.log("Submit", "step 4 done: processed=\(processed.processed_photo_ids.count) failed=\(processed.failed_photo_ids.count)")

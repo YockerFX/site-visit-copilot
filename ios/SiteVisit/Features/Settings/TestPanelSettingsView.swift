@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct TestPanelSettingsView: View {
     @Bindable var container: AppContainer
@@ -9,6 +10,7 @@ struct TestPanelSettingsView: View {
     @State private var isFlushingQueue = false
     @State private var statusBanner: String?
     @State private var showExperimentalAI = false
+    @State private var isShowingModelFilePicker = false
 
     var body: some View {
         NavigationStack {
@@ -22,6 +24,20 @@ struct TestPanelSettingsView: View {
             .navigationBarTitleDisplayMode(.large)
             .task {
                 await container.refreshSyncSnapshot()
+            }
+            .fileImporter(
+                isPresented: $isShowingModelFilePicker,
+                allowedContentTypes: [.data, .item],
+                allowsMultipleSelection: false
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    if let url = urls.first {
+                        container.gemmaModelManager.selectCustomModelFile(url)
+                    }
+                case .failure(let error):
+                    statusBanner = "Model picker error: \(error.localizedDescription)"
+                }
             }
         }
     }
@@ -44,7 +60,7 @@ struct TestPanelSettingsView: View {
                     Text("Backend URL")
                         .font(.caption)
                         .foregroundStyle(ReonicTheme.Colors.textSecondary)
-                    TextField("https://svc-backend-4ejqoufb3a-ey.a.run.app", text: Binding(
+                    TextField(AppConfig.defaultBaseURLString, text: Binding(
                         get: { container.config.backendBaseURLString },
                         set: { container.config.backendBaseURLString = $0 }
                     ))
@@ -90,6 +106,19 @@ struct TestPanelSettingsView: View {
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             .accessibilityIdentifier("settings.saveToken")
+                        } else if container.config.apiTokenSourceLabel == "Saved in Keychain" {
+                            Button("Clear", role: .destructive) {
+                                do {
+                                    try container.config.clearAPIToken()
+                                    connectionStatusText = "Keychain token cleared"
+                                    connectionStatusOK = nil
+                                } catch {
+                                    connectionStatusText = error.localizedDescription
+                                    connectionStatusOK = false
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                         }
                     }
                 }
@@ -233,8 +262,32 @@ struct TestPanelSettingsView: View {
                 if container.config.aiEnginePreference == .gemmaLiteRT || container.config.aiEnginePreference == .auto {
                     let mgr = container.gemmaModelManager
                     LabeledContent("Gemma 4 E2B Model") {
-                        Text(mgr.isModelInstalled ? "Installed" : "Not downloaded")
+                        Text(mgr.isModelInstalled ? mgr.modelSizeLabel : "Not downloaded")
                             .foregroundStyle(mgr.isModelInstalled ? ReonicTheme.Colors.success : ReonicTheme.Colors.textSecondary)
+                    }
+
+                    if !mgr.modelLocationLabel.isEmpty {
+                        LabeledContent("Model File", value: mgr.modelLocationLabel)
+                    }
+
+                    if let msg = mgr.statusMessage {
+                        Text(msg)
+                            .font(.footnote)
+                            .foregroundStyle(ReonicTheme.Colors.textSecondary)
+                    }
+
+                    Button("Select Model File from Files...") {
+                        isShowingModelFilePicker = true
+                    }
+
+                    Button("Rescan App Documents") {
+                        mgr.rescanForModel()
+                    }
+
+                    if mgr.hasCustomModelSelection {
+                        Button("Clear Custom Model Path", role: .destructive) {
+                            mgr.clearCustomModelFile()
+                        }
                     }
 
                     if !mgr.isModelInstalled {
