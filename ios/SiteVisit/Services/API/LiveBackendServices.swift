@@ -70,6 +70,19 @@ final class LiveBackendServices: VisitRepository, ChecklistService, AuditSyncSer
         draftFacts: [OnDeviceDraftFact]
     ) async throws -> VerificationResult {
         let baseURL = await client.currentBaseURL()
+        // Photo bytes go up first (the sync batch only carries metadata), so the backend can run
+        // vision on them; the photo id doubles as idempotency key, so a retry does not duplicate.
+        let uploadURL = APIEndpoints.uploadPhoto(baseURL: baseURL, visitId: visitId)
+        for photo in photos {
+            let data = try Data(contentsOf: photo.resolvedFileURL)
+            try await client.uploadJPEG(
+                uploadURL,
+                jpegData: data,
+                filename: "\(photo.id).jpg",
+                hintPartId: photo.slotId,
+                idempotencyKey: "ios-photo-\(photo.id)"
+            )
+        }
         let batch = SyncBatchEncoder.buildBatch(
             checklist: checklist,
             photos: photos,

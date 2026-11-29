@@ -80,6 +80,7 @@ final class VisitWorkspaceViewModel {
             healthStatus = health.ok ? "Backend OK (\(engine))" : "Backend nicht bereit"
 
             guard config.hasToken else {
+                errorMessage = "API token missing: set it in Settings, then tap Test."
                 return
             }
 

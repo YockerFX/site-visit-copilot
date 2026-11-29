@@ -103,6 +103,34 @@ final class APIClient: Sendable {
         _ = try await perform(request)
     }
 
+    /// Multipart upload of one already-sanitized JPEG to POST /api/visits/{id}/photos.
+    func uploadJPEG(
+        _ url: URL,
+        jpegData: Data,
+        filename: String,
+        hintPartId: String?,
+        idempotencyKey: String
+    ) async throws {
+        let boundary = "svc-\(UUID().uuidString)"
+        var body = Data()
+        func append(_ string: String) { body.append(Data(string.utf8)) }
+        if let hintPartId, !hintPartId.isEmpty {
+            append("--\(boundary)\r\nContent-Disposition: form-data; name=\"hint_part_id\"\r\n\r\n\(hintPartId)\r\n")
+        }
+        append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n")
+        append("Content-Type: image/jpeg\r\n\r\n")
+        body.append(jpegData)
+        append("\r\n--\(boundary)--\r\n")
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let snapshot = await connectionProvider()
+        applyCommonHeaders(&request, idempotencyKey: idempotencyKey, apiToken: snapshot.apiToken)
+        request.httpBody = body
+        _ = try await perform(request)
+    }
+
     private func applyCommonHeaders(_ request: inout URLRequest, idempotencyKey: String?, apiToken: String?) {
         request.setValue("ios", forHTTPHeaderField: "X-Client-Surface")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "X-Request-Id")
