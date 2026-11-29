@@ -1,3 +1,8 @@
+// App-side visit models for the backend's `/api/visits` pipeline contract (visit list,
+// object brief, prior risk hints), mapped from `Services/DTO/VisitContractsDTO.swift`.
+// Used by the visits list and the audit capture flow. The voice copilot tab uses the
+// separate `/api/checklists` contract in `ChecklistModels.swift`.
+
 import Foundation
 
 enum JobType: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {

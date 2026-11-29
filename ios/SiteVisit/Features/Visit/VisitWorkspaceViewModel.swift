@@ -77,7 +77,7 @@ final class VisitWorkspaceViewModel {
             let api = try config.makeCopilotAPIClient()
             let health = try await api.checkHealth()
             let engine = health.voiceEngine ?? "gradium-sdk"
-            healthStatus = health.ok ? "Backend OK (\(engine))" : "Backend nicht bereit"
+            healthStatus = health.ok ? "Backend OK (\(engine))" : "Backend not ready"
 
             guard config.hasToken else {
                 errorMessage = "API token missing: set it in Settings, then tap Test."
@@ -178,11 +178,11 @@ final class VisitWorkspaceViewModel {
         }
 
         guard let activeVisit = visit else {
-            errorMessage = "Kein aktiver Besuch geladen. Bitte zuerst einen Besuch anlegen."
+            errorMessage = "No active visit loaded. Create a visit first."
             return
         }
         guard config.hasToken else {
-            errorMessage = "API-Token fehlt. Bitte unter Settings -> Test Panel eintragen."
+            errorMessage = "API token missing: set it in Settings -> Test Panel."
             return
         }
 
@@ -227,10 +227,7 @@ final class VisitWorkspaceViewModel {
             lastUpdatedItemIds = Set(res.autofill.updatedItemIds)
             lastEngineInfo = "\(res.voiceEngine) + \(res.autofill.engine)"
 
-            Task { [weak self] in
-                guard let self, let list = try? await api.listVisits() else { return }
-                self.availableVisits = list
-            }
+            Task { [weak self] in await self?.refreshAvailableVisits(using: api) }
 
             if config.speakReplies && !res.copilotReply.isEmpty {
                 await speakText(res.copilotReply)
@@ -253,11 +250,11 @@ final class VisitWorkspaceViewModel {
         }
 
         guard let activeVisit = visit else {
-            errorMessage = "Kein aktiver Besuch geladen."
+            errorMessage = "No active visit loaded."
             return
         }
         guard config.hasToken else {
-            errorMessage = "API-Token fehlt. Bitte unter Settings -> Test Panel eintragen."
+            errorMessage = "API token missing: set it in Settings -> Test Panel."
             return
         }
 
@@ -304,14 +301,12 @@ final class VisitWorkspaceViewModel {
             lastUpdatedItemIds = Set(update.updatedItemIds)
             lastEngineInfo = "Streaming STT + \(update.engine)"
             isUploadingVoice = false
-            if let api = try? config.makeCopilotAPIClient() {
-                if let refreshed = try? await api.getVisit(visitId: update.visitId) {
-                    visit = refreshed
-                }
-                Task { [weak self] in
-                    guard let self, let list = try? await api.listVisits() else { return }
-                    self.availableVisits = list
-                }
+            do {
+                let api = try config.makeCopilotAPIClient()
+                visit = try await api.getVisit(visitId: update.visitId)
+                Task { [weak self] in await self?.refreshAvailableVisits(using: api) }
+            } catch {
+                errorMessage = "Could not refresh the visit: \(error.localizedDescription)"
             }
         case .replyText(let reply):
             lastCopilotReply = reply
@@ -320,7 +315,7 @@ final class VisitWorkspaceViewModel {
             do {
                 try audioPlayer.play(wavData: wavData, keepRecordingSession: isLiveStreaming)
             } catch {
-                errorMessage = "Audio-Wiedergabe fehlgeschlagen: \(error.localizedDescription)"
+                errorMessage = "Audio playback failed: \(error.localizedDescription)"
             }
         case .ttsWarning(let detail):
             errorMessage = detail
@@ -342,7 +337,7 @@ final class VisitWorkspaceViewModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         guard let activeVisit = visit else {
-            errorMessage = "Kein aktiver Besuch geladen."
+            errorMessage = "No active visit loaded."
             return
         }
         errorMessage = nil
@@ -373,16 +368,21 @@ final class VisitWorkspaceViewModel {
             lastCopilotReply = reply
             isUploadingVoice = false
 
-            Task { [weak self] in
-                guard let self, let list = try? await api.listVisits() else { return }
-                self.availableVisits = list
-            }
+            Task { [weak self] in await self?.refreshAvailableVisits(using: api) }
 
             if config.speakReplies {
                 await speakText(reply)
             }
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func refreshAvailableVisits(using api: SiteVisitAPI) async {
+        do {
+            availableVisits = try await api.listVisits()
+        } catch {
+            errorMessage = "Could not refresh the visit list: \(error.localizedDescription)"
         }
     }
 
@@ -393,7 +393,7 @@ final class VisitWorkspaceViewModel {
             lastReplyAudioData = wav
             try audioPlayer.play(wavData: wav)
         } catch {
-            errorMessage = "TTS-Fehler: \(error.localizedDescription)"
+            errorMessage = "Text-to-speech failed: \(error.localizedDescription)"
         }
     }
 

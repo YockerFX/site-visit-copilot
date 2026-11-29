@@ -1,3 +1,7 @@
+// HTTP client for the `/api/checklists` contract used by the voice copilot tab
+// (templates, checklist visits, voice autofill, TTS). The audit/capture flow talks to the
+// `/api/visits` pipeline through `Services/API/APIClient.swift` instead.
+
 import Foundation
 
 enum APIError: LocalizedError, Sendable {
@@ -50,7 +54,7 @@ struct SiteVisitAPI: Sendable {
     private func performJSON<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw APIError.invalidConfiguration("Ungültige HTTP-Antwort vom Server.")
+            throw APIError.invalidConfiguration("Invalid HTTP response from server.")
         }
         guard (200..<300).contains(http.statusCode) else {
             let detail = (try? JSONDecoder().decode(ErrorEnvelope.self, from: data).detail)
@@ -184,7 +188,7 @@ struct SiteVisitAPI: Sendable {
         req.httpBody = try JSONEncoder().encode(Body(text: text, language: language))
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else {
-            throw APIError.invalidConfiguration("Ungültige TTS-Antwort.")
+            throw APIError.invalidConfiguration("Invalid text-to-speech response.")
         }
         guard (200..<300).contains(http.statusCode) else {
             let detail = (try? JSONDecoder().decode(ErrorEnvelope.self, from: data).detail)

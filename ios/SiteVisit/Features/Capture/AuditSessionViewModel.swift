@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import UIKit
 
 struct PendingPhotoPreview: Equatable, Sendable {
@@ -10,6 +11,8 @@ struct PendingPhotoPreview: Equatable, Sendable {
 @MainActor
 @Observable
 final class AuditSessionViewModel {
+    private static let logger = Logger(subsystem: "com.reonic.sitevisit", category: "AuditSession")
+
     let visitId: String
     var mode: CaptureMode
     var autoSnapEnabled = true
@@ -553,13 +556,23 @@ final class AuditSessionViewModel {
 
     private func persistAll() async {
         coordinator.updateChecklist(checklist)
-        try? await checklistService.saveChecklist(checklist)
+        do {
+            try await checklistService.saveChecklist(checklist)
+        } catch {
+            Self.logger.error("saveChecklist failed: \(error.localizedDescription, privacy: .public)")
+            activeErrorMessage = "Could not save the checklist on this device. Your captures may be lost if the app closes."
+        }
         let snapshot = AuditSessionSnapshot(
             visitId: visitId,
             capturedPhotos: capturedPhotos,
             audioNotes: audioNotes,
             draftFacts: draftFacts
         )
-        try? await offlineQueue.saveSessionSnapshot(snapshot)
+        do {
+            try await offlineQueue.saveSessionSnapshot(snapshot)
+        } catch {
+            Self.logger.error("saveSessionSnapshot failed: \(error.localizedDescription, privacy: .public)")
+            activeErrorMessage = "Could not save the visit on this device. Your captures may be lost if the app closes."
+        }
     }
 }
