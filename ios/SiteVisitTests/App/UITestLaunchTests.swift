@@ -37,12 +37,23 @@ final class UITestLaunchTests: XCTestCase {
         XCTAssertTrue(config.hasToken)
     }
 
-    func testFreshStorageRootIsEmpty() throws {
-        let root = UITestLaunch.freshStorageRoot()
+    func testStorageRootWipesUnlessKeepingData() throws {
+        let root = UITestLaunch.storageRoot(wipe: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Data("x".utf8).write(to: root.appendingPathComponent("leftover.json"))
-        let again = UITestLaunch.freshStorageRoot()
-        XCTAssertEqual(root, again)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: again.appendingPathComponent("leftover.json").path))
+        let leftover = root.appendingPathComponent("leftover.json")
+        try Data("x".utf8).write(to: leftover)
+
+        XCTAssertEqual(UITestLaunch.storageRoot(wipe: false), root)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: leftover.path))
+
+        XCTAssertEqual(UITestLaunch.storageRoot(wipe: true), root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
+    }
+
+    func testLiveURLLeavesMockMode() {
+        let config = UITestLaunch.makeConfig(environment: ["SITEVISIT_UITEST_LIVE_URL": "http://192.168.1.10:8000"])
+        XCTAssertFalse(config.useMockBackend)
+        XCTAssertEqual(config.backendBaseURLString, "http://192.168.1.10:8000")
+        XCTAssertEqual(config.voiceBackendBaseURLString, "http://192.168.1.10:8000")
     }
 }

@@ -118,6 +118,72 @@ class SiteVisitUITestCase: XCTestCase {
         }
     }
 
+    /// Scrolls until `target` sits fully above `bar` (a sticky bottom action bar).
+    /// `isHittable` alone is not enough: SwiftUI reports elements behind a safeAreaInset bar as hittable.
+    func reveal(_ target: XCUIElement, above bar: XCUIElement, maxDrags: Int = 12) {
+        waitFor(target)
+        guard bar.exists else {
+            scrollIntoView(target)
+            return
+        }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let upTo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        var drags = 0
+        while target.frame.maxY > bar.frame.minY - 8 && drags < maxDrags {
+            from.press(forDuration: 0.05, thenDragTo: upTo)
+            drags += 1
+        }
+        drags = 0
+        while target.frame.minY < 120 && drags < maxDrags {
+            upTo.press(forDuration: 0.05, thenDragTo: from)
+            drags += 1
+        }
+    }
+
+    /// SwiftUI toggles with long labels: tap the switch end of the row, not the label.
+    func setToggle(
+        _ toggle: XCUIElement,
+        on: Bool,
+        above bar: XCUIElement? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        waitFor(toggle, file: file, line: line)
+        if let bar {
+            reveal(toggle, above: bar)
+        } else {
+            scrollIntoView(toggle)
+        }
+        let wanted = on ? "1" : "0"
+        if (toggle.value as? String) == wanted { return }
+        let knob = toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle
+        knob.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let predicate = NSPredicate(format: "value == %@", wanted)
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: toggle)
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: timeout), .completed,
+                       "Toggle \(toggle) did not switch to \(wanted)", file: file, line: line)
+    }
+
+    func toggleOn(_ toggle: XCUIElement, above bar: XCUIElement? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        setToggle(toggle, on: true, above: bar, file: file, line: line)
+    }
+
+    /// Types into a focused single-line field and submits, which also dismisses the keyboard.
+    func typeAndSubmit(_ field: XCUIElement, _ text: String) {
+        field.tap()
+        field.typeText(text + "\n")
+        if app.keyboards.firstMatch.exists {
+            _ = waitForKeyboardToHide()
+        }
+    }
+
+    @discardableResult
+    func waitForKeyboardToHide() -> Bool {
+        let predicate = NSPredicate(format: "exists == false")
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: app.keyboards.firstMatch)
+        return XCTWaiter().wait(for: [expectation], timeout: 3) == .completed
+    }
+
     func attachScreenshot(named name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -160,13 +226,39 @@ class SiteVisitUITestCase: XCTestCase {
         element("capture.progress").label
     }
 
-    /// Takes one guided photo and waits for the progress header to move past `previous`.
+    /// Takes one guided photo and waits until the flow reacts: next slot, zone check, or "All photos done".
     func shootGuidedPhoto(file: StaticString = #filePath, line: UInt = #line) {
+        advanceGuided(using: "capture.shutter", file: file, line: line)
+    }
+
+    /// Taps Skip/Next and waits until the flow reacts.
+    func skipGuidedSlot(file: StaticString = #filePath, line: UInt = #line) {
+        advanceGuided(using: "capture.skip", file: file, line: line)
+    }
+
+    private func advanceGuided(using identifier: String, file: StaticString, line: UInt) {
         let before = captureProgressLabel
-        tap("capture.shutter", file: file, line: line)
-        let predicate = NSPredicate(format: "label != %@", before)
-        let progress = element("capture.progress")
-        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: progress)
-        _ = XCTWaiter().wait(for: [expectation], timeout: timeout)
+        tap(identifier, file: file, line: line)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element("zoneCheck.title").exists || element("capture.allDone").exists { return }
+            let progress = element("capture.progress")
+            if progress.exists && progress.label != before { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTFail("Guided capture did not advance from '\(before)' after tapping \(identifier)", file: file, line: line)
+    }
+
+    /// Expects the "x of N" header to show `text`, e.g. "Photo 2 of 8".
+    func assertProgress(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        waitForLabel(element("capture.progress"), contains: text, file: file, line: line)
+    }
+
+    /// Guided capture -> "Finish visit" -> review screen with a verification result.
+    func finishVisitFromGuidedCapture(file: StaticString = #filePath, line: UInt = #line) {
+        let finish = element("capture.finish").exists ? element("capture.finish") : element("capture.allDone.finish")
+        waitForEnabled(finish, file: file, line: line)
+        finish.tap()
+        waitFor(element("review.outcome"), file: file, line: line)
     }
 }

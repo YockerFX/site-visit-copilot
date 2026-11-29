@@ -31,7 +31,9 @@ enum UITestLaunch {
         if isActive(arguments: arguments) {
             return AppContainer(
                 config: makeConfig(environment: environment),
-                storage: LocalStorageStore(rootURL: freshStorageRoot())
+                storage: LocalStorageStore(
+                    rootURL: storageRoot(wipe: environment["SITEVISIT_UITEST_KEEP_DATA"] != "1")
+                )
             )
         }
         #endif
@@ -43,9 +45,11 @@ enum UITestLaunch {
     static func makeConfig(environment: [String: String]) -> AppConfig {
         let defaults = UserDefaults(suiteName: defaultsSuiteName) ?? .standard
         defaults.removePersistentDomain(forName: defaultsSuiteName)
-        defaults.set(true, forKey: "sitevisit.config.useMockBackend")
-        defaults.set(unreachableBaseURL, forKey: "sitevisit.config.backendBaseURL")
-        defaults.set(unreachableBaseURL, forKey: "sitevisit.config.voiceBackendBaseURL")
+        // Opt-in live smoke test: point both URLs at a real backend and leave mock mode.
+        let liveURL = environment["SITEVISIT_UITEST_LIVE_URL"].flatMap { $0.isEmpty ? nil : $0 }
+        defaults.set(liveURL == nil, forKey: "sitevisit.config.useMockBackend")
+        defaults.set(liveURL ?? unreachableBaseURL, forKey: "sitevisit.config.backendBaseURL")
+        defaults.set(liveURL ?? unreachableBaseURL, forKey: "sitevisit.config.voiceBackendBaseURL")
         defaults.set(false, forKey: "sitevisit.config.useLiveVoiceTranscription")
         defaults.set(false, forKey: "sitevisit.config.speakReplies")
         defaults.set(environment["SITEVISIT_UITEST_OFFLINE"] == "1", forKey: "sitevisit.config.simulateOffline")
@@ -58,9 +62,12 @@ enum UITestLaunch {
         )
     }
 
-    static func freshStorageRoot() -> URL {
+    /// Storage folder for UI test launches; wiped unless a test relaunches to check persistence.
+    static func storageRoot(wipe: Bool) -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SiteVisitUITestData", isDirectory: true)
-        try? FileManager.default.removeItem(at: root)
+        if wipe {
+            try? FileManager.default.removeItem(at: root)
+        }
         return root
     }
     #endif
