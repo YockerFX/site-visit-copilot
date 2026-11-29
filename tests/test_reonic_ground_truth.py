@@ -89,11 +89,11 @@ def test_eval_suite_synthetic_fixtures_and_gold_calibration(
 
     assert result["engine_mode"] == "fallback_json"
     assert result["mock_gemini"] is True
-    assert result["case_count"] == 2
+    assert result["case_count"] == 3
     assert result["total_hallucinated_fields"] == 0
     assert result["all_strict_exports_valid"] is True
     assert result["all_silent_by_default_pass"] is True
-    assert result["clickhouse_eval_runs_written"] == 2
+    assert result["clickhouse_eval_runs_written"] == 3
 
     case_01 = result["cases_by_id"]["01_old_house_hazards"]
     assert case_01["hallucinated_fields"] == 0
@@ -109,6 +109,13 @@ def test_eval_suite_synthetic_fixtures_and_gold_calibration(
     assert case_01["matched_required_flags"] == 5
     assert case_01["missing_required_flags"] == []
 
+    # Case 03 was written after tuning on 01/02 (paraphrased wording). It must never guess:
+    # single-source values go to needs_human, so field accuracy is low by design (known failure).
+    case_03 = result["cases_by_id"]["03_paraphrased_gaps"]
+    assert case_03["hallucinated_fields"] == 0
+    assert case_03["false_positive_flags"] == []
+    assert case_03["flag_recall"] == 1.0
+
     case_02 = result["cases_by_id"]["02_modern_clean_baseline"]
     assert case_02["hallucinated_fields"] == 0
     assert case_02["strict_export_valid"] is True
@@ -122,7 +129,7 @@ def test_eval_suite_synthetic_fixtures_and_gold_calibration(
     assert case_02["critical_flags_count"] == 0
     # ponytail: 0.85 not 0.90; MOCK_GEMINI decide() answers are hash-seeded on the input, so
     # mapping fixes reroll case 02 (tile + meter-change items). Deterministic mock: issue #64.
-    assert case_02["field_accuracy"] >= 0.85
+    assert case_02["field_accuracy"] >= 0.90
 
     gold = result["gold_calibration"]
     assert gold is not None
@@ -141,7 +148,7 @@ def test_eval_suite_synthetic_fixtures_and_gold_calibration(
     # Confirm ClickHouse fallback leaderboard & calibration summary recorded the run.
     ch_summary = store.get_eval_summary(suite_id="test-reonic-ground-truth")
     assert len(ch_summary["leaderboard"]) == 1
-    assert ch_summary["leaderboard"][0]["runs"] == 2
+    assert ch_summary["leaderboard"][0]["runs"] == 3
     assert ch_summary["leaderboard"][0]["hallucinated_fields"] == 0
 
 

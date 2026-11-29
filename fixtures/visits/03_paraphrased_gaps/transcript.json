@@ -1,0 +1,75 @@
+{
+  "meetingName": "Site visit 03 paraphrased",
+  "segments": [
+    {
+      "timeSeconds": 0.0,
+      "speaker": "Speaker 1",
+      "text": "Hello, I'm the energy consultant from the installer. Can we start with the roof and then go down to the basement?"
+    },
+    {
+      "timeSeconds": 20.0,
+      "speaker": "Speaker 2",
+      "text": "Sure. The house is from 1985, we bought it a few years ago and live here ourselves."
+    },
+    {
+      "timeSeconds": 40.0,
+      "speaker": "Speaker 1",
+      "text": "Is the building under any heritage protection?"
+    },
+    {
+      "timeSeconds": 60.0,
+      "speaker": "Speaker 2",
+      "text": "No, not that I know of, it's a normal terraced end house."
+    },
+    {
+      "timeSeconds": 80.0,
+      "speaker": "Speaker 1",
+      "text": "The roof is covered with beaver tails, quite steep, I'd say around 45 degrees."
+    },
+    {
+      "timeSeconds": 100.0,
+      "speaker": "Speaker 1",
+      "text": "Scaffolding is possible from the garden side, there is enough space."
+    },
+    {
+      "timeSeconds": 120.0,
+      "speaker": "Speaker 1",
+      "text": "In the basement the meter cabinet still has a black meter with a spinning disc, that one will have to be swapped."
+    },
+    {
+      "timeSeconds": 140.0,
+      "speaker": "Speaker 2",
+      "text": "Is that expensive?"
+    },
+    {
+      "timeSeconds": 160.0,
+      "speaker": "Speaker 1",
+      "text": "That's handled by the grid operator, don't worry."
+    },
+    {
+      "timeSeconds": 180.0,
+      "speaker": "Speaker 1",
+      "text": "There's no solar thermal on the roof, right?"
+    },
+    {
+      "timeSeconds": 200.0,
+      "speaker": "Speaker 2",
+      "text": "No, none."
+    },
+    {
+      "timeSeconds": 220.0,
+      "speaker": "Speaker 1",
+      "text": "Outside, the spot for the heat pump is about eight metres from the neighbour's bedroom window."
+    },
+    {
+      "timeSeconds": 240.0,
+      "speaker": "Speaker 1",
+      "text": "How do you heat your water at the moment?"
+    },
+    {
+      "timeSeconds": 260.0,
+      "speaker": "Speaker 2",
+      "text": "Hm, I'd have to ask my husband, he knows that better."
+    }
+  ]
+}

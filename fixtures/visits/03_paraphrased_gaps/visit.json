@@ -1,0 +1,34 @@
+{
+  "case_id": "03_paraphrased_gaps",
+  "title": "Augsburg 1985 SFH - paraphrased wording and an unanswered hot-water question",
+  "description": "Written after the extractors were tuned on cases 01/02, with different phrasing (beaver tails, spinning-disc meter, 'eight metres'). Hot water is never answered and no tank photo exists, so the item must stay missing, not be guessed.",
+  "tags": [
+    "augsburg",
+    "swa_netze",
+    "paraphrase",
+    "gap",
+    "untuned"
+  ],
+  "intake": {
+    "postal_code": "86150",
+    "construction_year": 1985,
+    "project_scope": [
+      "pv",
+      "heat_pump"
+    ],
+    "building_type": "sfh",
+    "city": "Augsburg",
+    "hp_neighbour_distance_m": 8.0,
+    "hp_placement": "single_wall",
+    "checklist_id": "reonic_h360_offer_en"
+  },
+  "checklist_template_path": null,
+  "transcript_files": [
+    "transcript.json"
+  ],
+  "photo_files": [],
+  "voice_note_files": [],
+  "synthetic_chat_messages": [],
+  "expected_silent_by_default": false,
+  "expected_vnb_name": "swa Netze"
+}
